@@ -5,19 +5,19 @@ import { EnemyTypes, EnemyType } from '@/engine/config/Identifiers';
 export const ENEMIES: Record<EnemyType, EnemyDef> = {
   [EnemyTypes.DRILLER]: {
     id: EnemyTypes.DRILLER,
-    health: 1, damage: 0.75, score: 100, xp: 10,
+    health: 1, damage: 0.28, score: 100, xp: 10,
     ai: 'driller',
     physics: { radius: 0.4, mass: 1.0, friction: 0.0 },
     visual: { 
       model: 'CONE', color: PALETTE.PURPLE.INDIGO, scale: [1, 1, 1], material: 'ENEMY_BASE',
       height: 0.64, radius: 0.24, segments: 4
     },
-    params: { spawnOffset: 0.32, spawnDuration: 0.4, approachSpeed: 8.0, approachStopDist: 1.2, drillInterval: 0.08 },
+    params: { spawnOffset: 0.32, spawnDuration: 0.4, approachSpeed: 8.0, approachStopDist: 1.2, drillInterval: 0.14 },
     deathFX: 'EXPLOSION_PURPLE', deathFXDir: 'EXPLOSION_PURPLE_DIR'
   },
   [EnemyTypes.KAMIKAZE]: {
     id: EnemyTypes.KAMIKAZE,
-    health: 4, damage: 3, score: 200, xp: 20,
+    health: 4, damage: 2, score: 200, xp: 20,
     ai: 'kamikaze',
     physics: { radius: 0.7, mass: 0.8, friction: 0.0 },
     visual: { 
@@ -120,8 +120,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       beamDuration: 0.28,
       cooldownDuration: 1.1,
       beamLength: 42.0,
-      playerDamage: 6,
-      panelDamage: 12
+      playerDamage: 4,
+      panelDamage: 5
     },
     deathFX: 'EXPLOSION_MAGENTA', deathFXDir: 'EXPLOSION_MAGENTA'
   },

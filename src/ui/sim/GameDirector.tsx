@@ -17,6 +17,7 @@ import { getScenarioByIndex, ScenarioId } from '@/engine/config/Scenarios';
 import { Tag } from '@/engine/ecs/types';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 import { IdentityData } from '@/engine/ecs/components/IdentityData';
+import { HealthData } from '@/engine/ecs/components/HealthData';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { useEngineStoreBridge } from './hooks/useEngineStoreBridge';
 
@@ -47,6 +48,7 @@ export interface MesoQABridge {
   setBossPhase: (phase: 1 | 2 | 3) => void;
   grantUpgradePoints: (n?: number) => void;
   triggerOverclock: (panelId: string) => boolean;
+  restoreArena: (clearEnemies?: boolean) => void;
   stepSim: (seconds: number) => number;
   getTelemetry: () => MesoQATelemetry;
 }
@@ -213,6 +215,48 @@ export const GameDirector = memo(() => {
             intensity: 0.95,
           });
           return true;
+        },
+
+        restoreArena: (clearEnemies = false) => {
+          try {
+            const panelSys = ServiceLocator.getSystem<IPanelSystem & { reset?: () => void }>('PanelRegistrySystem');
+            if (typeof panelSys.reset === 'function') {
+              panelSys.reset();
+            }
+            panelSys.refreshAll();
+          } catch {}
+
+          for (const id of ALL_PANEL_IDS) {
+            const upper = id.toUpperCase();
+            GameStream.set(`PANEL_HIJACKED_${upper}` as StreamKey, 0);
+            GameStream.set(`PANEL_OVERCLOCK_${upper}` as StreamKey, 0);
+          }
+
+          if (clearEnemies) {
+            const core = engineRef.current;
+            if (core) {
+              for (const ent of Array.from(core.registry.getByTag(Tag.ENEMY))) {
+                if (ent.active) core.registry.destroyEntity(ent.id);
+              }
+              for (const ent of Array.from(core.registry.getByTag(Tag.PROJECTILE))) {
+                if (ent.active) core.registry.destroyEntity(ent.id);
+              }
+            }
+          }
+
+          const core = engineRef.current;
+          if (core) {
+            for (const p of core.registry.getByTag(Tag.PLAYER)) {
+              if (!p.active) continue;
+              const health = p.getComponent<HealthData>(ComponentType.Health);
+              if (health) {
+                health.current = health.max;
+                GameStream.set('PLAYER_HEALTH', health.current);
+              }
+            }
+          }
+          useGameStore.getState().startGame();
+          syncBridge();
         },
 
         stepSim: (seconds: number): number => {
