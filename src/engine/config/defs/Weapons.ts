@@ -42,5 +42,26 @@ export const WEAPONS: Record<string, WeaponDef> = {
     visual: { model: 'SPHERE', color: PALETTE.PINK.DIM, scale: [0.5, 0.5, 0.5], material: 'PROJECTILE_ENEMY' },
     behavior: { faceVelocity: false },
     tags: [Tag.PROJECTILE, Tag.PLAYER] 
+  },
+  [WeaponIDs.LEECH_PULSE]: {
+    id: WeaponIDs.LEECH_PULSE,
+    damage: 2, speed: 9.0, life: 5.0,
+    visual: { model: 'SPHERE', color: PALETTE.RED.LIGHT, scale: [0.48, 0.48, 0.48], material: 'PROJECTILE_ENEMY', radius: 0.35 },
+    behavior: { faceVelocity: false, spinSpeed: 6.0 },
+    tags: [Tag.PROJECTILE, Tag.ENEMY]
+  },
+  [WeaponIDs.BOSS_ORB]: {
+    id: WeaponIDs.BOSS_ORB,
+    damage: 3, speed: 11.0, life: 6.0,
+    visual: { model: 'SPHERE', color: PALETTE.MAGENTA.LIGHT, scale: [0.58, 0.58, 0.58], material: 'PROJECTILE_HUNTER', radius: 0.42 },
+    behavior: { faceVelocity: false, spinSpeed: 7.0 },
+    tags: [Tag.PROJECTILE, Tag.ENEMY]
+  },
+  [WeaponIDs.BOSS_ORB_SOLID]: {
+    id: WeaponIDs.BOSS_ORB_SOLID,
+    damage: 4, speed: 10.5, life: 6.5,
+    visual: { model: 'SPHERE', color: PALETTE.RED.CRITICAL, scale: [0.62, 0.62, 0.62], material: 'PROJECTILE_ENEMY', radius: 0.44 },
+    behavior: { faceVelocity: false, spinSpeed: 9.0 },
+    tags: [Tag.PROJECTILE, Tag.ENEMY]
   }
 };

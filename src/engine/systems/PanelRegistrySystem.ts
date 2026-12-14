@@ -56,6 +56,14 @@ export class PanelRegistrySystem implements IPanelSystem {
     this.unsubs.push(this.events.subscribe(GameEvents.ZEN_MODE_ENABLED, () => {
         this.destroyAll();
     }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.GAME_START, () => {
+        this.reset();
+    }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.PANEL_PURGED, (p) => {
+        GameStream.set(`PANEL_HIJACKED_${p.id.toUpperCase()}` as StreamKey, 0);
+    }));
   }
 
   update(delta: number, time: number): void {
@@ -81,7 +89,20 @@ export class PanelRegistrySystem implements IPanelSystem {
 
   public getPanelStress(id: PanelId): number { return this.stressMap.get(id) || 0; }
 
+  public reset(): void {
+      this.stressMap.clear();
+      for (const el of this.elements.values()) {
+          if (el.style.transform !== '') el.style.transform = '';
+      }
+      for (const id of Object.values(PanelId)) {
+          const upper = id.toUpperCase();
+          GameStream.set(`PANEL_HIJACKED_${upper}` as StreamKey, 0);
+          GameStream.set(`PANEL_OVERCLOCK_${upper}` as StreamKey, 0);
+      }
+  }
+
   teardown(): void {
+      this.reset();
       this.unsubs.forEach(u => u());
       this.unsubs = [];
       this.observer?.disconnect();
@@ -167,6 +188,11 @@ export class PanelRegistrySystem implements IPanelSystem {
   }
 
   public destroyAll() { 
+      for (const id of Object.values(PanelId)) {
+          const upper = id.toUpperCase();
+          GameStream.set(`PANEL_HIJACKED_${upper}` as StreamKey, 0);
+          GameStream.set(`PANEL_OVERCLOCK_${upper}` as StreamKey, 0);
+      }
       this.events.emit(GameEvents.CMD_DESTROY_ALL_PANELS, null);
   }
 

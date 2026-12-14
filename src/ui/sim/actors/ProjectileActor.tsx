@@ -3,6 +3,7 @@ import { InstancedActor } from './InstancedActor';
 import { AssetService } from '@/ui/sim/assets/AssetService';
 import { Tag } from '@/engine/ecs/types';
 import { WEAPONS } from '@/engine/config/defs/Weapons';
+import { WeaponIDs } from '@/engine/config/Identifiers';
 import { useStore } from '@/engine/state/global/useStore';
 import { MATERIAL_IDS } from '@/engine/config/AssetKeys';
 
@@ -11,16 +12,22 @@ export const ProjectileActor = () => {
   
   const suffix = graphicsMode === 'HIGH' ? '_HIGH' : '_LOW';
 
-  // Map weapons to their specific materials
+  // Map weapons to their specific materials (must match Archetypes.ts render keys)
   const renderItems = useMemo(() => Object.values(WEAPONS).map(def => {
       // Fallback strings added to prevent runtime crash during HMR cycles
       let matKey: string = (MATERIAL_IDS && MATERIAL_IDS.PROJECTILE_PLAYER) || 'MAT_PROJECTILE_PLAYER';
       
-      if (def.visual.material === 'PROJECTILE_ENEMY') {
-          matKey = (MATERIAL_IDS && MATERIAL_IDS.PROJECTILE_ENEMY) || 'MAT_PROJECTILE_ENEMY';
+      if (def.id === WeaponIDs.LEECH_PULSE) {
+          matKey = (MATERIAL_IDS && MATERIAL_IDS.PROJECTILE_LEECH) || 'MAT_PROJECTILE_LEECH';
       }
-      else if (def.visual.material === 'PROJECTILE_HUNTER') {
+      else if (def.id === WeaponIDs.BOSS_ORB_SOLID) {
+          matKey = (MATERIAL_IDS && MATERIAL_IDS.PROJECTILE_BOSS_SOLID) || 'MAT_PROJECTILE_BOSS_SOLID';
+      }
+      else if (def.id === WeaponIDs.BOSS_ORB || def.visual.material === 'PROJECTILE_HUNTER') {
           matKey = (MATERIAL_IDS && MATERIAL_IDS.PROJECTILE_HUNTER) || 'MAT_PROJECTILE_HUNTER';
+      }
+      else if (def.visual.material === 'PROJECTILE_ENEMY') {
+          matKey = (MATERIAL_IDS && MATERIAL_IDS.PROJECTILE_ENEMY) || 'MAT_PROJECTILE_ENEMY';
       }
 
       return {

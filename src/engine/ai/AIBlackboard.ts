@@ -18,4 +18,17 @@ export interface AIBlackboard {
   roamTargetY?: number;
   chargingProjectileId?: number; // New field for Hunter charge
   treeState?: Record<string, number>;
+  tetheredIds?: number[];
+  tetherSourceId?: number;
+  lockedAngle?: number;
+  beamHitDone?: boolean;
+  hijackedPanelId?: string;
+  bossPhase?: number;
+  bossPatternIndex?: number;
+  bossDashTargetX?: number;
+  bossDashTargetY?: number;
+  bossPhase2EscortsSpawned?: boolean;
+  preventSplit?: boolean;
+  stunTimer?: number;
+  weavePhase?: number;
 }

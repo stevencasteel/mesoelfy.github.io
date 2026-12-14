@@ -1,0 +1,312 @@
+import { Entity } from '@/engine/ecs/Entity';
+import { EnemyLogic, AIContext } from './types';
+import { SpawnPhase } from '@/engine/ai/nodes/logic';
+import { NodeState } from '@/engine/ai/behavior/types';
+import { ComponentType } from '@/engine/ecs/ComponentType';
+import { TransformData } from '@/engine/ecs/components/TransformData';
+import { MotionData } from '@/engine/ecs/components/MotionData';
+import { AIStateData } from '@/engine/ecs/components/AIStateData';
+import { RenderTransform } from '@/engine/ecs/components/RenderTransform';
+import { RenderEffect } from '@/engine/ecs/components/RenderEffect';
+import { AI_STATE } from '@/engine/ai/AIStateTypes';
+import { AITimerID } from '@/engine/ai/AITimerID';
+import { EnemyTypes } from '@/engine/config/Identifiers';
+import { PanelId } from '@/engine/config/PanelConfig';
+import { GameEvents } from '@/engine/signals/GameEvents';
+import { PALETTE } from '@/engine/config/Palette';
+import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
+import { ViewportHelper, WorldRect } from '@/engine/math/ViewportHelper';
+
+const spawnPhase = new SpawnPhase();
+
+export const pointToSegmentDist = (
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): number => {
+  const vx = x2 - x1;
+  const vy = y2 - y1;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq < 1e-6) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq));
+  return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
+};
+
+export const segmentIntersectsRect = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  rect: WorldRect
+): boolean => {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let tMin = 0;
+  let tMax = 1;
+
+  if (Math.abs(dx) < 1e-6) {
+    if (x1 < rect.left || x1 > rect.right) return false;
+  } else {
+    let t1 = (rect.left - x1) / dx;
+    let t2 = (rect.right - x1) / dx;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return false;
+  }
+
+  if (Math.abs(dy) < 1e-6) {
+    if (y1 < rect.bottom || y1 > rect.top) return false;
+  } else {
+    let t1 = (rect.bottom - y1) / dy;
+    let t2 = (rect.top - y1) / dy;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return false;
+  }
+
+  return tMax >= tMin && tMax >= 0 && tMin <= 1;
+};
+
+const normalizeAngleDiff = (diff: number): number => {
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+};
+
+export const SplicerLogic: EnemyLogic = {
+  update: (entity: Entity, ctx: AIContext) => {
+    if (spawnPhase.tick(entity, ctx) !== NodeState.SUCCESS) return;
+
+    const transform = entity.getComponent<TransformData>(ComponentType.Transform);
+    const motion = entity.getComponent<MotionData>(ComponentType.Motion);
+    const state = entity.getComponent<AIStateData>(ComponentType.State);
+    const visual = entity.getComponent<RenderTransform>(ComponentType.RenderTransform);
+    const effect = entity.getComponent<RenderEffect>(ComponentType.RenderEffect);
+    if (!transform || !motion || !state) return;
+
+    const params = ctx.config.enemies[EnemyTypes.SPLICER]?.params || {};
+    const anchorMin = params.anchorMinDist ?? 10.0;
+    const anchorMax = params.anchorMaxDist ?? 13.0;
+    const moveSpeed = params.moveSpeed ?? 7.5;
+    const lockDuration = params.lockDuration ?? 0.9;
+    const lockedDuration = params.lockedDuration ?? 0.45;
+    const beamDuration = params.beamDuration ?? 0.25;
+    const cooldownDuration = params.cooldownDuration ?? 1.4;
+    const beamLength = params.beamLength ?? 42.0;
+    const playerDamage = params.playerDamage ?? 6;
+    const panelDamage = params.panelDamage ?? 12;
+
+    const player = ctx.getPlayerPos();
+    const px = player ? player.x : 0;
+    const py = player ? player.y : 0;
+
+    const halfW = ViewportHelper.viewport.width > 2 ? ViewportHelper.viewport.width * 0.5 - 1.5 : 14.5;
+    const halfH = ViewportHelper.viewport.height > 2 ? ViewportHelper.viewport.height * 0.5 - 1.2 : 7.8;
+
+    switch (state.current) {
+      case AI_STATE.LOCKING: {
+        motion.vx *= Math.max(0, 1 - ctx.delta * 10);
+        motion.vy *= Math.max(0, 1 - ctx.delta * 10);
+
+        const desired = Math.atan2(py - transform.y, px - transform.x);
+        const curAngle = state.data.lockedAngle ?? desired;
+        const diff = normalizeAngleDiff(desired - curAngle);
+        const nextAngle = curAngle + diff * Math.min(1, ctx.delta * 3.2);
+        state.data.lockedAngle = nextAngle;
+        transform.rotation = nextAngle;
+
+        if (visual) visual.rotation += ctx.delta * 6.0;
+
+        const timer = (state.timers[AITimerID.LOCK] ?? lockDuration) - ctx.delta;
+        state.timers[AITimerID.LOCK] = timer;
+        const progress = Math.max(0, Math.min(1, 1 - timer / lockDuration));
+
+        const x2 = transform.x + Math.cos(nextAngle) * beamLength;
+        const y2 = transform.y + Math.sin(nextAngle) * beamLength;
+
+        TelegraphBuffer.pushBeam({
+          x1: transform.x,
+          y1: transform.y,
+          x2,
+          y2,
+          width: 0.16 + progress * 0.08,
+          color: PALETTE.MAGENTA.PRIMARY,
+          opacity: 0.45 + progress * 0.35,
+          phase: 'locking',
+        });
+
+        if (timer <= 0) {
+          state.current = AI_STATE.LOCKED;
+          state.timers[AITimerID.LOCK] = lockedDuration;
+          if (effect) effect.flash = 0.65;
+        }
+        break;
+      }
+
+      case AI_STATE.LOCKED: {
+        motion.vx *= Math.max(0, 1 - ctx.delta * 12);
+        motion.vy *= Math.max(0, 1 - ctx.delta * 12);
+
+        // Angle frozen so player can read the corridor and dodge
+        const angle = state.data.lockedAngle ?? transform.rotation;
+        transform.rotation = angle;
+        if (visual) visual.rotation += ctx.delta * 14.0;
+
+        const timer = (state.timers[AITimerID.LOCK] ?? lockedDuration) - ctx.delta;
+        state.timers[AITimerID.LOCK] = timer;
+
+        const x2 = transform.x + Math.cos(angle) * beamLength;
+        const y2 = transform.y + Math.sin(angle) * beamLength;
+
+        TelegraphBuffer.pushBeam({
+          x1: transform.x,
+          y1: transform.y,
+          x2,
+          y2,
+          width: 0.36,
+          color: PALETTE.MAGENTA.LIGHT,
+          opacity: 0.85,
+          phase: 'locked',
+        });
+
+        if (timer <= 0) {
+          state.current = AI_STATE.FIRE_BEAM;
+          state.timers[AITimerID.BEAM] = beamDuration;
+          state.data.beamHitDone = false;
+        }
+        break;
+      }
+
+      case AI_STATE.FIRE_BEAM: {
+        const angle = state.data.lockedAngle ?? transform.rotation;
+        transform.rotation = angle;
+
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        const x2 = transform.x + cosA * beamLength;
+        const y2 = transform.y + sinA * beamLength;
+
+        if (!state.data.beamHitDone) {
+          state.data.beamHitDone = true;
+
+          // Recoil & trauma
+          motion.vx = -cosA * 9.5;
+          motion.vy = -sinA * 9.5;
+          ctx.playSound('fx_railgun_fire', transform.x);
+          ctx.emitEvent(GameEvents.TRAUMA_ADDED, { amount: 0.38 });
+          ctx.spawnFX('EXPLOSION_MAGENTA', transform.x + cosA * 0.9, transform.y + sinA * 0.9, angle);
+          if (effect) effect.flash = 1.0;
+
+          // Damage player if inside beam corridor
+          if (player) {
+            const pDist = pointToSegmentDist(px, py, transform.x, transform.y, x2, y2);
+            if (pDist <= 0.85) {
+              ctx.damagePlayer(playerDamage);
+            }
+          }
+
+          // Damage all intersected live panels
+          const panels = ctx.getAllPanelRects();
+          for (let i = 0; i < panels.length; i++) {
+            const panel = panels[i];
+            if (panel.isDestroyed) continue;
+            if (segmentIntersectsRect(transform.x, transform.y, x2, y2, panel)) {
+              ctx.damagePanel(panel.id as PanelId, panelDamage, {
+                source: { x: transform.x, y: transform.y },
+              });
+            }
+          }
+        }
+
+        motion.vx *= Math.max(0, 1 - ctx.delta * 6);
+        motion.vy *= Math.max(0, 1 - ctx.delta * 6);
+
+        const timer = (state.timers[AITimerID.BEAM] ?? beamDuration) - ctx.delta;
+        state.timers[AITimerID.BEAM] = timer;
+        const beamFrac = Math.max(0.15, timer / beamDuration);
+
+        TelegraphBuffer.pushBeam({
+          x1: transform.x,
+          y1: transform.y,
+          x2,
+          y2,
+          width: 0.95 * (0.35 + beamFrac * 0.65),
+          color: PALETTE.MAGENTA.PRIMARY,
+          opacity: 1.0,
+          phase: 'firing',
+        });
+
+        if (timer <= 0) {
+          state.current = AI_STATE.COOLDOWN;
+          state.timers[AITimerID.COOLDOWN] = cooldownDuration;
+        }
+        break;
+      }
+
+      case AI_STATE.COOLDOWN: {
+        motion.vx *= Math.max(0, 1 - ctx.delta * 4.5);
+        motion.vy *= Math.max(0, 1 - ctx.delta * 4.5);
+
+        const desired = Math.atan2(py - transform.y, px - transform.x);
+        transform.rotation += normalizeAngleDiff(desired - transform.rotation) * Math.min(1, ctx.delta * 3.0);
+        if (visual) visual.rotation += ctx.delta * 2.0;
+
+        const timer = (state.timers[AITimerID.COOLDOWN] ?? cooldownDuration) - ctx.delta;
+        state.timers[AITimerID.COOLDOWN] = timer;
+        if (timer <= 0) {
+          state.current = AI_STATE.ACTIVE;
+        }
+        break;
+      }
+
+      case AI_STATE.ACTIVE:
+      default: {
+        // Move to perimeter anchor 10-13u from player while staying inside visible arena
+        const dx = transform.x - px;
+        const dy = transform.y - py;
+        const dist = Math.hypot(dx, dy);
+        const nx = dist > 0.001 ? dx / dist : 1;
+        const ny = dist > 0.001 ? dy / dist : 0;
+
+        const atEdgeX = Math.abs(transform.x) >= halfW - 0.6;
+        const atEdgeY = Math.abs(transform.y) >= halfH - 0.6;
+        const inBand = dist >= anchorMin && dist <= anchorMax;
+        const pinnedAtPerimeter = dist < anchorMin && (atEdgeX || atEdgeY);
+
+        if (inBand || pinnedAtPerimeter) {
+          motion.vx *= 0.5;
+          motion.vy *= 0.5;
+          state.current = AI_STATE.LOCKING;
+          state.timers[AITimerID.LOCK] = lockDuration;
+          state.data.lockedAngle = Math.atan2(py - transform.y, px - transform.x);
+          state.data.beamHitDone = false;
+          ctx.playSound('fx_railgun_charge', transform.x);
+          break;
+        }
+
+        const radial = dist < anchorMin ? 1.0 : -1.0;
+        const strafeDir = ((entity.id as number) % 2 === 0) ? 1 : -1;
+        let steerX = nx * radial - ny * 0.35 * strafeDir;
+        let steerY = ny * radial + nx * 0.35 * strafeDir;
+
+        if (transform.x < -halfW) steerX = Math.max(steerX, 1.0);
+        else if (transform.x > halfW) steerX = Math.min(steerX, -1.0);
+        if (transform.y < -halfH) steerY = Math.max(steerY, 1.0);
+        else if (transform.y > halfH) steerY = Math.min(steerY, -1.0);
+
+        const len = Math.hypot(steerX, steerY) || 1;
+        const blend = Math.min(1, ctx.delta * 5.0);
+        motion.vx += ((steerX / len) * moveSpeed - motion.vx) * blend;
+        motion.vy += ((steerY / len) * moveSpeed - motion.vy) * blend;
+        transform.rotation = Math.atan2(py - transform.y, px - transform.x);
+        if (visual) visual.rotation += ctx.delta * 2.5;
+        break;
+      }
+    }
+  },
+};

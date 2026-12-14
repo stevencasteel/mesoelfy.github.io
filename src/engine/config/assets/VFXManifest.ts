@@ -64,6 +64,11 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
   'EXPLOSION_RED':        createExplosion(COLOR_SETS.RED, false, [20, 35], [12, 22]),
   'EXPLOSION_RED_DIR':    createExplosion(COLOR_SETS.RED, true,  [20, 35], [12, 22]),
 
+  // Gauntlet Elites & Bosses
+  'EXPLOSION_CYAN':       createExplosion(COLOR_SETS.CYAN, false, [22, 34], [10, 20]),
+  'EXPLOSION_MAGENTA':    createExplosion(COLOR_SETS.MAGENTA, false, [22, 34], [10, 20]),
+  'EXPLOSION_CHARTREUSE': createExplosion(COLOR_SETS.CHARTREUSE, false, [18, 28], [8, 16]),
+
   // Custom / Unique FX
   'IMPACT_WHITE': { pattern: 'RADIAL', colors: COLOR_SETS.WHITE, count: [3, 5], speed: [2, 5], life: [0.1, 0.2] },
   'IMPACT_RED':   { pattern: 'RADIAL', colors: COLOR_SETS.RED, count: [4, 7], speed: [3, 8], life: [0.2, 0.4] },
@@ -92,6 +97,26 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
   },
   
   'REBOOT_HEAL': { pattern: 'RADIAL', colors: COLOR_SETS.PINK, count: [8, 12], speed: [2, 5], life: [0.5, 1.0] },
+
+  'DASH_BURST': {
+      pattern: 'RADIAL',
+      colors: COLOR_SETS.CYAN,
+      count: [18, 28],
+      speed: [8, 22],
+      life: [0.18, 0.38],
+      size: [0.6, 1.3],
+      shape: 1
+  },
+
+  'EMP_SHATTER': {
+      pattern: 'RADIAL',
+      colors: [...COLOR_SETS.CYAN, PALETTE.MONO.WHITE],
+      count: [36, 52],
+      speed: [12, 28],
+      life: [0.28, 0.55],
+      size: [0.8, 1.6],
+      shape: 1
+  },
   
   // UPDATED PURGE BLAST: 75-100 particles, Offset 1.2 (Spitter Distance)
   'PURGE_BLAST': { 

@@ -18,9 +18,23 @@ const parseHex = (hex: string) => {
     };
 };
 
-const RenderComps = (geo: string, mat: string, colorHex: string, effectData: any = {}) => [
+const RenderComps = (
+    geo: string,
+    mat: string,
+    colorHex: string,
+    effectData: any = {},
+    baseScale?: [number, number, number]
+) => [
     { type: ComponentType.RenderModel, data: { geometryId: geo, materialId: mat, ...parseHex(colorHex) } },
-    { type: ComponentType.RenderTransform, data: { scale: 1.0 } },
+    {
+        type: ComponentType.RenderTransform,
+        data: {
+            scale: 1.0,
+            baseScaleX: baseScale ? baseScale[0] : 1.0,
+            baseScaleY: baseScale ? baseScale[1] : 1.0,
+            baseScaleZ: baseScale ? baseScale[2] : 1.0
+        }
+    },
     { type: ComponentType.RenderEffect, data: { ...effectData } }
 ];
 
@@ -57,16 +71,20 @@ const BLUEPRINTS: Record<string, EntityBlueprint> = {
 
 Object.values(ENEMIES).forEach(def => {
     const geoId = `GEO_${def.id.toUpperCase()}`;
-    const matId = MATERIAL_IDS.ENEMY_BASE; 
-    
+    let matId: string = MATERIAL_IDS.ENEMY_BASE;
+    if (def.id === EnemyTypes.AEGIS) matId = MATERIAL_IDS.ENEMY_SHIELD;
+    else if (def.id === EnemyTypes.BOSS_OVERLORD) matId = MATERIAL_IDS.BOSS_CORE;
+
+    const spawnDuration = def.params?.spawnDuration ?? 1.5;
+
     const comps: any[] = [
       { type: ComponentType.Identity, data: { variant: def.id } },
       { type: ComponentType.Transform, data: { scale: 1.0 } },
       { type: ComponentType.Health, data: { max: def.health } },
       { type: ComponentType.Motion, data: { friction: def.physics.friction } },
       { type: ComponentType.Collider, data: { radius: def.physics.radius, layer: CollisionLayers.ENEMY, mask: PhysicsConfig.MASKS.ENEMY } },
-      { type: ComponentType.State, data: { current: AI_STATE.SPAWN, timers: { spawn: 1.5 } } },
-      ...RenderComps(geoId, matId, def.visual.color, { elasticity: 0.1, spawnProgress: 0.0 }) 
+      { type: ComponentType.State, data: { current: AI_STATE.SPAWN, timers: { spawn: spawnDuration } } },
+      ...RenderComps(geoId, matId, def.visual.color, { elasticity: 0.1, spawnProgress: 0.0 }, def.visual.scale) 
     ];
 
     if (def.damage > 0) comps.push({ type: ComponentType.Combat, data: { damage: def.damage } });
@@ -77,7 +95,8 @@ Object.values(ENEMIES).forEach(def => {
         const col = comps.find((c: any) => c.type === ComponentType.Collider);
         if (col) { col.data.layer = CollisionLayers.PLAYER; col.data.mask = PhysicsConfig.MASKS.PLAYER; }
     } else {
-        comps.push({ type: ComponentType.Target, data: { type: def.ai === 'driller' ? 'PANEL' : 'PLAYER' } });
+        const targetType = (def.ai === EnemyTypes.DRILLER || def.ai === EnemyTypes.LEECH) ? 'PANEL' : 'PLAYER';
+        comps.push({ type: ComponentType.Target, data: { type: targetType } });
     }
 
     BLUEPRINTS[def.id] = {
@@ -93,20 +112,23 @@ Object.values(WEAPONS).forEach(def => {
     const geoId = `GEO_${def.id}`;
     
     let matId: string = MATERIAL_IDS.PROJECTILE_PLAYER;
-    if (def.visual.material === 'PROJECTILE_ENEMY') matId = MATERIAL_IDS.PROJECTILE_ENEMY;
-    if (def.visual.material === 'PROJECTILE_HUNTER') matId = MATERIAL_IDS.PROJECTILE_HUNTER;
+    if (def.id === WeaponIDs.LEECH_PULSE) matId = MATERIAL_IDS.PROJECTILE_LEECH;
+    else if (def.id === WeaponIDs.BOSS_ORB_SOLID) matId = MATERIAL_IDS.PROJECTILE_BOSS_SOLID;
+    else if (def.id === WeaponIDs.BOSS_ORB || def.visual.material === 'PROJECTILE_HUNTER') matId = MATERIAL_IDS.PROJECTILE_HUNTER;
+    else if (def.visual.material === 'PROJECTILE_ENEMY') matId = MATERIAL_IDS.PROJECTILE_ENEMY;
     
     const isEnemy = def.tags.includes(Tag.ENEMY);
     const layer = isEnemy ? CollisionLayers.ENEMY_PROJECTILE : CollisionLayers.PLAYER_PROJECTILE;
     const mask = isEnemy ? PhysicsConfig.MASKS.ENEMY_PROJECTILE : PhysicsConfig.MASKS.PLAYER_PROJECTILE;
-    const radius = isEnemy ? PhysicsConfig.HITBOX.HUNTER_BULLET : PhysicsConfig.HITBOX.BULLET;
+    const radius = def.visual.radius ?? (isEnemy ? PhysicsConfig.HITBOX.HUNTER_BULLET : PhysicsConfig.HITBOX.BULLET);
+    const maxHealth = def.id === WeaponIDs.BOSS_ORB_SOLID ? 9999 : def.damage;
 
     const comps: any[] = [
       { type: ComponentType.Transform, data: { scale: 1.0 } },
       { type: ComponentType.Motion, data: { friction: 0 } },
       { type: ComponentType.Lifetime, data: { remaining: def.life, total: def.life } },
       { type: ComponentType.Combat, data: { damage: def.damage } },
-      { type: ComponentType.Health, data: { max: def.damage } }, 
+      { type: ComponentType.Health, data: { max: maxHealth } }, 
       { type: ComponentType.Collider, data: { radius, layer, mask } },
       { type: ComponentType.Projectile, data: { configId: def.id, state: 'FLIGHT', ownerId: -1 } },
       { type: ComponentType.RenderModel, data: { geometryId: geoId, materialId: matId, ...parseHex(def.visual.color) } },

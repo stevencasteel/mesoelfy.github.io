@@ -4,6 +4,18 @@ import { GameEvents } from '@/engine/signals/GameEvents';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 import { AudioKey } from '@/engine/config/AssetKeys';
 import { PanelId } from '@/engine/config/PanelConfig';
+import { GameStream } from '@/engine/state/GameStream';
+
+// Pentatonic major scale ratios (C, D, E, G, A across 2+ octaves) for 1x-16x combo chimes
+const PENTATONIC_RATIOS = [
+  1.0, 1.122, 1.26, 1.498, 1.682,
+  2.0, 2.245, 2.52, 2.997, 3.364,
+  3.564, 3.775, 4.0
+];
+
+type PitchedAudioService = IAudioService & {
+  playSound(key: AudioKey, pan?: number, pitchRate?: number): void;
+};
 
 type FastEventProcessor = {
   processFastEvents: (callback: (id: number, a1: number, a2: number, a3: number, a4: number) => void) => void;
@@ -17,12 +29,13 @@ export class AudioDirector implements IGameSystem {
   private _isPurging: boolean = false;
   private _isZen: boolean = false;
   private unsubs: (() => void)[] = [];
-  private readonly handleFastEvent = (id: number, a1: number, a2: number): void => {
+  private readonly handleFastEvent = (id: number, a1: number, a2: number, a3: number): void => {
     if (id === FastEventType.PLAY_SOUND) {
       const key = SOUND_LOOKUP[a1 as SoundCode];
       if (key) {
         const pan = this.calculatePan(a2 / FLOAT_SCALAR);
-        this.audio.playSound(key as AudioKey, pan);
+        const pitchRate = a3 > 0 ? a3 / FLOAT_SCALAR : 1.0;
+        this.playPitched(key as AudioKey, pan, pitchRate);
       }
     } else if (id === FastEventType.DUCK_MUSIC) {
       this.audio.duckMusic(a1 / FLOAT_SCALAR, a2 / FLOAT_SCALAR);
@@ -35,6 +48,10 @@ export class AudioDirector implements IGameSystem {
     private audio: IAudioService
   ) {
     this.setupSubscriptions();
+  }
+
+  private playPitched(key: AudioKey, pan: number = 0, pitchRate: number = 1.0) {
+    (this.audio as PitchedAudioService).playSound(key, pan, pitchRate);
   }
 
   private setupSubscriptions() {
@@ -56,6 +73,38 @@ export class AudioDirector implements IGameSystem {
         const intensity = p.damage > 5 ? 0.8 : 0.6;
         const duration = p.damage > 5 ? 1.0 : 0.5;
         this.audio.duckMusic(intensity, duration);
+    }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.ENEMY_DESTROYED, (p) => {
+        const combo = Math.max(1, Math.floor(GameStream.get('COMBO') || 1));
+        const idx = Math.min(PENTATONIC_RATIOS.length - 1, combo - 1);
+        const pitchRate = PENTATONIC_RATIOS[idx];
+        this.playPitched('fx_kill_chime', this.calculatePan(p.x), pitchRate);
+    }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.PLAYER_DASH, (p) => {
+        this.playPitched('fx_dash_blink', this.calculatePan(p.toX), 1.0);
+    }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.AEGIS_EMP_SHATTER, (p) => {
+        this.playPitched('fx_shield_shatter', this.calculatePan(p.x), 1.0);
+    }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.OVERDRIVE_ACTIVATED, () => {
+        this.playPitched('fx_overdrive_activate', 0, 1.0);
+    }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.BOSS_PHASE_CHANGED, (p) => {
+        this.playPitched('fx_boss_phase', this.calculatePan(p.x), 1.0);
+        this.audio.duckMusic(0.7, 1.0);
+    }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.SCENARIO_CHANGED, () => {
+        this.playPitched('fx_scenario_alert', 0, 1.0);
+    }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.PANEL_HIJACKED, (p) => {
+        this.playSpatial(p.id, 'fx_leech_hijack');
     }));
 
     this.unsubs.push(this.events.subscribe(GameEvents.GAME_OVER, () => {
@@ -84,7 +133,7 @@ export class AudioDirector implements IGameSystem {
 
     this.unsubs.push(this.events.subscribe(GameEvents.PLAY_SOUND, (p) => {
         const pan = p.x !== undefined ? this.calculatePan(p.x) : 0;
-        this.audio.playSound(p.key as AudioKey, pan);
+        this.playPitched(p.key as AudioKey, pan, p.pitchRate ?? 1.0);
     }));
   }
 

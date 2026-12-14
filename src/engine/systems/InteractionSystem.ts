@@ -3,7 +3,7 @@ import { GameEvents } from '@/engine/signals/GameEvents';
 import { GAMEPLAY_CONFIG } from '@/engine/config/GameplayConfig';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { PALETTE } from '@/engine/config/Palette';
-import { GameStream } from '@/engine/state/GameStream';
+import { GameStream, StreamKey } from '@/engine/state/GameStream';
 import { WorldRect, ViewportHelper } from '@/engine/math/ViewportHelper';
 
 export type RepairState = 'IDLE' | 'HEALING' | 'REBOOTING';
@@ -93,8 +93,9 @@ export class InteractionSystem implements IInteractionSystem {
         const panelId = this.panelSystem.getPanelAt(cursor.x, cursor.y);
         
         if (panelId) {
+            const isHijacked = GameStream.get(`PANEL_HIJACKED_${panelId.toUpperCase()}` as StreamKey) > 0;
             const panelState = this.panelSystem.getPanelState(panelId);
-            if (panelState) {
+            if (panelState && !isHijacked) {
                 if (panelState.isDestroyed || panelState.health < 100) {
                     this.hoveringPanelId = panelId;
                     this.repairState = panelState.isDestroyed ? 'REBOOTING' : 'HEALING';

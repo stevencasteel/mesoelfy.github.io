@@ -19,6 +19,7 @@ import { HealthSystem } from '@/engine/systems/HealthSystem';
 import { ProgressionSystem } from '@/engine/systems/ProgressionSystem';
 import { GameStateSystem } from '@/engine/systems/GameStateSystem';
 import { PanelRegistrySystem } from '@/engine/systems/PanelRegistrySystem';
+import { PanelBuffSystem } from '@/engine/systems/PanelBuffSystem';
 import { InteractionSystem } from '@/engine/systems/InteractionSystem';
 import { ParticleSystem } from '@/engine/systems/ParticleSystem';
 import { ShakeSystem } from '@/engine/systems/ShakeSystem';
@@ -80,6 +81,7 @@ export class EngineFactory {
     const healthSystem = new HealthSystem(eventBus, audioService, panelSystem);
     const progressionSystem = new ProgressionSystem(eventBus);
     const gameStateSystem = new GameStateSystem(healthSystem, progressionSystem, panelSystem, eventBus, audioService);
+    const panelBuffSystem = new PanelBuffSystem(eventBus, panelSystem, gameStateSystem, registry);
     
     const interactionSystem = new InteractionSystem(inputSystem, particleSystem, gameStateSystem, panelSystem, eventBus, physicsSystem, registry, audioService);
     
@@ -130,6 +132,7 @@ export class EngineFactory {
     register(movementSystem, SystemPhase.INPUT);
 
     register(panelSystem, SystemPhase.LOGIC, 'PanelRegistrySystem');
+    register(panelBuffSystem, SystemPhase.LOGIC, 'PanelBuffSystem');
     register(gameStateSystem, SystemPhase.LOGIC, 'GameStateSystem');
     register(targetingSystem, SystemPhase.LOGIC);
     register(waveSystem, SystemPhase.LOGIC, 'WaveSystem');

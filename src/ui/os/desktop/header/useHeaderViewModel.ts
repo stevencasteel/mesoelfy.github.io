@@ -32,7 +32,13 @@ export const useHeaderViewModel = () => {
   });
 
   const [mounted, setMounted] = useState(false);
+  const [isOverdriveActive, setIsOverdriveActive] = useState(false);
   useEffect(() => setMounted(true), []);
+
+  useGameStream('OVERDRIVE_ACTIVE', (val) => {
+    const active = val > 0;
+    setIsOverdriveActive((prev) => (prev === active ? prev : active));
+  });
 
   const isCritical = integrityState < 30;
   const isWarning = integrityState < 60;
@@ -43,14 +49,18 @@ export const useHeaderViewModel = () => {
   else if (isCritical) statusColor = "text-critical-red";
   else if (isWarning) statusColor = "text-alert-yellow";
 
-  const borderColor = isZenMode ? "border-purple-500/30" : "border-white/10";
+  const borderColor = isZenMode
+    ? "border-purple-500/30"
+    : isOverdriveActive
+      ? "border-[#FFD700]/50"
+      : "border-white/10";
   const heartbeatControls = useHeartbeat();
   const slowTransition = "transition-colors duration-[2000ms]";
 
   return {
     mounted,
     audioSettings, toggleMaster, toggleMusic, toggleSfx, toggleAmbience, toggleSettings,
-    isPlaying, isZenMode, isCritical, isWarning, isGameOver,
+    isPlaying, isZenMode, isCritical, isWarning, isGameOver, isOverdriveActive,
     statusColor, borderColor, heartbeatControls, slowTransition,
     scoreRef, integrityRef, barRef
   };

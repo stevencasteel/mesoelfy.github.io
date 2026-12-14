@@ -25,7 +25,8 @@ export class AudioChannel {
     buffer: AudioBuffer, 
     volume: number, 
     pan: number, 
-    pitchVariance: number
+    pitchVariance: number,
+    pitchRate: number = 1.0
   ) {
     this._isBusy = true;
     
@@ -40,6 +41,7 @@ export class AudioChannel {
     // Ephemeral Source (Web Audio API requires a new source node per playback)
     const source = ctx.createBufferSource();
     source.buffer = buffer;
+    source.playbackRate.value = Math.max(0.25, Math.min(4.0, pitchRate));
 
     if (pitchVariance > 0) {
         source.detune.value = (Math.random() * pitchVariance * 2) - pitchVariance;

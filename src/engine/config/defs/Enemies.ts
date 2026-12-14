@@ -47,5 +47,121 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     },
     params: { spawnDuration: 1.0, chargeDuration: 2.0, fireSpeed: 35.0, fireDamage: 20, waitDuration: 0.5 },
     deathFX: 'IMPACT_WHITE', deathFXDir: 'IMPACT_WHITE'
+  },
+  [EnemyTypes.AEGIS]: {
+    id: EnemyTypes.AEGIS,
+    health: 8, damage: 2, score: 450, xp: 40,
+    ai: EnemyTypes.AEGIS,
+    physics: { radius: 0.9, mass: 2.0, friction: 0.0 },
+    visual: {
+      model: 'CYLINDER', color: PALETTE.CYAN.PRIMARY, scale: [1.3, 1.3, 1.3], material: 'ENEMY_BASE'
+    },
+    params: {
+      spawnDuration: 1.2,
+      orbitMinDist: 6.5,
+      orbitMaxDist: 9.0,
+      orbitSpeed: 5.5,
+      tetherRange: 5.5,
+      maxTethers: 3,
+      shieldAmount: 3,
+      spinSpeed: 2.4
+    },
+    deathFX: 'EXPLOSION_CYAN', deathFXDir: 'EXPLOSION_CYAN'
+  },
+  [EnemyTypes.MITOSIS]: {
+    id: EnemyTypes.MITOSIS,
+    health: 6, damage: 2, score: 350, xp: 30,
+    ai: EnemyTypes.MITOSIS,
+    physics: { radius: 0.78, mass: 1.4, friction: 0.0 },
+    visual: {
+      model: 'OCTA', color: PALETTE.CHARTREUSE.PRIMARY, scale: [1.1, 1.1, 1.1], material: 'ENEMY_BASE'
+    },
+    params: {
+      spawnDuration: 1.1,
+      moveSpeed: 7.5,
+      waveAmp: 3.5,
+      waveFreq: 3.2,
+      spinSpeed: 4.0
+    },
+    deathFX: 'EXPLOSION_CHARTREUSE', deathFXDir: 'EXPLOSION_CHARTREUSE'
+  },
+  [EnemyTypes.MITOSIS_SHARD]: {
+    id: EnemyTypes.MITOSIS_SHARD,
+    health: 2, damage: 1.5, score: 100, xp: 10,
+    ai: EnemyTypes.MITOSIS_SHARD,
+    physics: { radius: 0.42, mass: 0.5, friction: 0.0 },
+    visual: {
+      model: 'OCTA', color: PALETTE.CHARTREUSE.SHARD, scale: [0.55, 0.55, 0.55], material: 'ENEMY_BASE'
+    },
+    params: {
+      spawnDuration: 0.35,
+      moveSpeed: 13.5,
+      waveAmp: 1.6,
+      waveFreq: 5.5,
+      spinSpeed: 9.0
+    },
+    deathFX: 'EXPLOSION_CHARTREUSE', deathFXDir: 'EXPLOSION_CHARTREUSE'
+  },
+  [EnemyTypes.SPLICER]: {
+    id: EnemyTypes.SPLICER,
+    health: 5, damage: 6, score: 500, xp: 45,
+    ai: EnemyTypes.SPLICER,
+    physics: { radius: 0.75, mass: 1.5, friction: 0.0 },
+    visual: {
+      model: 'CONE', color: PALETTE.MAGENTA.PRIMARY, scale: [1.35, 1.35, 1.35], material: 'ENEMY_BASE'
+    },
+    params: {
+      spawnDuration: 1.2,
+      anchorMinDist: 10.0,
+      anchorMaxDist: 13.0,
+      moveSpeed: 7.5,
+      lockDuration: 0.9,
+      lockedDuration: 0.45,
+      beamDuration: 0.25,
+      cooldownDuration: 1.4,
+      beamLength: 42.0,
+      playerDamage: 6,
+      panelDamage: 12
+    },
+    deathFX: 'EXPLOSION_MAGENTA', deathFXDir: 'EXPLOSION_MAGENTA'
+  },
+  [EnemyTypes.LEECH]: {
+    id: EnemyTypes.LEECH,
+    health: 7, damage: 1.5, score: 550, xp: 50,
+    ai: EnemyTypes.LEECH,
+    physics: { radius: 0.72, mass: 1.8, friction: 0.0 },
+    visual: {
+      model: 'TORUS', color: PALETTE.EMBER.PRIMARY, scale: [1.15, 1.15, 1.15], material: 'ENEMY_BASE'
+    },
+    params: {
+      spawnDuration: 1.1,
+      moveSpeed: 8.5,
+      drainPerSec: 2.5,
+      pulseInterval: 3.0,
+      pulseSpeed: 9.0,
+      spinSpeed: 4.5
+    },
+    deathFX: 'EXPLOSION_RED', deathFXDir: 'EXPLOSION_RED_DIR'
+  },
+  [EnemyTypes.BOSS_OVERLORD]: {
+    id: EnemyTypes.BOSS_OVERLORD,
+    health: 120, damage: 8, score: 5000, xp: 250,
+    ai: EnemyTypes.BOSS_OVERLORD,
+    physics: { radius: 2.1, mass: 20.0, friction: 0.0 },
+    visual: {
+      model: 'ICOSA', color: PALETTE.RED.CRITICAL, scale: [2.6, 2.6, 2.6], material: 'ENEMY_BASE'
+    },
+    params: {
+      spawnDuration: 1.8,
+      anchorY: 3.5,
+      fig8AmpX: 6.5,
+      fig8AmpY: 1.6,
+      spiralInterval: 1.8,
+      addInterval: 8.0,
+      dashTelegraph: 0.85,
+      dashSpeed: 24.0,
+      spinSpeed: 1.8
+    },
+    deathFX: 'EXPLOSION_RED', deathFXDir: 'EXPLOSION_RED_DIR'
   }
 };

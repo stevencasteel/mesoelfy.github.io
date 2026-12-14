@@ -37,6 +37,15 @@ export const AUDIO_MANIFEST: Record<string, SoundDef> = {
   'fx_reboot_success': { type: 'oscillator', wave: 'triangle', frequency: [440, 880], duration: 0.3, volume: 0.3, pitchVariance: 0, attack: 0.01, tremolo: { rate: 10, depth: 1.0, wave: 'square' }, label: 'Reboot', category: 'COMBAT' },
   'fx_teleport': { type: 'oscillator', wave: 'sine', frequency: [100, 1500], duration: 0.3, volume: 0.2, pitchVariance: 0, label: 'Teleport', category: 'COMBAT' },
   'fx_exhaust_sizzle': { type: 'noise', frequency: [0, 0], filter: [4000, 2000], duration: 0.3, volume: 0.1, pitchVariance: 0, distortion: 10, tremolo: { rate: 20, depth: 0.6, wave: 'sawtooth' }, label: 'Sizzle', category: 'COMBAT' },
+  'fx_kill_chime': { type: 'oscillator', wave: 'triangle', frequency: [523.25, 659.25], duration: 0.14, volume: 0.24, pitchVariance: 0, attack: 0.004, label: 'Kill Chime', category: 'COMBAT' },
+  'fx_dash_blink': { type: 'oscillator', wave: 'sine', frequency: [220, 1480], duration: 0.18, volume: 0.32, pitchVariance: 0, attack: 0.005, fm: { modType: 'triangle', modFreq: 48, modIndex: 140 }, label: 'Phase Dash', category: 'COMBAT' },
+  'fx_shield_shatter': { type: 'noise', frequency: [0, 0], filter: [4200, 320], duration: 0.45, volume: 0.42, pitchVariance: 40, distortion: 45, tremolo: { rate: 32, depth: 0.7, wave: 'sawtooth' }, label: 'Shield Shatter', category: 'COMBAT' },
+  'fx_railgun_charge': { type: 'oscillator', wave: 'sawtooth', frequency: [180, 1100], duration: 0.75, volume: 0.22, pitchVariance: 0, attack: 0.04, fm: { modType: 'sine', modFreq: 24, modIndex: 90 }, label: 'Railgun Charge', category: 'COMBAT' },
+  'fx_railgun_fire': { type: 'noise', frequency: [0, 0], filter: [3600, 110], duration: 0.35, volume: 0.48, pitchVariance: 20, distortion: 90, attack: 0.003, label: 'Railgun Fire', category: 'COMBAT' },
+  'fx_leech_hijack': { type: 'oscillator', wave: 'sawtooth', frequency: [620, 140], duration: 0.35, volume: 0.3, pitchVariance: 20, distortion: 40, fm: { modType: 'square', modFreq: 19, modIndex: 160 }, label: 'Leech Hijack', category: 'COMBAT' },
+  'fx_overdrive_activate': { type: 'oscillator', wave: 'sawtooth', frequency: [220, 1320], duration: 0.55, volume: 0.38, pitchVariance: 0, attack: 0.015, fm: { modType: 'triangle', modFreq: 110, modIndex: 220 }, label: 'Overdrive Surge', category: 'COMBAT' },
+  'fx_boss_phase': { type: 'oscillator', wave: 'square', frequency: [140, 52], duration: 0.9, volume: 0.45, pitchVariance: 0, attack: 0.02, distortion: 60, fm: { modType: 'sawtooth', modFreq: 12, modIndex: 90 }, label: 'Boss Phase', category: 'COMBAT' },
+  'fx_scenario_alert': { type: 'oscillator', wave: 'triangle', frequency: [440, 880], duration: 0.32, volume: 0.28, pitchVariance: 0, attack: 0.008, tremolo: { rate: 14, depth: 0.65, wave: 'square' }, label: 'Scenario Alert', category: 'COMBAT' },
 
   // --- PRODUCTION AMBIENCE ---
   'loop_heal': { type: 'oscillator', wave: 'sine', frequency: [300, 600], duration: 0.2, volume: 0.3, pitchVariance: 0, label: 'Repair Loop', category: 'AMBIENCE' }, // VOLUME BOOSTED

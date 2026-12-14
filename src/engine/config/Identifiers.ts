@@ -5,6 +5,12 @@ export const EnemyTypes = {
   KAMIKAZE: 'kamikaze',
   HUNTER: 'hunter',
   DAEMON: 'daemon',
+  AEGIS: 'aegis',
+  MITOSIS: 'mitosis',
+  MITOSIS_SHARD: 'mitosis_shard',
+  SPLICER: 'splicer',
+  LEECH: 'leech',
+  BOSS_OVERLORD: 'boss_overlord',
 } as const;
 
 export const WeaponIDs = {
@@ -13,6 +19,9 @@ export const WeaponIDs = {
   PLAYER_PURGE: 'PLAYER_PURGE', 
   ENEMY_HUNTER: 'ENEMY_HUNTER',
   DAEMON_ORB: 'DAEMON_ORB',
+  LEECH_PULSE: 'LEECH_PULSE',
+  BOSS_ORB: 'BOSS_ORB',
+  BOSS_ORB_SOLID: 'BOSS_ORB_SOLID',
 } as const;
 
 export const ArchetypeIDs = {

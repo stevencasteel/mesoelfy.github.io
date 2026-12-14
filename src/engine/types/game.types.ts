@@ -26,6 +26,8 @@ export type UpgradePath =
   | 'SNIFFER_CAPACITY'
   | 'SNIFFER_DAMAGE'
   | 'SNIFFER_RATE'
+  | 'DAEMON_ORBITAL'
+  | 'NOVA'
   | 'RESTORE'
   | 'PURGE';
 

@@ -1,29 +1,115 @@
-import { IGameSystem, IEntitySpawner, IPanelSystem, IGameEventService } from '@/engine/interfaces';
+import { IGameSystem, IEntitySpawner, IPanelSystem, IGameEventService, IEntityRegistry } from '@/engine/interfaces';
 import { EnemyTypes, ArchetypeID } from '@/engine/config/Identifiers';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 import { ENEMIES } from '@/engine/config/defs/Enemies';
-import { GameEvents } from '@/engine/signals/GameEvents';
+import { GameEvents, GameEventPayloads } from '@/engine/signals/GameEvents';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 import { AI_STATE } from '@/engine/ai/AIStateTypes';
-import waves from '@/engine/config/static/waves.json';
+import { GameStream } from '@/engine/state/GameStream';
+import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
+import { ServiceLocator } from '@/engine/services/ServiceLocator';
+import { Tag } from '@/engine/ecs/types';
+import { Entity } from '@/engine/ecs/Entity';
+import { HealthData } from '@/engine/ecs/components/HealthData';
+import { TransformData } from '@/engine/ecs/components/TransformData';
+import { MotionData } from '@/engine/ecs/components/MotionData';
+import { IdentityData } from '@/engine/ecs/components/IdentityData';
+import { AIStateData } from '@/engine/ecs/components/AIStateData';
+import {
+  SECTOR_SCENARIOS,
+  ScenarioId,
+  ScenarioModifiers,
+  ScenarioSpawnEvent,
+  ScenarioStage,
+  SectorScaling,
+  SpawnFormation,
+  MAX_ACTIVE_ENEMIES,
+  STAGE_BREATHER_SECONDS,
+  VICTORY_BREATHER_SECONDS,
+  SPAWN_TELEGRAPH_SECONDS,
+  BOSS_TELEGRAPH_SECONDS,
+  CAP_DEFER_SECONDS,
+  BOSS_SPAWN_POS,
+  getScenarioByIndex,
+  getScenarioById,
+  getSectorScaling,
+} from '@/engine/config/Scenarios';
 import scenario from '@/engine/config/static/scenario.json';
 
-interface WaveDef {
-    at: number;
-    type: string;
-    count: number;
-    interval: number;
+interface QueuedSpawn {
+  type: ArchetypeID;
+  time: number;
+  x: number;
+  y: number;
+  telegraph: boolean;
+  telegraphDuration: number;
+  accentColor: string;
+  isBoss: boolean;
 }
 
+interface PendingTelegraphedSpawn {
+  type: ArchetypeID;
+  x: number;
+  y: number;
+  elapsed: number;
+  duration: number;
+  radius: number;
+  color: string;
+  isBoss: boolean;
+}
+
+export interface CurrentScenarioInfo {
+  sector: number;
+  stageIndex: number;
+  id: ScenarioId;
+  label: string;
+  modifierLabel: string;
+  accentColor: string;
+  modifiers: ScenarioModifiers;
+  stageTimer: number;
+  duration: number | null;
+  inBreather: boolean;
+  breatherRemaining: number;
+  isBossStage: boolean;
+  activeBossId: number | null;
+  scaling: SectorScaling;
+}
+
+const VALID_ENEMY_TYPES = new Set<string>(Object.values(EnemyTypes));
+
+const BOSS_PHASE_LABELS: Record<1 | 2 | 3, string> = {
+  1: 'PHASE I // KERNEL_AWAKENING',
+  2: 'PHASE II // OVERLOAD_PROTOCOL',
+  3: 'PHASE III // SYSTEM_MELTDOWN',
+};
+
+const BOSS_PHASE_HP_RATIO: Record<1 | 2 | 3, number> = {
+  1: 1.0,
+  2: 0.65,
+  3: 0.3,
+};
+
+const DEFAULT_BOSS_BASE_HP = 240;
+
 export class WaveSystem implements IGameSystem {
-  private waveTime = 0;
-  private currentWaveIndex = 0;
-  private spawnQueue: { type: ArchetypeID, time: number }[] = [];
-  private loopCount = 0;
-  private timeline: WaveDef[] = waves as WaveDef[];
+  private sector = 1;
+  private stageIndex = 0;
+  private stageTimer = 0;
+  private stageEventCursor = 0;
+  private stageActive = false;
+  private breatherTimer = 0;
+  private pendingNextStageIndex: number | null = null;
+  private totalElapsed = 0;
+
+  private activeBossId: number | null = null;
+  private bossSpawnedInStage = false;
+  private formationToggle = 0;
+
+  private spawnQueue: QueuedSpawn[] = [];
+  private telegraphedSpawns: PendingTelegraphedSpawn[] = [];
   private scenarioInit = false;
   private hasStressTested = false;
-  
+
   private isZenMode = false;
   private isSandbox = false;
   private peaceMode = false;
@@ -36,211 +122,815 @@ export class WaveSystem implements IGameSystem {
   ) {
     this.reset();
     this.unsubs.push(this.events.subscribe(GameEvents.GAME_OVER, () => this.triggerStressTest()));
-    this.unsubs.push(this.events.subscribe(GameEvents.GLOBAL_STATE_SYNC, (p) => {
+    this.unsubs.push(
+      this.events.subscribe(GameEvents.ENEMY_DESTROYED, (payload) => this.handleEnemyDestroyed(payload))
+    );
+    this.unsubs.push(
+      this.events.subscribe(GameEvents.GLOBAL_STATE_SYNC, (p) => {
         this.isZenMode = p.isZenMode;
         this.isSandbox = p.bootState === 'sandbox';
         this.peaceMode = p.debugFlags.peaceMode;
-    }));
+      })
+    );
   }
 
   private reset() {
-    this.waveTime = 0;
-    this.currentWaveIndex = 0;
+    this.sector = 1;
+    this.stageIndex = 0;
+    this.stageTimer = 0;
+    this.stageEventCursor = 0;
+    this.stageActive = false;
+    this.breatherTimer = 0;
+    this.pendingNextStageIndex = null;
+    this.totalElapsed = 0;
+    this.activeBossId = null;
+    this.bossSpawnedInStage = false;
+    this.formationToggle = 0;
     this.spawnQueue = [];
-    this.loopCount = 0;
+    this.telegraphedSpawns = [];
     this.scenarioInit = false;
     this.hasStressTested = false;
+
+    TelegraphBuffer.clearRings();
+    GameStream.set('SECTOR', 1);
+    GameStream.set('SCENARIO_INDEX', 0);
+    GameStream.set('BOSS_HP', 0);
+    GameStream.set('BOSS_MAX_HP', 0);
+    GameStream.set('BOSS_PHASE', 0);
   }
 
-  update(delta: number, time: number): void {
+  private getRegistry(): IEntityRegistry | null {
+    try {
+      return ServiceLocator.getRegistry();
+    } catch {
+      return null;
+    }
+  }
+
+  private getCurrentScenario(): ScenarioStage {
+    return getScenarioByIndex(this.stageIndex);
+  }
+
+  public getActiveModifiers(): ScenarioModifiers {
+    return this.getCurrentScenario().modifiers;
+  }
+
+  public getSectorScaling(): SectorScaling {
+    return getSectorScaling(this.sector);
+  }
+
+  public getCurrentScenarioInfo(): CurrentScenarioInfo {
+    const stage = this.getCurrentScenario();
+    return {
+      sector: this.sector,
+      stageIndex: stage.index,
+      id: stage.id,
+      label: stage.label,
+      modifierLabel: stage.modifierLabel,
+      accentColor: stage.accentColor,
+      modifiers: stage.modifiers,
+      stageTimer: this.stageTimer,
+      duration: stage.duration,
+      inBreather: this.breatherTimer > 0,
+      breatherRemaining: Math.max(0, this.breatherTimer),
+      isBossStage: stage.isBossStage,
+      activeBossId: this.activeBossId,
+      scaling: this.getSectorScaling(),
+    };
+  }
+
+  public jumpToScenario(scenarioId: string): CurrentScenarioInfo | null {
+    const target = getScenarioById(scenarioId);
+    if (!target) {
+      console.warn(`[WaveSystem] Unknown scenario ID: ${scenarioId}`);
+      return null;
+    }
+
+    this.spawnQueue = [];
+    this.telegraphedSpawns = [];
+    TelegraphBuffer.clearRings();
+    this.breatherTimer = 0;
+    this.pendingNextStageIndex = null;
+    this.scenarioInit = true;
+
+    // Clean up any existing boss entity when switching scenarios explicitly
+    this.clearExistingBoss();
+    this.startStage(target.index);
+    return this.getCurrentScenarioInfo();
+  }
+
+  public spawnWaveTest(type: string, count: number, x?: number, y?: number): number[] {
+    const normalized = type.toLowerCase();
+    const resolvedType = VALID_ENEMY_TYPES.has(normalized) ? (normalized as ArchetypeID) : (type as ArchetypeID);
+    const safeCount = Math.max(1, Math.min(Math.floor(count || 1), MAX_ACTIVE_ENEMIES));
+    const spawnedIds: number[] = [];
+
+    for (let i = 0; i < safeCount; i++) {
+      let sx: number;
+      let sy: number;
+
+      if (x !== undefined && y !== undefined) {
+        if (safeCount === 1) {
+          sx = x;
+          sy = y;
+        } else {
+          const angle = (i / safeCount) * Math.PI * 2;
+          const spread = Math.min(2.2, 0.7 + safeCount * 0.12);
+          sx = x + Math.cos(angle) * spread;
+          sy = y + Math.sin(angle) * spread;
+        }
+      } else if (resolvedType === EnemyTypes.BOSS_OVERLORD) {
+        sx = BOSS_SPAWN_POS.x;
+        sy = BOSS_SPAWN_POS.y;
+      } else {
+        const pos = this.computeFormationPosition('opposing_corners', i, safeCount);
+        sx = pos.x;
+        sy = pos.y;
+      }
+
+      const entity = this.materializeEnemy(resolvedType, sx, sy, resolvedType === EnemyTypes.BOSS_OVERLORD);
+      spawnedIds.push(entity.id as number);
+    }
+
+    return spawnedIds;
+  }
+
+  public setBossPhase(phase: 1 | 2 | 3): void {
+    const clampedPhase = (Math.max(1, Math.min(3, Math.round(phase))) as 1 | 2 | 3);
+    const boss = this.findActiveBossEntity();
+    let bx: number = BOSS_SPAWN_POS.x;
+    let by: number = BOSS_SPAWN_POS.y;
+
+    if (boss) {
+      const transform = boss.getComponent<TransformData>(ComponentType.Transform);
+      if (transform) {
+        bx = transform.x;
+        by = transform.y;
+      }
+
+      const aiState = boss.getComponent<AIStateData>(ComponentType.State);
+      if (aiState) {
+        aiState.data.bossPhase = clampedPhase;
+      }
+
+      const health = boss.getComponent<HealthData>(ComponentType.Health);
+      if (health && health.max > 0) {
+        const targetHp = Math.max(1, Math.round(health.max * BOSS_PHASE_HP_RATIO[clampedPhase]));
+        health.current = targetHp;
+        GameStream.set('BOSS_MAX_HP', health.max);
+        GameStream.set('BOSS_HP', targetHp);
+      }
+    }
+
+    GameStream.set('BOSS_PHASE', clampedPhase);
+    this.events.emit(GameEvents.BOSS_PHASE_CHANGED, {
+      phase: clampedPhase,
+      label: BOSS_PHASE_LABELS[clampedPhase],
+      x: bx,
+      y: by,
+    });
+  }
+
+  update(delta: number, _time: number): void {
+    TelegraphBuffer.clearRings();
+
     if (this.isZenMode || this.isSandbox) return;
-    
-    if (this.panelSystem.systemIntegrity > 0) {
-        if (!this.scenarioInit) {
-            const panels = this.panelSystem.getAllPanels();
-            const ready = panels.some(p => p.width > 0);
-            
-            if (ready) {
-                this.runScenario(panels);
-                this.scenarioInit = true;
-            }
-        }
+    if (this.panelSystem.systemIntegrity <= 0) return;
 
-        this.waveTime += delta;
-        
-        if (!this.peaceMode) {
-            this.checkTimeline();
-            this.processQueue(time);
-        }
+    if (!this.scenarioInit) {
+      const panels = this.panelSystem.getAllPanels();
+      const ready = panels.some((p) => p.width > 0);
+      if (ready) {
+        this.runScenario(panels);
+        this.scenarioInit = true;
+        this.startStage(0);
+      } else {
+        return;
+      }
+    }
 
-        this.handleBreaches(delta);
+    this.totalElapsed += delta;
+    this.syncActiveBoss();
+    this.applySectorSpeedScaling(delta);
+    this.updateTelegraphedSpawns(delta);
+
+    if (this.peaceMode) return;
+
+    if (this.breatherTimer > 0) {
+      this.breatherTimer -= delta;
+      if (this.breatherTimer <= 0 && this.pendingNextStageIndex !== null) {
+        const nextStage = this.pendingNextStageIndex;
+        this.breatherTimer = 0;
+        this.pendingNextStageIndex = null;
+        this.startStage(nextStage);
+      }
+    } else if (this.stageActive) {
+      this.stageTimer += delta;
+      this.checkStageTimeline();
+      this.processSpawnQueue();
+
+      const stage = this.getCurrentScenario();
+      if (!stage.isBossStage && stage.duration !== null && this.stageTimer >= stage.duration) {
+        this.stageActive = false;
+        this.breatherTimer = STAGE_BREATHER_SECONDS;
+        this.pendingNextStageIndex = Math.min(SECTOR_SCENARIOS.length - 1, this.stageIndex + 1);
+      }
+    }
+
+    this.handleBreaches(delta);
+  }
+
+  private startStage(index: number): void {
+    const stage = getScenarioByIndex(index);
+    this.stageIndex = stage.index;
+    this.stageTimer = 0;
+    this.stageEventCursor = 0;
+    this.stageActive = true;
+    this.bossSpawnedInStage = false;
+    this.spawnQueue = [];
+
+    GameStream.set('SECTOR', this.sector);
+    GameStream.set('SCENARIO_INDEX', stage.index);
+
+    this.events.emit(GameEvents.SCENARIO_CHANGED, {
+      id: stage.id,
+      index: stage.index,
+      label: stage.label,
+      modifierLabel: stage.modifierLabel,
+      accentColor: stage.accentColor,
+      sector: this.sector,
+    });
+  }
+
+  private checkStageTimeline(): void {
+    const stage = this.getCurrentScenario();
+    while (this.stageEventCursor < stage.events.length) {
+      const nextEvent = stage.events[this.stageEventCursor];
+      if (this.stageTimer < nextEvent.at) break;
+      this.queueScenarioEvent(nextEvent, stage.accentColor);
+      this.stageEventCursor++;
+    }
+  }
+
+  private queueScenarioEvent(event: ScenarioSpawnEvent, stageAccent: string): void {
+    const scaling = this.getSectorScaling();
+    const isBoss = event.type === EnemyTypes.BOSS_OVERLORD;
+    const rawCount =
+      event.scaleWithSector === false || isBoss
+        ? event.count
+        : Math.max(1, Math.round(event.count * scaling.spawnCountMult));
+
+    const useTelegraph = event.telegraph !== false && event.formation !== 'perimeter' && event.formation !== 'surge';
+    const telegraphDuration =
+      event.telegraphDuration ?? (isBoss ? BOSS_TELEGRAPH_SECONDS : SPAWN_TELEGRAPH_SECONDS);
+
+    for (let i = 0; i < rawCount; i++) {
+      const pos = event.fixedPos
+        ? { x: event.fixedPos.x, y: event.fixedPos.y }
+        : this.computeFormationPosition(event.formation, i, rawCount);
+
+      this.spawnQueue.push({
+        type: event.type,
+        time: this.stageTimer + i * event.interval,
+        x: pos.x,
+        y: pos.y,
+        telegraph: useTelegraph,
+        telegraphDuration,
+        accentColor: isBoss ? '#FFD700' : stageAccent,
+        isBoss,
+      });
+    }
+  }
+
+  private processSpawnQueue(): void {
+    let activeCount = this.getActiveEnemyCount();
+    let pendingNonBossTelegraphs = this.telegraphedSpawns.reduce((acc, s) => acc + (s.isBoss ? 0 : 1), 0);
+
+    for (let i = this.spawnQueue.length - 1; i >= 0; i--) {
+      const item = this.spawnQueue[i];
+      if (this.stageTimer < item.time) continue;
+
+      if (!item.isBoss && activeCount + pendingNonBossTelegraphs >= MAX_ACTIVE_ENEMIES) {
+        item.time = this.stageTimer + CAP_DEFER_SECONDS;
+        continue;
+      }
+
+      if (item.telegraph) {
+        this.queueTelegraphedSpawn(
+          item.type,
+          item.x,
+          item.y,
+          item.telegraphDuration,
+          item.accentColor,
+          item.isBoss
+        );
+        if (!item.isBoss) pendingNonBossTelegraphs++;
+      } else {
+        this.materializeEnemy(item.type, item.x, item.y, item.isBoss);
+        if (!item.isBoss) activeCount++;
+      }
+
+      this.spawnQueue.splice(i, 1);
+    }
+  }
+
+  private queueTelegraphedSpawn(
+    type: ArchetypeID,
+    x: number,
+    y: number,
+    duration: number,
+    color: string,
+    isBoss: boolean
+  ): void {
+    if (isBoss) {
+      this.events.emit(GameEvents.PLAY_SOUND, { key: 'loop_warning', x });
+      this.events.emit(GameEvents.TRAUMA_ADDED, { amount: 0.35 });
+    }
+
+    this.telegraphedSpawns.push({
+      type,
+      x,
+      y,
+      elapsed: 0,
+      duration: Math.max(0.1, duration),
+      radius: isBoss ? 2.4 : 0.85,
+      color,
+      isBoss,
+    });
+  }
+
+  private updateTelegraphedSpawns(delta: number): void {
+    let activeCount = this.getActiveEnemyCount();
+
+    for (let i = this.telegraphedSpawns.length - 1; i >= 0; i--) {
+      const pending = this.telegraphedSpawns[i];
+      pending.elapsed += delta;
+
+      if (pending.elapsed >= pending.duration) {
+        if (!pending.isBoss && activeCount >= MAX_ACTIVE_ENEMIES) {
+          pending.elapsed = Math.max(0, pending.duration - CAP_DEFER_SECONDS);
+        } else {
+          this.materializeEnemy(pending.type, pending.x, pending.y, pending.isBoss);
+          if (!pending.isBoss) activeCount++;
+          this.telegraphedSpawns.splice(i, 1);
+          continue;
+        }
+      }
+
+      const progress = Math.max(0, Math.min(1, pending.elapsed / pending.duration));
+      TelegraphBuffer.pushRing({
+        x: pending.x,
+        y: pending.y,
+        radius: pending.radius,
+        progress,
+        color: pending.color,
+        opacity: pending.isBoss ? 0.92 : 0.78,
+      });
+
+      if (pending.isBoss) {
+        TelegraphBuffer.pushRing({
+          x: pending.x,
+          y: pending.y,
+          radius: pending.radius * 0.58,
+          progress: (progress * 2) % 1,
+          color: '#FF003C',
+          opacity: 0.8,
+        });
+      }
+    }
+  }
+
+  private materializeEnemy(type: ArchetypeID, x: number, y: number, isBoss: boolean): Entity {
+    const entity = this.spawner.spawnEnemy(type, x, y);
+    const scaling = this.getSectorScaling();
+
+    const health = entity.getComponent<HealthData>(ComponentType.Health);
+    if (health) {
+      const scaledMax = Math.max(1, Math.round(health.max * scaling.enemyHpMult));
+      health.max = scaledMax;
+      health.current = scaledMax;
+    }
+
+    if (isBoss || type === EnemyTypes.BOSS_OVERLORD) {
+      const maxHp = health ? health.max : Math.round(DEFAULT_BOSS_BASE_HP * scaling.enemyHpMult);
+      const currentHp = health ? health.current : maxHp;
+      this.activeBossId = entity.id as number;
+      this.bossSpawnedInStage = true;
+
+      const aiState = entity.getComponent<AIStateData>(ComponentType.State);
+      if (aiState && !aiState.data.bossPhase) {
+        aiState.data.bossPhase = 1;
+      }
+
+      GameStream.set('BOSS_MAX_HP', maxHp);
+      GameStream.set('BOSS_HP', currentHp);
+      GameStream.set('BOSS_PHASE', 1);
+
+      this.events.emit(GameEvents.BOSS_SPAWNED, {
+        id: entity.id as number,
+        maxHp,
+        sector: this.sector,
+      });
+    }
+
+    return entity;
+  }
+
+  private handleEnemyDestroyed(payload: GameEventPayloads[GameEvents.ENEMY_DESTROYED]): void {
+    if (payload.type !== EnemyTypes.BOSS_OVERLORD) return;
+
+    const matchesActiveBoss = this.activeBossId !== null && payload.id === this.activeBossId;
+    const isBossStageKill = this.getCurrentScenario().isBossStage && this.bossSpawnedInStage;
+    if (!matchesActiveBoss && !isBossStageKill) return;
+
+    const clearedSector = this.sector;
+    this.activeBossId = null;
+    this.bossSpawnedInStage = false;
+
+    GameStream.set('BOSS_HP', 0);
+    GameStream.set('BOSS_MAX_HP', 0);
+    GameStream.set('BOSS_PHASE', 0);
+
+    this.events.emit(GameEvents.BOSS_DEFEATED, {
+      sector: clearedSector,
+      x: payload.x,
+      y: payload.y,
+    });
+    this.events.emit(GameEvents.SECTOR_CLEARED, { sector: clearedSector });
+    this.events.emit(GameEvents.GRANT_UPGRADE_POINTS, { amount: 2 });
+
+    this.sector += 1;
+    GameStream.set('SECTOR', this.sector);
+
+    this.stageActive = false;
+    this.spawnQueue = [];
+    this.breatherTimer = VICTORY_BREATHER_SECONDS;
+    this.pendingNextStageIndex = 0;
+  }
+
+  private syncActiveBoss(): void {
+    if (this.activeBossId === null) return;
+    const boss = this.findActiveBossEntity();
+    if (!boss) return;
+
+    const health = boss.getComponent<HealthData>(ComponentType.Health);
+    if (health) {
+      GameStream.set('BOSS_MAX_HP', health.max);
+      GameStream.set('BOSS_HP', Math.max(0, health.current));
+    }
+
+    const aiState = boss.getComponent<AIStateData>(ComponentType.State);
+    if (aiState?.data.bossPhase && aiState.data.bossPhase > 0) {
+      GameStream.set('BOSS_PHASE', aiState.data.bossPhase);
+    }
+  }
+
+  private findActiveBossEntity(): Entity | null {
+    const registry = this.getRegistry();
+    if (!registry) return null;
+
+    if (this.activeBossId !== null) {
+      const cached = registry.getEntity(this.activeBossId);
+      if (cached && cached.active) return cached;
+    }
+
+    for (const entity of registry.getByTag(Tag.ENEMY)) {
+      if (!entity.active) continue;
+      const identity = entity.getComponent<IdentityData>(ComponentType.Identity);
+      if (identity?.variant === EnemyTypes.BOSS_OVERLORD) {
+        this.activeBossId = entity.id as number;
+        return entity;
+      }
+    }
+    return null;
+  }
+
+  private clearExistingBoss(): void {
+    const registry = this.getRegistry();
+    if (registry) {
+      const toDestroy: number[] = [];
+      for (const entity of registry.getByTag(Tag.ENEMY)) {
+        if (!entity.active) continue;
+        const identity = entity.getComponent<IdentityData>(ComponentType.Identity);
+        if (identity?.variant === EnemyTypes.BOSS_OVERLORD) {
+          toDestroy.push(entity.id as number);
+        }
+      }
+      for (const id of toDestroy) {
+        registry.destroyEntity(id);
+      }
+    }
+
+    this.activeBossId = null;
+    this.bossSpawnedInStage = false;
+    GameStream.set('BOSS_HP', 0);
+    GameStream.set('BOSS_MAX_HP', 0);
+    GameStream.set('BOSS_PHASE', 0);
+  }
+
+  private getActiveEnemyCount(): number {
+    const registry = this.getRegistry();
+    if (!registry) return 0;
+    let count = 0;
+    for (const entity of registry.getByTag(Tag.ENEMY)) {
+      if (entity.active) count++;
+    }
+    return count;
+  }
+
+  private applySectorSpeedScaling(delta: number): void {
+    const { enemySpeedMult } = this.getSectorScaling();
+    if (enemySpeedMult <= 1.001) return;
+
+    const registry = this.getRegistry();
+    if (!registry) return;
+
+    const extraStep = (enemySpeedMult - 1.0) * Math.min(delta, 0.1);
+    for (const entity of registry.getByTag(Tag.ENEMY)) {
+      if (!entity.active) continue;
+      if (entity.hasComponent(ComponentType.Projectile)) continue;
+
+      const aiState = entity.getComponent<AIStateData>(ComponentType.State);
+      if (aiState && (aiState.current === AI_STATE.SPAWN || aiState.stunTimer > 0)) continue;
+
+      const transform = entity.getComponent<TransformData>(ComponentType.Transform);
+      const motion = entity.getComponent<MotionData>(ComponentType.Motion);
+      if (!transform || !motion) continue;
+
+      if (Math.abs(motion.vx) + Math.abs(motion.vy) < 0.001) continue;
+      transform.x += motion.vx * extraStep;
+      transform.y += motion.vy * extraStep;
+    }
+  }
+
+  private computeFormationPosition(
+    formation: SpawnFormation,
+    indexInBurst: number,
+    burstTotal: number
+  ): { x: number; y: number } {
+    const vpW = ViewportHelper.viewport.width > 2 ? ViewportHelper.viewport.width : 32;
+    const vpH = ViewportHelper.viewport.height > 2 ? ViewportHelper.viewport.height : 18;
+    const halfW = vpW * 0.5;
+    const halfH = vpH * 0.5;
+    const jitter = () => (Math.random() - 0.5) * 1.4;
+
+    switch (formation) {
+      case 'boss_throne':
+        return { x: BOSS_SPAWN_POS.x, y: BOSS_SPAWN_POS.y };
+
+      case 'opposing_corners': {
+        const pair = (this.formationToggle + indexInBurst) % 2;
+        const diagonal = Math.floor(this.formationToggle / 2) % 2;
+        this.formationToggle++;
+        const sx = pair === 0 ? -1 : 1;
+        const sy = (pair === 0 ? 1 : -1) * (diagonal === 0 ? 1 : -1);
+        return {
+          x: sx * halfW * 0.78 + jitter(),
+          y: sy * halfH * 0.72 + jitter(),
+        };
+      }
+
+      case 'crossfire': {
+        const side = (this.formationToggle + indexInBurst) % 2 === 0 ? -1 : 1;
+        this.formationToggle++;
+        return {
+          x: side * halfW * 0.84,
+          y: (side * -1) * halfH * 0.62 + jitter() * 0.5,
+        };
+      }
+
+      case 'pincer': {
+        const side = indexInBurst % 2 === 0 ? -1 : 1;
+        const spreadT = burstTotal > 1 ? indexInBurst / (burstTotal - 1) - 0.5 : 0;
+        return {
+          x: side * halfW * 0.82 + jitter() * 0.4,
+          y: spreadT * halfH * 1.1 + jitter() * 0.5,
+        };
+      }
+
+      case 'phalanx': {
+        const side = this.formationToggle % 2 === 0 ? -1 : 1;
+        if (indexInBurst === 0) this.formationToggle++;
+        const offsetAngle = (indexInBurst / Math.max(1, burstTotal)) * Math.PI * 2;
+        return {
+          x: side * halfW * 0.58 + Math.cos(offsetAngle) * 1.6,
+          y: halfH * 0.52 + Math.sin(offsetAngle) * 1.2,
+        };
+      }
+
+      case 'flank': {
+        const side = (this.formationToggle + indexInBurst) % 2 === 0 ? -1 : 1;
+        this.formationToggle++;
+        return {
+          x: side * halfW * 0.84,
+          y: (Math.random() - 0.5) * halfH * 1.2,
+        };
+      }
+
+      case 'panel_raid': {
+        const panels = this.panelSystem.getAllPanels();
+        const livePanels = panels.filter((p) => !p.isDestroyed && p.width > 0);
+        const target = livePanels[Math.floor(Math.random() * livePanels.length)];
+        if (target) {
+          const edgeAngle = Math.random() * Math.PI * 2;
+          return {
+            x: target.x + Math.cos(edgeAngle) * (target.width * 0.5 + 0.9),
+            y: target.y + Math.sin(edgeAngle) * (target.height * 0.5 + 0.9),
+          };
+        }
+        return {
+          x: (Math.random() > 0.5 ? 1 : -1) * halfW * 0.45,
+          y: (Math.random() - 0.5) * halfH * 0.7,
+        };
+      }
+
+      case 'surge': {
+        const angle = (indexInBurst / Math.max(1, burstTotal)) * Math.PI * 2 + Math.random() * 0.25;
+        const radius = Math.hypot(halfW, halfH) + 1.5;
+        return {
+          x: Math.cos(angle) * radius,
+          y: Math.sin(angle) * radius,
+        };
+      }
+
+      case 'perimeter':
+      default: {
+        const edge = Math.floor(Math.random() * 4);
+        const pad = 1.8;
+        switch (edge) {
+          case 0:
+            return { x: (Math.random() - 0.5) * vpW, y: halfH + pad };
+          case 1:
+            return { x: (Math.random() - 0.5) * vpW, y: -halfH - pad };
+          case 2:
+            return { x: -halfW - pad, y: (Math.random() - 0.5) * vpH };
+          default:
+            return { x: halfW + pad, y: (Math.random() - 0.5) * vpH };
+        }
+      }
     }
   }
 
   private triggerStressTest() {
-      if (this.hasStressTested) return;
-      this.hasStressTested = true;
+    if (this.hasStressTested) return;
+    this.hasStressTested = true;
 
-      const { width, height } = ViewportHelper.viewport;
-      const types = [EnemyTypes.DRILLER, EnemyTypes.HUNTER, EnemyTypes.KAMIKAZE];
-      const countPerType = 100;
+    const { width, height } = ViewportHelper.viewport;
+    const types = [EnemyTypes.DRILLER, EnemyTypes.HUNTER, EnemyTypes.KAMIKAZE];
+    const countPerType = 100;
 
-      types.forEach(type => {
-          for(let i = 0; i < countPerType; i++) {
-              const x = (Math.random() - 0.5) * width * 1.5;
-              const y = (Math.random() - 0.5) * height * 1.5;
-              
-              this.spawner.spawn(type, {
-                  [ComponentType.Transform]: { x, y },
-                  [ComponentType.State]: { current: AI_STATE.SPAWN, timers: {} },
-                  [ComponentType.RenderTransform]: { scale: 1.0 },
-                  [ComponentType.RenderEffect]: { spawnProgress: 0.0, spawnVelocity: 0.0 }
-              });
-          }
-      });
+    types.forEach((type) => {
+      for (let i = 0; i < countPerType; i++) {
+        const x = (Math.random() - 0.5) * width * 1.5;
+        const y = (Math.random() - 0.5) * height * 1.5;
+
+        this.spawner.spawn(type, {
+          [ComponentType.Transform]: { x, y },
+          [ComponentType.State]: { current: AI_STATE.SPAWN, timers: {} },
+          [ComponentType.RenderTransform]: { scale: 1.0 },
+          [ComponentType.RenderEffect]: { spawnProgress: 0.0, spawnVelocity: 0.0 },
+        });
+      }
+    });
   }
 
   private runScenario(panels: any[]) {
-      for (const panelConfig of scenario.panels as Array<{
-          id: string;
-          damage?: number;
-          damageMin?: number;
-          damageMax?: number;
-          enemies?: number;
-          enemiesMin?: number;
-          enemiesMax?: number;
-      }>) {
-          const targetPanel = panels.find(p => p.id === panelConfig.id);
-          if (!targetPanel) continue;
+    for (const panelConfig of scenario.panels as Array<{
+      id: string;
+      damage?: number;
+      damageMin?: number;
+      damageMax?: number;
+      enemies?: number;
+      enemiesMin?: number;
+      enemiesMax?: number;
+    }>) {
+      const targetPanel = panels.find((p) => p.id === panelConfig.id);
+      if (!targetPanel) continue;
 
-          let dmg = panelConfig.damage || 0;
-          if (panelConfig.damageMin !== undefined && panelConfig.damageMax !== undefined) {
-              dmg = panelConfig.damageMin + Math.floor(Math.random() * (panelConfig.damageMax - panelConfig.damageMin));
-          }
-          if (dmg > 0) {
-              this.panelSystem.damagePanel(targetPanel.id, dmg, { silent: true });
-          }
-
-          let enemyCount = panelConfig.enemies || 0;
-          if (panelConfig.enemiesMin !== undefined && panelConfig.enemiesMax !== undefined) {
-              enemyCount = panelConfig.enemiesMin + Math.floor(Math.random() * (panelConfig.enemiesMax - panelConfig.enemiesMin + 1));
-          }
-          if (enemyCount > 0) {
-              this.spawnDrillerOn(targetPanel, enemyCount);
-          }
+      let dmg = panelConfig.damage || 0;
+      if (panelConfig.damageMin !== undefined && panelConfig.damageMax !== undefined) {
+        dmg =
+          panelConfig.damageMin +
+          Math.floor(Math.random() * (panelConfig.damageMax - panelConfig.damageMin));
       }
+      if (dmg > 0) {
+        this.panelSystem.damagePanel(targetPanel.id, dmg, { silent: true });
+      }
+
+      let enemyCount = panelConfig.enemies || 0;
+      if (panelConfig.enemiesMin !== undefined && panelConfig.enemiesMax !== undefined) {
+        enemyCount =
+          panelConfig.enemiesMin +
+          Math.floor(Math.random() * (panelConfig.enemiesMax - panelConfig.enemiesMin + 1));
+      }
+      if (enemyCount > 0) {
+        this.spawnDrillerOn(targetPanel, enemyCount);
+      }
+    }
   }
 
   private spawnDrillerOn(panel: any, count: number) {
-      const offset = ENEMIES[EnemyTypes.DRILLER].params?.spawnOffset || 0.32;
+    const offset = ENEMIES[EnemyTypes.DRILLER]?.params?.spawnOffset || 0.32;
 
-      for(let i=0; i<count; i++) {
-          const side = Math.floor(Math.random() * 4);
-          let edgeX = 0, edgeY = 0; 
-          let normalX = 0, normalY = 0; 
-          
-          const halfW = panel.width / 2;
-          const halfH = panel.height / 2;
-          
-          switch(side) {
-              case 0:
-                  edgeX = (Math.random() - 0.5) * panel.width; edgeY = halfH; normalX = 0; normalY = 1; break;
-              case 1:
-                  edgeX = (Math.random() - 0.5) * panel.width; edgeY = -halfH; normalX = 0; normalY = -1; break;
-              case 2:
-                  edgeX = -halfW; edgeY = (Math.random() - 0.5) * panel.height; normalX = -1; normalY = 0; break;
-              case 3:
-                  edgeX = halfW; edgeY = (Math.random() - 0.5) * panel.height; normalX = 1; normalY = 0; break;
-          }
+    for (let i = 0; i < count; i++) {
+      const side = Math.floor(Math.random() * 4);
+      let edgeX = 0;
+      let edgeY = 0;
+      let normalX = 0;
+      let normalY = 0;
 
-          const spawnX = panel.x + edgeX + (normalX * offset);
-          const spawnY = panel.y + edgeY + (normalY * offset);
-          const angle = Math.atan2(-normalY, -normalX);
+      const halfW = panel.width / 2;
+      const halfH = panel.height / 2;
 
-          this.spawner.spawn(EnemyTypes.DRILLER, {
-              [ComponentType.Transform]: { x: spawnX, y: spawnY, scale: 1.0, rotation: angle },
-              [ComponentType.State]: { current: 'ACTIVE', timers: { spawn: 0, drillAudio: Math.random() * 0.2 } },
-              [ComponentType.RenderTransform]: { scale: 1.0 }
-          });
+      switch (side) {
+        case 0:
+          edgeX = (Math.random() - 0.5) * panel.width;
+          edgeY = halfH;
+          normalX = 0;
+          normalY = 1;
+          break;
+        case 1:
+          edgeX = (Math.random() - 0.5) * panel.width;
+          edgeY = -halfH;
+          normalX = 0;
+          normalY = -1;
+          break;
+        case 2:
+          edgeX = -halfW;
+          edgeY = (Math.random() - 0.5) * panel.height;
+          normalX = -1;
+          normalY = 0;
+          break;
+        case 3:
+          edgeX = halfW;
+          edgeY = (Math.random() - 0.5) * panel.height;
+          normalX = 1;
+          normalY = 0;
+          break;
       }
+
+      const spawnX = panel.x + edgeX + normalX * offset;
+      const spawnY = panel.y + edgeY + normalY * offset;
+      const angle = Math.atan2(-normalY, -normalX);
+
+      this.spawner.spawn(EnemyTypes.DRILLER, {
+        [ComponentType.Transform]: { x: spawnX, y: spawnY, scale: 1.0, rotation: angle },
+        [ComponentType.State]: {
+          current: 'ACTIVE',
+          timers: { spawn: 0, drillAudio: Math.random() * 0.2 },
+        },
+        [ComponentType.RenderTransform]: { scale: 1.0 },
+      });
+    }
   }
 
   private handleBreaches(delta: number) {
-      if (this.peaceMode) return;
+    if (this.peaceMode) return;
 
-      const allPanels = this.panelSystem.getAllPanels();
-      const deadPanels = allPanels.filter(p => p.isDestroyed && p.width > 0);
-      
-      if (deadPanels.length === 0) return;
+    const allPanels = this.panelSystem.getAllPanels();
+    const deadPanels = allPanels.filter((p) => p.isDestroyed && p.width > 0);
+    if (deadPanels.length === 0) return;
 
-      const enemiesPerSecondPerPanel = 0.2 + (this.waveTime * 0.005);
-      const spawnChance = enemiesPerSecondPerPanel * delta;
+    const activeAndPending =
+      this.getActiveEnemyCount() + this.telegraphedSpawns.reduce((acc, s) => acc + (s.isBoss ? 0 : 1), 0);
+    if (activeAndPending >= MAX_ACTIVE_ENEMIES) return;
 
-      for (const p of deadPanels) {
-          if (Math.random() < spawnChance) {
-              this.spawnBreachEnemy(p);
-          }
+    const enemiesPerSecondPerPanel = Math.min(0.7, 0.2 + this.totalElapsed * 0.004);
+    const spawnChance = enemiesPerSecondPerPanel * delta;
+
+    for (const p of deadPanels) {
+      if (Math.random() < spawnChance) {
+        this.spawnBreachEnemy(p);
+        break;
       }
+    }
   }
 
   private spawnBreachEnemy(p: any) {
-      const rand = Math.random();
-      let type: ArchetypeID = EnemyTypes.DRILLER;
-      if (rand > 0.85) type = EnemyTypes.HUNTER;
-      else if (rand > 0.60) type = EnemyTypes.KAMIKAZE;
+    const rand = Math.random();
+    let type: ArchetypeID = EnemyTypes.DRILLER;
+    if (rand > 0.85) type = EnemyTypes.HUNTER;
+    else if (rand > 0.6) type = EnemyTypes.KAMIKAZE;
 
-      const safeW = p.width * 0.7; 
-      const safeH = p.height * 0.7;
-      
-      const offsetX = (Math.random() - 0.5) * safeW;
-      const offsetY = (Math.random() - 0.5) * safeH;
-      
-      this.spawner.spawnEnemy(type, p.x + offsetX, p.y + offsetY);
-  }
+    const safeW = p.width * 0.7;
+    const safeH = p.height * 0.7;
 
-  private checkTimeline() {
-    if (this.currentWaveIndex >= this.timeline.length) {
-        this.waveTime = 0;
-        this.currentWaveIndex = 0;
-        this.loopCount++;
-    }
+    const offsetX = (Math.random() - 0.5) * safeW;
+    const offsetY = (Math.random() - 0.5) * safeH;
 
-    const nextWave = this.timeline[this.currentWaveIndex];
-    if (nextWave && this.waveTime >= nextWave.at) {
-        this.queueSpawns(nextWave);
-        this.currentWaveIndex++;
-    }
-  }
-
-  private queueSpawns(wave: WaveDef) {
-    const count = wave.count + (this.loopCount * 2);
-    const typeKey = wave.type as ArchetypeID; 
-    
-    for (let i = 0; i < count; i++) {
-        this.spawnQueue.push({
-            type: typeKey,
-            time: this.waveTime + (i * wave.interval)
-        });
-    }
-  }
-
-  private processQueue(currentTime: number) {
-    for (let i = this.spawnQueue.length - 1; i >= 0; i--) {
-        const spawn = this.spawnQueue[i];
-        if (this.waveTime >= spawn.time) {
-            const angle = Math.random() * Math.PI * 2;
-            const radius = 25; 
-            const x = Math.cos(angle) * radius;
-            const y = Math.sin(angle) * radius;
-            this.spawner.spawnEnemy(spawn.type, x, y);
-            this.spawnQueue.splice(i, 1);
-        }
-    }
+    this.queueTelegraphedSpawn(
+      type,
+      p.x + offsetX,
+      p.y + offsetY,
+      SPAWN_TELEGRAPH_SECONDS,
+      '#FF003C',
+      false
+    );
   }
 
   teardown(): void {
     this.reset();
-    this.unsubs.forEach(u => u());
+    this.unsubs.forEach((u) => u());
     this.unsubs = [];
   }
 }

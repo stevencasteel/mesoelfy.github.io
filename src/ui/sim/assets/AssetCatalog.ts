@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { AssetService } from './AssetService';
-import { addBarycentricCoordinates, createHunterSpear } from '@/engine/math/GeometryUtils';
+import {
+  addBarycentricCoordinates,
+  createHunterSpear,
+  createAegisPrism,
+  createMitosisCell,
+  createMitosisShard,
+  createSplicerLance,
+  createLeechParasite,
+  createBossOverlord,
+} from '@/engine/math/GeometryUtils';
 import { MaterialFactory } from '@/engine/graphics/MaterialFactory';
 import { ShaderLib } from '@/engine/graphics/ShaderLib';
 import { MATERIAL_IDS, GEOMETRY_IDS } from '@/engine/config/AssetKeys';
@@ -21,6 +30,22 @@ export const registerAllAssets = () => {
   AssetService.registerGenerator(MATERIAL_IDS.ENEMY_BASE, () =>
     MaterialFactory.create(MATERIAL_IDS.ENEMY_BASE, {
       ...ShaderLib.presets.enemy,
+      transparent: false,
+      side: THREE.FrontSide
+    })
+  );
+
+  AssetService.registerGenerator(MATERIAL_IDS.ENEMY_SHIELD, () =>
+    MaterialFactory.create(MATERIAL_IDS.ENEMY_SHIELD, {
+      ...ShaderLib.presets.enemy_shield,
+      transparent: false,
+      side: THREE.FrontSide
+    })
+  );
+
+  AssetService.registerGenerator(MATERIAL_IDS.BOSS_CORE, () =>
+    MaterialFactory.create(MATERIAL_IDS.BOSS_CORE, {
+      ...ShaderLib.presets.boss_core,
       transparent: false,
       side: THREE.FrontSide
     })
@@ -62,7 +87,7 @@ export const registerAllAssets = () => {
       });
   });
 
-  // NEW: Hunter Projectile Energy Shader
+  // Hunter & Shootable Boss Orb Energy Shader
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_HUNTER, () => {
       return MaterialFactory.create(MATERIAL_IDS.PROJECTILE_HUNTER, {
           ...ShaderLib.presets.hunter_energy,
@@ -77,9 +102,49 @@ export const registerAllAssets = () => {
       });
   });
 
+  // Leech Pulse Energy Shader
+  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_LEECH, () => {
+      return MaterialFactory.create(MATERIAL_IDS.PROJECTILE_LEECH, {
+          ...ShaderLib.presets.hunter_energy,
+          uniforms: {
+              [Uniforms.COLOR]: { value: new THREE.Color(PALETTE.EMBER.PRIMARY) },
+              [Uniforms.INTENSITY]: { value: 0.55 },
+              [Uniforms.SPEED]: { value: 2.4 },
+              uFresnelPower: { value: 2.0 },
+              uNoiseStr: { value: 0.85 },
+              uCoreOpacity: { value: 0.85 }
+          }
+      });
+  });
+
+  // Indestructible Solid Boss Orb (dense opaque crimson core + sharp hot rim)
+  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, () => {
+      return MaterialFactory.create(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, {
+          ...ShaderLib.presets.hunter_energy,
+          transparent: false,
+          side: THREE.FrontSide,
+          uniforms: {
+              [Uniforms.COLOR]: { value: new THREE.Color(PALETTE.RED.CRITICAL) },
+              [Uniforms.INTENSITY]: { value: 0.32 },
+              [Uniforms.SPEED]: { value: 3.4 },
+              uFresnelPower: { value: 1.8 },
+              uNoiseStr: { value: 0.9 },
+              uCoreOpacity: { value: 1.0 }
+          }
+      });
+  });
+
   // 2. Static Geometries
   AssetService.registerGenerator(GEOMETRY_IDS.PLAYER, () => new THREE.BoxGeometry(1, 1, 1));
   AssetService.registerGenerator(GEOMETRY_IDS.PARTICLE, () => new THREE.PlaneGeometry(0.3, 0.3));
+
+  // Explicit Gauntlet procedural enemy geometries
+  AssetService.registerGenerator(GEOMETRY_IDS.AEGIS, () => createAegisPrism());
+  AssetService.registerGenerator(GEOMETRY_IDS.MITOSIS, () => createMitosisCell());
+  AssetService.registerGenerator(GEOMETRY_IDS.MITOSIS_SHARD, () => createMitosisShard());
+  AssetService.registerGenerator(GEOMETRY_IDS.SPLICER, () => createSplicerLance());
+  AssetService.registerGenerator(GEOMETRY_IDS.LEECH, () => createLeechParasite());
+  AssetService.registerGenerator(GEOMETRY_IDS.BOSS_OVERLORD, () => createBossOverlord());
 
   // 3. Dynamic Registration (Enemies)
   Object.values(ENEMIES).forEach(def => {
@@ -102,14 +167,29 @@ export const registerAllAssets = () => {
 };
 
 const createEnemyGeometry = (id: string, visual: any) => {
-    if (id === EnemyTypes.DRILLER) {
-        const height = 0.64;
-        const radius = 0.5; 
-        const geo = new THREE.ConeGeometry(radius, height, 4);
-        geo.translate(0, -height / 2, 0);
-        return addBarycentricCoordinates(geo);
+    switch (id) {
+        case EnemyTypes.DRILLER: {
+            const height = 0.64;
+            const radius = 0.5;
+            const geo = new THREE.ConeGeometry(radius, height, 4);
+            geo.translate(0, -height / 2, 0);
+            return addBarycentricCoordinates(geo);
+        }
+        case EnemyTypes.AEGIS:
+            return createAegisPrism();
+        case EnemyTypes.MITOSIS:
+            return createMitosisCell();
+        case EnemyTypes.MITOSIS_SHARD:
+            return createMitosisShard();
+        case EnemyTypes.SPLICER:
+            return createSplicerLance();
+        case EnemyTypes.LEECH:
+            return createLeechParasite();
+        case EnemyTypes.BOSS_OVERLORD:
+            return createBossOverlord();
+        default:
+            return createGeometry(visual);
     }
-    return createGeometry(visual);
 };
 
 const createGeometry = (visual: any) => {

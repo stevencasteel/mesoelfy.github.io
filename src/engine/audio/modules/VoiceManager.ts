@@ -180,7 +180,7 @@ export class VoiceManager {
   }
 
   // --- SFX LOGIC ---
-  public playSFX(key: AudioKey, pan: number = 0) {
+  public playSFX(key: AudioKey, pan: number = 0, pitchRate: number = 1.0) {
     const ctx = this.ctxManager.ctx;
     const buffer = this.bank.get(key);
     const recipe = AUDIO_MANIFEST[key];
@@ -190,7 +190,7 @@ export class VoiceManager {
     const channel = this.getChannel(ctx);
     if (!channel) return; // Polyphony limit hit
 
-    channel.play(ctx, buffer, recipe.volume, pan, recipe.pitchVariance || 0);
+    channel.play(ctx, buffer, recipe.volume, pan, recipe.pitchVariance || 0, pitchRate);
   }
 
   // --- AMBIENCE LOGIC ---

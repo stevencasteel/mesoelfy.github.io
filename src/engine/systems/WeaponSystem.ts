@@ -1,63 +1,163 @@
-import { IGameSystem, IEntitySpawner, IVitalsRead, IWeaponStateRead, IEntityRegistry, IGameEventService, IPhysicsSystem } from '@/engine/interfaces';
+import {
+  IGameSystem,
+  IEntitySpawner,
+  IVitalsRead,
+  IWeaponStateRead,
+  IEntityRegistry,
+  IGameEventService,
+  IPhysicsSystem,
+  IInputService,
+} from '@/engine/interfaces';
 import { Tag, Faction } from '@/engine/ecs/types';
 import { TransformData } from '@/engine/ecs/components/TransformData';
 import { MotionData } from '@/engine/ecs/components/MotionData';
 import { AIStateData } from '@/engine/ecs/components/AIStateData';
 import { RenderTransform } from '@/engine/ecs/components/RenderTransform';
+import { RenderModel } from '@/engine/ecs/components/RenderModel';
 import { IdentityData } from '@/engine/ecs/components/IdentityData';
 import { TargetData } from '@/engine/ecs/components/TargetData';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { ComponentType } from '@/engine/ecs/ComponentType';
-import { calculateSpitterShot, calculateSnifferShots, ShotDef } from '@/engine/handlers/weapons/WeaponLogic';
+import {
+  calculateSpitterShot,
+  calculateSnifferShots,
+  ShotDef,
+} from '@/engine/handlers/weapons/WeaponLogic';
+import {
+  setProjectileMeta,
+  pruneInactiveProjectileMeta,
+  clearAllProjectileMeta,
+} from '@/engine/handlers/combat/CombatHandlers';
 import { AI_STATE } from '@/engine/ai/AIStateTypes';
 import { WeaponIDs } from '@/engine/config/Identifiers';
 import { SYS_LIMITS } from '@/engine/config/constants/SystemConstants';
+import { GameStream, StreamKey } from '@/engine/state/GameStream';
+import { ServiceLocator } from '@/engine/services/ServiceLocator';
+import { InputSystem } from './InputSystem';
 import { Query } from '@/engine/ecs/Query';
 import { Entity } from '@/engine/ecs/Entity';
 
+const BASE_AUTO_RANGE = 14;
+const PRECISION_LOCK_RANGE = 20;
+const TWIN_BARREL_OFFSET = 0.28;
+const OVERDRIVE_RATE_MULT = 2.0;
+const ART_ONLINE_MULT = 1.2;
+const SOCIAL_ONLINE_MULT = 1.25;
+const PIERCE_ADDITIONAL_HITS = 2; // Hits up to 3 enemies total (1 initial + 2 pierces)
+
 export class WeaponSystem implements IGameSystem {
-  private lastSpitterTime = 0; 
+  private lastSpitterTime = 0;
   private lastSnifferTime = 0;
-  
-  private projectileQuery = new Query({ all: [ComponentType.Projectile, ComponentType.Transform, ComponentType.Motion] });
+
+  private projectileQuery = new Query({
+    all: [ComponentType.Projectile, ComponentType.Transform, ComponentType.Motion],
+  });
   private queryBuffer = new Int32Array(SYS_LIMITS.MAX_COLLISION_RESULTS);
 
   private targetCache = { x: 0, y: 0, valid: false };
   private originCache = { x: 0, y: 0 };
-  private spitterOut: ShotDef = { x: 0, y: 0, vx: 0, vy: 0, damage: 0, life: 0, configId: WeaponIDs.PLAYER_SPITTER, isHoming: false };
-  private snifferOut: ShotDef[] = Array.from({ length: 8 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, damage: 0, life: 0, configId: WeaponIDs.PLAYER_SNIFFER, isHoming: true }));
+  private spitterOut: ShotDef = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    damage: 0,
+    life: 0,
+    configId: WeaponIDs.PLAYER_SPITTER,
+    isHoming: false,
+  };
+  private snifferOut: ShotDef[] = Array.from({ length: 8 }, () => ({
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    damage: 0,
+    life: 0,
+    configId: WeaponIDs.PLAYER_SNIFFER,
+    isHoming: true,
+  }));
+
+  private input: IInputService | null = null;
+  private prevCursorX = 0;
+  private prevCursorY = 0;
+  private hasPrevCursor = false;
+  private aimDirX = 0;
+  private aimDirY = 1;
 
   constructor(
     private spawner: IEntitySpawner,
     private registry: IEntityRegistry,
     private playerState: IVitalsRead & IWeaponStateRead,
     private events: IGameEventService,
-    private physics: IPhysicsSystem
-  ) {}
+    private physics: IPhysicsSystem,
+    input?: IInputService
+  ) {
+    this.input = input ?? this.tryGetInput();
+  }
 
   update(delta: number, time: number): void {
+    if (!this.input) this.input = this.tryGetInput();
+    this.updateAimVector();
     this.updateProjectiles(delta);
+    pruneInactiveProjectileMeta();
 
-    const isDead = this.playerState.isGameOver || this.playerState.playerHealth <= 0;
+    const isDead =
+      this.playerState.isGameOver || this.playerState.playerHealth <= 0;
     if (isDead) return;
-    
+
     this.handleAutoFire(time);
   }
 
-  private updateProjectiles(delta: number) {
-      const projectiles = this.registry.query(this.projectileQuery);
-      for (const p of projectiles) {
-          if (!p.active) continue;
-          const transform = p.getComponent<TransformData>(ComponentType.Transform)!;
-          const motion = p.getComponent<MotionData>(ComponentType.Motion)!;
-          
-          transform.prevX = transform.x;
-          transform.prevY = transform.y;
-          transform.prevRotation = transform.rotation;
-
-          transform.x += motion.vx * delta;
-          transform.y += motion.vy * delta;
+  private updateAimVector(): void {
+    if (!this.input) return;
+    const cursor = this.input.getCursor();
+    if (this.hasPrevCursor) {
+      const dx = cursor.x - this.prevCursorX;
+      const dy = cursor.y - this.prevCursorY;
+      const distSq = dx * dx + dy * dy;
+      if (distSq > 0.0004) {
+        const inv = 1 / Math.sqrt(distSq);
+        this.aimDirX = dx * inv;
+        this.aimDirY = dy * inv;
       }
+    } else {
+      this.hasPrevCursor = true;
+    }
+    this.prevCursorX = cursor.x;
+    this.prevCursorY = cursor.y;
+  }
+
+  private updateProjectiles(delta: number) {
+    const projectiles = this.registry.query(this.projectileQuery);
+    for (const p of projectiles) {
+      if (!p.active) continue;
+      const transform = p.getComponent<TransformData>(ComponentType.Transform)!;
+      const motion = p.getComponent<MotionData>(ComponentType.Motion)!;
+
+      transform.prevX = transform.x;
+      transform.prevY = transform.y;
+      transform.prevRotation = transform.rotation;
+
+      transform.x += motion.vx * delta;
+      transform.y += motion.vy * delta;
+    }
+  }
+
+  private isPanelOnline(panel: 'ART' | 'SOCIAL'): boolean {
+    return (
+      GameStream.get(`PANEL_DEAD_${panel}` as StreamKey) === 0 &&
+      GameStream.get(`PANEL_HIJACKED_${panel}` as StreamKey) === 0 &&
+      GameStream.get(`PANEL_HEALTH_${panel}` as StreamKey) > 0
+    );
+  }
+
+  private isLeftMouseDown(): boolean {
+    if (!this.input) return false;
+    const concrete = this.input as Partial<InputSystem>;
+    if (typeof concrete.isLeftMouseDown === 'boolean') {
+      return concrete.isLeftMouseDown;
+    }
+    return this.input.isPressed('FIRE');
   }
 
   private handleAutoFire(time: number) {
@@ -65,103 +165,310 @@ export class WeaponSystem implements IGameSystem {
     if (!playerEntity) return;
 
     const stateComp = playerEntity.getComponent<AIStateData>(ComponentType.State);
-    if (!stateComp || (stateComp.current !== AI_STATE.ACTIVE && stateComp.current !== AI_STATE.REBOOTING)) return;
+    if (
+      !stateComp ||
+      (stateComp.current !== AI_STATE.ACTIVE &&
+        stateComp.current !== AI_STATE.REBOOTING)
+    )
+      return;
 
-    const transform = playerEntity.getComponent<TransformData>(ComponentType.Transform);
+    const transform = playerEntity.getComponent<TransformData>(
+      ComponentType.Transform
+    );
     if (!transform) return;
 
-    this.acquireTarget(transform);
-    if (!this.targetCache.valid) return;
+    // Read Overdrive & OS panel buffs from GameStream
+    const overdriveActive = GameStream.get('OVERDRIVE_ACTIVE') > 0;
+    const artOnline = this.isPanelOnline('ART');
+    const artOverclock = GameStream.get('PANEL_OVERCLOCK_ART') > 0;
+    const videoOverclock = GameStream.get('PANEL_OVERCLOCK_VIDEO') > 0;
+    const socialOnline = this.isPanelOnline('SOCIAL');
+
+    const precisionMode = this.isLeftMouseDown();
+    const spitterRange = precisionMode ? PRECISION_LOCK_RANGE : BASE_AUTO_RANGE;
+    const snifferRange = socialOnline
+      ? BASE_AUTO_RANGE * SOCIAL_ONLINE_MULT
+      : BASE_AUTO_RANGE;
+
+    const hasSpitterTarget = this.acquireTarget(
+      transform,
+      spitterRange,
+      precisionMode
+    );
+    const hasSnifferTarget =
+      hasSpitterTarget ||
+      (socialOnline && this.hasAnyEnemyInRange(transform, snifferRange));
+
+    if (!hasSpitterTarget && !hasSnifferTarget) return;
 
     const weapons = this.playerState.getWeaponState();
     const spitterState = weapons.spitter;
     const snifferState = weapons.sniffer;
 
-    const pVisual = playerEntity.getComponent<RenderTransform>(ComponentType.RenderTransform);
+    const pVisual = playerEntity.getComponent<RenderTransform>(
+      ComponentType.RenderTransform
+    );
 
     this.originCache.x = transform.x;
     this.originCache.y = transform.y;
 
+    const pierceRemaining =
+      overdriveActive || artOverclock ? PIERCE_ADDITIONAL_HITS : 0;
+    const preventSplit = overdriveActive;
+
     // SPITTER
-    const spitterInterval = this.getSpitterInterval(spitterState.rateLevel);
-    if (time > this.lastSpitterTime + spitterInterval) {
-        calculateSpitterShot(this.originCache, this.targetCache, spitterState, this.spitterOut);
-        const girthMult = 1.0 + (spitterState.girthLevel * 0.75);
-        
-        this.spawner.spawnProjectile(
-            this.spitterOut.x, this.spitterOut.y, this.spitterOut.vx, this.spitterOut.vy, 
-            Faction.FRIENDLY, this.spitterOut.life, this.spitterOut.damage, this.spitterOut.configId,
-            undefined, 
-            { scaleX: 0.4 * girthMult, scaleY: 0.4 * girthMult }
+    if (hasSpitterTarget) {
+      let spitterInterval = this.getSpitterInterval(spitterState.rateLevel);
+      if (artOnline) spitterInterval /= ART_ONLINE_MULT;
+      if (overdriveActive) spitterInterval /= OVERDRIVE_RATE_MULT;
+
+      if (time > this.lastSpitterTime + spitterInterval) {
+        calculateSpitterShot(
+          this.originCache,
+          this.targetCache,
+          spitterState,
+          this.spitterOut
         );
 
-        this.events.emit(GameEvents.PLAYER_FIRED, { x: transform.x, y: transform.y, angle: Math.atan2(this.spitterOut.vy, this.spitterOut.vx) });
-        this.events.emit(GameEvents.PLAY_SOUND, { key: 'fx_player_fire', x: transform.x });
+        const baseGirthMult = 1.0 + spitterState.girthLevel * 0.75;
+        const girthMult = artOnline
+          ? baseGirthMult * ART_ONLINE_MULT
+          : baseGirthMult;
+        const effectiveGirth = artOnline
+          ? spitterState.girthLevel * ART_ONLINE_MULT
+          : spitterState.girthLevel;
+        const shotAngle = Math.atan2(this.spitterOut.vy, this.spitterOut.vx);
+
+        const spawnSpitterBolt = (offsetX: number, offsetY: number) => {
+          const bolt = this.spawner.spawnProjectile(
+            this.spitterOut.x + offsetX,
+            this.spitterOut.y + offsetY,
+            this.spitterOut.vx,
+            this.spitterOut.vy,
+            Faction.FRIENDLY,
+            this.spitterOut.life,
+            this.spitterOut.damage,
+            this.spitterOut.configId,
+            undefined,
+            { scaleX: 0.4 * girthMult, scaleY: 0.4 * girthMult }
+          );
+
+          setProjectileMeta(bolt, {
+            pierceRemaining,
+            preventSplit,
+            girth: effectiveGirth,
+          });
+
+          // Tint Overdrive / Piercing bolts for crisp visual feedback
+          if (overdriveActive) {
+            const model = bolt.getComponent<RenderModel>(ComponentType.RenderModel);
+            if (model) {
+              model.r = 0.0;
+              model.g = 0.96;
+              model.b = 1.0;
+            }
+          } else if (artOverclock) {
+            const model = bolt.getComponent<RenderModel>(ComponentType.RenderModel);
+            if (model) {
+              model.r = 1.0;
+              model.g = 0.45;
+              model.b = 0.9;
+            }
+          }
+        };
+
+        if (videoOverclock) {
+          // VIDEO overclock: Twin-Barrel dual parallel bolts
+          const perpX = -Math.sin(shotAngle) * TWIN_BARREL_OFFSET;
+          const perpY = Math.cos(shotAngle) * TWIN_BARREL_OFFSET;
+          spawnSpitterBolt(perpX, perpY);
+          spawnSpitterBolt(-perpX, -perpY);
+        } else {
+          spawnSpitterBolt(0, 0);
+        }
+
+        this.events.emit(GameEvents.PLAYER_FIRED, {
+          x: transform.x,
+          y: transform.y,
+          angle: shotAngle,
+        });
+        this.events.emit(GameEvents.PLAY_SOUND, {
+          key: 'fx_player_fire',
+          x: transform.x,
+        });
         this.lastSpitterTime = time;
+      }
     }
 
     // SNIFFER
-    if (snifferState.capacityLevel > 0) {
-        const snifferInterval = this.getSnifferInterval(snifferState.rateLevel);
-        if (time > this.lastSnifferTime + snifferInterval) {
-            const reticleRot = pVisual ? -pVisual.rotation : 0;
-            const count = calculateSnifferShots(this.originCache, snifferState, reticleRot, this.snifferOut);
+    if (snifferState.capacityLevel > 0 && hasSnifferTarget) {
+      let snifferInterval = this.getSnifferInterval(snifferState.rateLevel);
+      if (overdriveActive) snifferInterval /= OVERDRIVE_RATE_MULT;
 
-            for (let i = 0; i < count; i++) {
-                const s = this.snifferOut[i];
-                const b = this.spawner.spawnProjectile(
-                    s.x, s.y, s.vx, s.vy, 
-                    Faction.FRIENDLY, s.life, s.damage, s.configId
-                );
-                b.addComponent(new TargetData(null, 'ENEMY'));
-                this.registry.updateCache(b);
-            }
-            this.lastSnifferTime = time;
+      if (time > this.lastSnifferTime + snifferInterval) {
+        const reticleRot = pVisual ? -pVisual.rotation : 0;
+        const count = calculateSnifferShots(
+          this.originCache,
+          snifferState,
+          reticleRot,
+          this.snifferOut
+        );
+
+        const speedMult = socialOnline ? SOCIAL_ONLINE_MULT : 1.0;
+        const lifeMult = socialOnline ? SOCIAL_ONLINE_MULT : 1.0;
+
+        for (let i = 0; i < count; i++) {
+          const s = this.snifferOut[i];
+          const b = this.spawner.spawnProjectile(
+            s.x,
+            s.y,
+            s.vx * speedMult,
+            s.vy * speedMult,
+            Faction.FRIENDLY,
+            s.life * lifeMult,
+            s.damage,
+            s.configId
+          );
+          setProjectileMeta(b, {
+            pierceRemaining: overdriveActive ? PIERCE_ADDITIONAL_HITS : 0,
+            preventSplit,
+            girth: 0,
+          });
+          b.addComponent(new TargetData(null, 'ENEMY'));
+          this.registry.updateCache(b);
         }
+        this.lastSnifferTime = time;
+      }
     }
   }
 
-  private getSpitterInterval(level: number): number { return 0.15 / Math.pow(1.1, level); }
-  private getSnifferInterval(level: number): number {
-      const base = 0.15;
-      if (level === 0) return base * 3.0;
-      if (level === 1) return base * 1.5;
-      if (level === 2) return base;
-      return base * 0.75;
+  private getSpitterInterval(level: number): number {
+    return 0.15 / Math.pow(1.1, level);
   }
 
-  private acquireTarget(pPos: TransformData) {
-    const RANGE = 14; 
-    const count = this.physics.spatialGrid.query(pPos.x, pPos.y, RANGE, this.queryBuffer);
-    let nearestDist = Infinity; 
+  private getSnifferInterval(level: number): number {
+    const base = 0.15;
+    if (level === 0) return base * 3.0;
+    if (level === 1) return base * 1.5;
+    if (level === 2) return base;
+    return base * 0.75;
+  }
+
+  private acquireTarget(
+    pPos: TransformData,
+    range: number,
+    precisionMode: boolean
+  ): boolean {
+    const count = this.physics.spatialGrid.query(
+      pPos.x,
+      pPos.y,
+      range,
+      this.queryBuffer
+    );
+    const rangeSq = range * range;
+    let bestScore = Infinity;
     this.targetCache.valid = false;
+
+    // Determine precision aim vector (cursor offset during dash, else cursor movement direction)
+    let aimX = this.aimDirX;
+    let aimY = this.aimDirY;
+    if (precisionMode && this.input) {
+      const cursor = this.input.getCursor();
+      const cdx = cursor.x - pPos.x;
+      const cdy = cursor.y - pPos.y;
+      const cDistSq = cdx * cdx + cdy * cdy;
+      if (cDistSq > 0.04) {
+        const inv = 1 / Math.sqrt(cDistSq);
+        aimX = cdx * inv;
+        aimY = cdy * inv;
+      }
+    }
 
     for (let i = 0; i < count; i++) {
       const id = this.queryBuffer[i];
       const e = this.registry.getEntity(id);
-      if (!e || !e.active || !e.hasTag(Tag.ENEMY) || e.hasTag(Tag.PROJECTILE)) continue;
+      if (!e || !e.active || !e.hasTag(Tag.ENEMY) || e.hasTag(Tag.PROJECTILE))
+        continue;
       const state = e.getComponent<AIStateData>(ComponentType.State);
       if (state && state.current === AI_STATE.SPAWN) continue;
       const t = e.getComponent<TransformData>(ComponentType.Transform);
       if (!t) continue;
-      
-      const distSq = (t.x - pPos.x)**2 + (t.y - pPos.y)**2; 
-      if (distSq < 196 && distSq < nearestDist) { 
-          nearestDist = distSq; 
-          this.targetCache.x = t.x;
-          this.targetCache.y = t.y;
-          this.targetCache.valid = true;
+
+      const dx = t.x - pPos.x;
+      const dy = t.y - pPos.y;
+      const distSq = dx * dx + dy * dy;
+      if (distSq >= rangeSq) continue;
+
+      let score: number;
+      if (precisionMode && distSq > 0.0001) {
+        const dist = Math.sqrt(distSq);
+        const dot = (dx * aimX + dy * aimY) / dist;
+        // Strongly prioritize enemies along the cursor aim vector
+        const alignWeight = dot > 0.35 ? 1.25 - 0.9 * dot : 2.2 - dot;
+        score = dist * alignWeight;
+      } else {
+        score = distSq;
+      }
+
+      if (score < bestScore) {
+        bestScore = score;
+        this.targetCache.x = t.x;
+        this.targetCache.y = t.y;
+        this.targetCache.valid = true;
       }
     }
+
+    // In precision mode, allow manual firing along cursor aim vector even if no enemy is in range
+    if (!this.targetCache.valid && precisionMode) {
+      this.targetCache.x = pPos.x + aimX * 10;
+      this.targetCache.y = pPos.y + aimY * 10;
+      this.targetCache.valid = true;
+    }
+
+    return this.targetCache.valid;
+  }
+
+  private hasAnyEnemyInRange(pPos: TransformData, range: number): boolean {
+    const count = this.physics.spatialGrid.query(
+      pPos.x,
+      pPos.y,
+      range,
+      this.queryBuffer
+    );
+    const rangeSq = range * range;
+    for (let i = 0; i < count; i++) {
+      const e = this.registry.getEntity(this.queryBuffer[i]);
+      if (!e || !e.active || !e.hasTag(Tag.ENEMY) || e.hasTag(Tag.PROJECTILE))
+        continue;
+      const state = e.getComponent<AIStateData>(ComponentType.State);
+      if (state && state.current === AI_STATE.SPAWN) continue;
+      const t = e.getComponent<TransformData>(ComponentType.Transform);
+      if (!t) continue;
+      const dx = t.x - pPos.x;
+      const dy = t.y - pPos.y;
+      if (dx * dx + dy * dy < rangeSq) return true;
+    }
+    return false;
   }
 
   private getPlayerEntity(): Entity | null {
-      for (const p of this.registry.getByTag(Tag.PLAYER)) {
-          const id = p.getComponent<IdentityData>(ComponentType.Identity);
-          if (id && id.variant === 'PLAYER') return p;
-      }
-      return null;
+    for (const p of this.registry.getByTag(Tag.PLAYER)) {
+      const id = p.getComponent<IdentityData>(ComponentType.Identity);
+      if (id && id.variant === 'PLAYER') return p;
+    }
+    return null;
   }
 
-  teardown(): void {}
+  private tryGetInput(): IInputService | null {
+    try {
+      return ServiceLocator.getInputService();
+    } catch {
+      return null;
+    }
+  }
+
+  teardown(): void {
+    clearAllProjectileMeta();
+    this.hasPrevCursor = false;
+  }
 }

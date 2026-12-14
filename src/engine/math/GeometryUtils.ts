@@ -79,6 +79,253 @@ export const createHunterSpear = () => {
   return addBarycentricCoordinates(geometry);
 };
 
+/**
+ * Merges temporary BufferGeometries into a single non-indexed BufferGeometry
+ * with guaranteed position, flat/vertex normals, UVs, and barycentric coordinates.
+ * Disposes all input geometries.
+ */
+const mergeGeometries = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => {
+  const nonIndexed: THREE.BufferGeometry[] = [];
+  let totalVertices = 0;
+
+  for (const part of parts) {
+    const g = part.index ? part.toNonIndexed() : part.clone();
+    part.dispose();
+    if (!g.attributes.normal) {
+      g.computeVertexNormals();
+    }
+    totalVertices += g.attributes.position.count;
+    nonIndexed.push(g);
+  }
+
+  const positions = new Float32Array(totalVertices * 3);
+  const normals = new Float32Array(totalVertices * 3);
+  const uvs = new Float32Array(totalVertices * 2);
+
+  let posOffset = 0;
+  let uvOffset = 0;
+
+  for (const g of nonIndexed) {
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const norm = g.attributes.normal as THREE.BufferAttribute;
+    const uv = g.attributes.uv as THREE.BufferAttribute | undefined;
+    const count = pos.count;
+
+    for (let i = 0; i < count; i++) {
+      positions[posOffset] = pos.getX(i);
+      positions[posOffset + 1] = pos.getY(i);
+      positions[posOffset + 2] = pos.getZ(i);
+
+      normals[posOffset] = norm.getX(i);
+      normals[posOffset + 1] = norm.getY(i);
+      normals[posOffset + 2] = norm.getZ(i);
+      posOffset += 3;
+
+      if (uv) {
+        uvs[uvOffset] = uv.getX(i);
+        uvs[uvOffset + 1] = uv.getY(i);
+      } else {
+        uvs[uvOffset] = 0;
+        uvs[uvOffset + 1] = 0;
+      }
+      uvOffset += 2;
+    }
+    g.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return addBarycentricCoordinates(merged);
+};
+
+/**
+ * Aegis Prism: Hexagonal crystalline bulwark core flanked by 3 cantilevered shield vanes.
+ */
+export const createAegisPrism = () => {
+  const parts: THREE.BufferGeometry[] = [];
+
+  // Central hexagonal prism body
+  const core = new THREE.CylinderGeometry(0.42, 0.42, 0.82, 6);
+  parts.push(core);
+
+  // Top and bottom tapered crystal caps
+  const topCap = new THREE.ConeGeometry(0.42, 0.36, 6);
+  topCap.translate(0, 0.59, 0);
+  parts.push(topCap);
+
+  const botCap = new THREE.ConeGeometry(0.42, 0.36, 6);
+  botCap.rotateX(Math.PI);
+  botCap.translate(0, -0.59, 0);
+  parts.push(botCap);
+
+  // 3 floating cantilevered orbital shield plates
+  for (let i = 0; i < 3; i++) {
+    const angle = (i / 3) * Math.PI * 2;
+    const plate = new THREE.BoxGeometry(0.14, 0.72, 0.56);
+    plate.translate(0.68, 0, 0);
+    plate.rotateY(angle);
+    parts.push(plate);
+  }
+
+  return mergeGeometries(parts);
+};
+
+/**
+ * Mitosis Cell: Twin-lobed dividing bio-geometric cell with pinched bridge and division spikes.
+ */
+export const createMitosisCell = () => {
+  const parts: THREE.BufferGeometry[] = [];
+
+  const leftLobe = new THREE.IcosahedronGeometry(0.48, 0);
+  leftLobe.scale(0.95, 1.08, 0.95);
+  leftLobe.translate(-0.3, 0, 0);
+  parts.push(leftLobe);
+
+  const rightLobe = new THREE.IcosahedronGeometry(0.48, 0);
+  rightLobe.scale(0.95, 1.08, 0.95);
+  rightLobe.translate(0.3, 0, 0);
+  parts.push(rightLobe);
+
+  // Pinched nucleus bridge
+  const bridge = new THREE.CylinderGeometry(0.22, 0.22, 0.58, 6);
+  bridge.rotateZ(Math.PI / 2);
+  parts.push(bridge);
+
+  // 4 outward division spikes
+  const spikeDirs: [number, number, number][] = [
+    [-0.65, 0.32, 0],
+    [0.65, 0.32, 0],
+    [-0.65, -0.32, 0],
+    [0.65, -0.32, 0],
+  ];
+  for (const [sx, sy, sz] of spikeDirs) {
+    const spike = new THREE.ConeGeometry(0.14, 0.38, 4);
+    const angle = Math.atan2(sy, sx) - Math.PI / 2;
+    spike.rotateZ(angle);
+    spike.translate(sx, sy, sz);
+    parts.push(spike);
+  }
+
+  return mergeGeometries(parts);
+};
+
+/**
+ * Mitosis Shard: Razor-fast split-cell dart spawned when a Mitosis Cell ruptures.
+ */
+export const createMitosisShard = () => {
+  const parts: THREE.BufferGeometry[] = [];
+
+  const nose = new THREE.ConeGeometry(0.42, 1.15, 4);
+  nose.translate(0, 0.25, 0);
+  parts.push(nose);
+
+  const tail = new THREE.ConeGeometry(0.42, 0.5, 4);
+  tail.rotateX(Math.PI);
+  tail.translate(0, -0.575, 0);
+  parts.push(tail);
+
+  return mergeGeometries(parts);
+};
+
+/**
+ * Splicer Lance: Twin-rail sniper needle pointing along +Y with capacitor core and tail fins.
+ */
+export const createSplicerLance = () => {
+  const parts: THREE.BufferGeometry[] = [];
+
+  // Forward sniper needle spire
+  const spire = new THREE.ConeGeometry(0.14, 0.95, 4);
+  spire.translate(0, 0.55, 0);
+  parts.push(spire);
+
+  // Parallel twin accelerator rails
+  const leftRail = new THREE.BoxGeometry(0.11, 1.45, 0.14);
+  leftRail.translate(-0.26, 0.05, 0);
+  parts.push(leftRail);
+
+  const rightRail = new THREE.BoxGeometry(0.11, 1.45, 0.14);
+  rightRail.translate(0.26, 0.05, 0);
+  parts.push(rightRail);
+
+  // Central capacitor octahedron
+  const core = new THREE.OctahedronGeometry(0.3, 0);
+  core.translate(0, -0.15, 0);
+  parts.push(core);
+
+  // Swept-back stabilizer tail fins
+  const finL = new THREE.BoxGeometry(0.38, 0.12, 0.08);
+  finL.rotateZ(0.45);
+  finL.translate(-0.36, -0.58, 0);
+  parts.push(finL);
+
+  const finR = new THREE.BoxGeometry(0.38, 0.12, 0.08);
+  finR.rotateZ(-0.45);
+  finR.translate(0.36, -0.58, 0);
+  parts.push(finR);
+
+  return mergeGeometries(parts);
+};
+
+/**
+ * Leech Parasite: Armored siphon carapace ring with central core and 6 radial mandibles.
+ */
+export const createLeechParasite = () => {
+  const parts: THREE.BufferGeometry[] = [];
+
+  // Segmented carapace ring lying in XY plane
+  const ring = new THREE.TorusGeometry(0.46, 0.16, 5, 8);
+  parts.push(ring);
+
+  // Central pulsing siphon core
+  const core = new THREE.OctahedronGeometry(0.28, 0);
+  parts.push(core);
+
+  // 6 hooked radial mandibles
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    const fang = new THREE.ConeGeometry(0.11, 0.48, 4);
+    fang.rotateZ(angle - Math.PI / 2);
+    fang.translate(Math.cos(angle) * 0.72, Math.sin(angle) * 0.72, 0);
+    parts.push(fang);
+  }
+
+  return mergeGeometries(parts);
+};
+
+/**
+ * Boss Overlord: Monumental multi-ringed geometric sovereign with 4 cardinal monolith pylons.
+ */
+export const createBossOverlord = () => {
+  const parts: THREE.BufferGeometry[] = [];
+
+  // Heavy icosahedral reactor core
+  const core = new THREE.IcosahedronGeometry(0.66, 1);
+  parts.push(core);
+
+  // Inner equatorial crown ring
+  const innerRing = new THREE.TorusGeometry(0.94, 0.11, 5, 8);
+  parts.push(innerRing);
+
+  // Tilted outer gyro ring
+  const outerRing = new THREE.TorusGeometry(1.16, 0.08, 4, 8);
+  outerRing.rotateX(Math.PI / 3);
+  outerRing.rotateY(Math.PI / 6);
+  parts.push(outerRing);
+
+  // 4 cardinal cannon / pylon monoliths
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2;
+    const pylon = new THREE.ConeGeometry(0.24, 0.74, 4);
+    pylon.rotateZ(angle - Math.PI / 2);
+    pylon.translate(Math.cos(angle) * 1.12, Math.sin(angle) * 1.12, 0);
+    parts.push(pylon);
+  }
+
+  return mergeGeometries(parts);
+};
+
 export const getNearestPointOnRect = (x: number, y: number, rect: WorldRect) => {
     const cx = Math.max(rect.left, Math.min(x, rect.right));
     const cy = Math.max(rect.bottom, Math.min(y, rect.top));

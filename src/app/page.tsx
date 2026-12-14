@@ -39,6 +39,8 @@ const DonationModal = dynamic(() => import('@/ui/os/apps/donate/DonationModal').
 const DebugOverlay = dynamic(() => import('@/ui/os/apps/debug/DebugOverlay').then((m) => m.DebugOverlay), { ssr: false });
 const SimulationHUD = dynamic(() => import('@/ui/os/apps/sandbox/SimulationHUD').then((m) => m.SimulationHUD), { ssr: false });
 const HoloBackground = dynamic(() => import('@/ui/os/apps/sandbox/layout/HoloBackground').then((m) => m.HoloBackground), { ssr: false });
+const ScenarioBanner = dynamic(() => import('@/ui/os/overlays/ScenarioBanner').then((m) => m.ScenarioBanner), { ssr: false });
+const BossHealthBar = dynamic(() => import('@/ui/os/overlays/BossHealthBar').then((m) => m.BossHealthBar), { ssr: false });
 
 const isEmbeddedIframe = () => {
   if (typeof window === 'undefined') return false;
@@ -242,6 +244,13 @@ export default function Home() {
                 {activeModal === 'settings' && <SettingsModal />}
                 {activeModal === 'donate' && <DonationModal />}
                 <ZenBomb />
+              </>
+            )}
+
+            {bootState === 'active' && (
+              <>
+                <ScenarioBanner />
+                <BossHealthBar />
               </>
             )}
 

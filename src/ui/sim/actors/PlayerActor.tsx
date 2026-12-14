@@ -5,6 +5,7 @@ import { Tag } from '@/engine/ecs/types';
 import { TransformData } from '@/engine/ecs/components/TransformData';
 import { RenderTransform } from '@/engine/ecs/components/RenderTransform';
 import { IdentityData } from '@/engine/ecs/components/IdentityData';
+import { HealthData } from '@/engine/ecs/components/HealthData';
 import { useStore } from '@/engine/state/global/useStore';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { IInteractionSystem } from '@/engine/interfaces';
@@ -117,6 +118,8 @@ const COL_PANEL_REBOOT = new THREE.Color('#9E4EA5'); // Purple
 const COL_DEAD = new THREE.Color('#FF003C'); // Critical Red
 const COL_HIT = new THREE.Color('#FF003C');
 const COL_RET_HEAL = new THREE.Color(PALETTE.PINK.DEEP);
+const COL_DASH_CYAN = new THREE.Color('#00F0FF'); // EMP Phase Dash Cyan
+const COL_OVERDRIVE_CYAN = new THREE.Color('#00FFFF'); // Overdrive Surge Cyan
 
 const SCRATCH_HSL = { h: 0, s: 0, l: 0 };
 
@@ -143,12 +146,15 @@ export const PlayerActor = () => {
   const [purgeState, setPurgeState] = useState(0);
   useGameStream('PLAYER_PURGE_ACTIVE', setPurgeState);
 
+  const [overdriveState, setOverdriveState] = useState(0);
+  useGameStream('OVERDRIVE_ACTIVE', setOverdriveState);
+
   const animScale = useRef(0);
   const tempColor = useRef(new THREE.Color());
   const reticleColor = useRef(new THREE.Color());
   const snifferColor = useRef(new THREE.Color());
   
-  const currentEnergy = useRef(0.0), hitFlash = useRef(0.0), zenStartTime = useRef(-1), lastFireTimeRef = useRef(-100), targetAimAngle = useRef(0), rotationOffsetRef = useRef(0);
+  const currentEnergy = useRef(0.0), hitFlash = useRef(0.0), dashFlash = useRef(0.0), zenStartTime = useRef(-1), lastFireTimeRef = useRef(-100), targetAimAngle = useRef(0), rotationOffsetRef = useRef(0);
 
   const forkGeo = useMemo(() => createForkedChevronGeo(1), []); 
   
@@ -187,7 +193,8 @@ export const PlayerActor = () => {
   useEffect(() => {
       const u1 = events.subscribe(GameEvents.PLAYER_HIT, () => { hitFlash.current = 1.0; });
       const u2 = events.subscribe(GameEvents.PLAYER_FIRED, (p) => { lastFireTimeRef.current = performance.now()/1000; targetAimAngle.current = p.angle - Math.PI/2; });
-      return () => { u1(); u2(); };
+      const u3 = events.subscribe(GameEvents.PLAYER_DASH, () => { dashFlash.current = 1.0; });
+      return () => { u1(); u2(); u3(); };
   }, [events]);
 
   useLayoutEffect(() => {
@@ -209,6 +216,7 @@ export const PlayerActor = () => {
     containerRef.current.visible = true;
 
     if (hitFlash.current > 0) hitFlash.current = Math.max(0, hitFlash.current - delta * 4.0);
+    if (dashFlash.current > 0) dashFlash.current = Math.max(0, dashFlash.current - delta * 4.5);
     
     const interaction = getSystem<IInteractionSystem>('InteractionSystem');
     const iState = interaction?.repairState || 'IDLE';
@@ -221,11 +229,7 @@ export const PlayerActor = () => {
     const isPanelRebooting = interactionCode === 0 && iState === 'REBOOTING';
     const isPanelHealing = interactionCode === 0 && iState === 'HEALING';
     const isPurging = purgeState === 1; // NEW: Stream flag
-    
-    const isActive = iState !== 'IDLE' || isZenMode || isPurging;
-
-    currentEnergy.current = THREE.MathUtils.lerp(currentEnergy.current, isActive ? 1.0 : 0.0, delta * (isActive ? 12.0 : 3.0));
-    if (ambientMaterial.uniforms[Uniforms.ENERGY]) ambientMaterial.uniforms[Uniforms.ENERGY].value = Math.min(1.0, currentEnergy.current + hitFlash.current);
+    const isOverdrive = overdriveState > 0;
 
     let playerEntity;
     for (const p of registry.getByTag(Tag.PLAYER)) {
@@ -238,6 +242,18 @@ export const PlayerActor = () => {
     }
     if (!playerEntity) return;
     const transform = playerEntity.getComponent<TransformData>(ComponentType.Transform), renderTrans = playerEntity.getComponent<RenderTransform>(ComponentType.RenderTransform);
+    const healthComp = playerEntity.getComponent<HealthData>(ComponentType.Health);
+    const isDashInvuln = (healthComp?.invincibilityTime ?? 0) > 0 || dashFlash.current > 0.05;
+
+    const isActive = iState !== 'IDLE' || isZenMode || isPurging || isOverdrive || isDashInvuln;
+
+    currentEnergy.current = THREE.MathUtils.lerp(currentEnergy.current, isActive ? 1.0 : 0.0, delta * (isActive ? 12.0 : 3.0));
+    if (ambientMaterial.uniforms[Uniforms.ENERGY]) {
+        ambientMaterial.uniforms[Uniforms.ENERGY].value = Math.min(
+            1.0,
+            currentEnergy.current + hitFlash.current + (isOverdrive ? 0.45 : 0) + dashFlash.current
+        );
+    }
     
     if (transform) containerRef.current.position.set(transform.x, transform.y, 0);
 
@@ -258,11 +274,14 @@ export const PlayerActor = () => {
             );
         }
 
-        centerDotRef.current.scale.setScalar(1.0 + Math.sin(time * Math.PI) * 0.075);
+        const pulseScale = isOverdrive ? (1.12 + Math.sin(time * 16.0) * 0.1) : (1.0 + Math.sin(time * Math.PI) * 0.075);
+        centerDotRef.current.scale.setScalar(pulseScale);
         
         // --- RETICLE ROTATION ---
         if (isPurging) {
             reticleRef.current.rotation.z = -time * 20.0; // Fast spin
+        } else if (isOverdrive) {
+            reticleRef.current.rotation.z = -time * 12.0; // Overdrive spin
         } else {
             reticleRef.current.rotation.z = (isDeadVisual && !isReviving) ? Math.PI*0.25 : -renderTrans.rotation;
         }
@@ -301,6 +320,14 @@ export const PlayerActor = () => {
                 reticleColor.current.copy(tempColor.current);
                 // Override target so backing matches
                 target = tempColor.current;
+            } else if (isOverdrive) {
+                // Prismatic / Cyan Overdrive Surge Shimmer
+                const odHue = (0.5 + 0.14 * Math.sin(time * 8.0) + time * 0.6) % 1.0;
+                tempColor.current.setHSL(odHue, 1.0, 0.62);
+                tempColor.current.lerp(COL_OVERDRIVE_CYAN, 0.35);
+                reticleColor.current.setHSL((odHue + 0.12) % 1.0, 1.0, 0.58);
+                reticleColor.current.lerp(COL_OVERDRIVE_CYAN, 0.25);
+                target = tempColor.current;
             } else if (isReviving) {
                 target = COL_REBOOT; // Dark Yellow
                 reticleTarget = COL_REBOOT;
@@ -318,13 +345,20 @@ export const PlayerActor = () => {
                 reticleTarget = COL_RET_HEAL; // Deep Pink
             }
             
-            if (!isPurging) {
+            if (!isPurging && !isOverdrive) {
                 tempColor.current.lerp(target, 0.2);
                 if (reticleTarget) {
                     reticleColor.current.lerp(reticleTarget, 0.1);
                 } else {
                     reticleColor.current.lerp(tempColor.current, 0.2);
                 }
+            }
+
+            // Phase Dash i-frame luminous cyan aura
+            if (isDashInvuln) {
+                const dashBlend = Math.max(dashFlash.current, (healthComp?.invincibilityTime ?? 0) > 0 ? 0.85 : 0);
+                tempColor.current.lerp(COL_DASH_CYAN, dashBlend);
+                reticleColor.current.lerp(COL_DASH_CYAN, dashBlend);
             }
             
             if (hitFlash.current > 0.01) { 
@@ -336,7 +370,7 @@ export const PlayerActor = () => {
             backingMaterial.uniforms[Uniforms.COLOR].value.copy(tempColor.current);
 
             if (forkRef.current) {
-                if (isDeadVisual || hitFlash.current > 0.01) {
+                if (isDeadVisual || hitFlash.current > 0.01 || isOverdrive || isDashInvuln) {
                     (forkRef.current.material as THREE.MeshBasicMaterial).color.copy(tempColor.current);
                 } else {
                     (forkRef.current.material as THREE.MeshBasicMaterial).color.copy(snifferColor.current);
@@ -345,10 +379,16 @@ export const PlayerActor = () => {
             }
         }
         
+        // Expand ambient glow during Overdrive or Phase Dash i-frames
+        const targetGlowScale = isDashInvuln ? 8.2 : isOverdrive ? 7.4 : 6.0;
+        const nextGlowScale = THREE.MathUtils.lerp(ambientGlowRef.current.scale.x, targetGlowScale, Math.min(1, delta * 12.0));
+        ambientGlowRef.current.scale.set(nextGlowScale, nextGlowScale, 1);
+
         (reticleRef.current.material as THREE.MeshBasicMaterial).color.copy(reticleColor.current);
         (centerDotRef.current.material as THREE.MeshBasicMaterial).color.copy(tempColor.current);
         
-        containerRef.current.scale.setScalar(renderTrans.scale * animScale.current * (isZenMode ? 3.0 : 1.0));
+        const dashScaleBoost = isDashInvuln ? 1.15 : isOverdrive ? 1.08 : 1.0;
+        containerRef.current.scale.setScalar(renderTrans.scale * animScale.current * dashScaleBoost * (isZenMode ? 3.0 : 1.0));
         (centerDotRef.current.material as THREE.MeshBasicMaterial).wireframe = isDeadVisual; 
     }
   });

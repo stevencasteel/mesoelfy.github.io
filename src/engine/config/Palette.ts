@@ -13,13 +13,28 @@ export const PALETTE = {
     LIGHT: '#BC86BA',
     DEEP: '#350E3A',
     DIM: '#822B8A',
-    INDIGO: '#4203D4' // Kept for Driller Body (Dark is okay for solid mesh)
+    INDIGO: '#8B3DFF' // Brightened Electric Violet for crisp silhouette on #000
   },
   // Service Pink
   PINK: {
     PRIMARY: '#FFCCFF',
     DIM: '#C21CC2',
     DEEP: '#600B60'
+  },
+  MAGENTA: {
+    PRIMARY: '#FF00AA',
+    LIGHT: '#FF66CC',
+    DIM: '#990066'
+  },
+  CHARTREUSE: {
+    PRIMARY: '#B8FF00',
+    SHARD: '#39FF14',
+    DIM: '#5B8A00'
+  },
+  EMBER: {
+    PRIMARY: '#FF2A00',
+    CORE: '#FFD700',
+    DIM: '#8F1600'
   },
   RED: {
     CRITICAL: '#FF003C',
@@ -60,6 +75,9 @@ export const COLOR_SETS = {
       '#F0D0FF'               // Near White (Hot)
   ],
   PINK:   [PALETTE.PINK.PRIMARY, PALETTE.PINK.DIM, '#FFB6FF', '#E0B0FF'],
+  MAGENTA:[PALETTE.MAGENTA.PRIMARY, PALETTE.MAGENTA.LIGHT, '#FFFFFF'],
+  CHARTREUSE: [PALETTE.CHARTREUSE.PRIMARY, PALETTE.CHARTREUSE.SHARD, '#E9FF99'],
+  EMBER:  [PALETTE.EMBER.PRIMARY, PALETTE.EMBER.CORE, '#FF7733'],
   YELLOW: [PALETTE.YELLOW.SOFT, '#FFE5A0', '#FFA500', PALETTE.MONO.WHITE],
   ORANGE: [PALETTE.ORANGE.PRIMARY, PALETTE.ORANGE.BRIGHT, '#E65100', PALETTE.YELLOW.SOFT],
   RED:    [PALETTE.RED.CRITICAL, PALETTE.RED.LIGHT, PALETTE.RED.DIM],

@@ -13,6 +13,8 @@ import { SafePanelContent } from './SafePanelContent';
 import { DotGridBackground } from './DotGridBackground';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { PALETTE } from '@/engine/config/Palette';
+import { useGameStream } from '@/ui/hooks/useGameStream';
+import { StreamKey } from '@/engine/state/GameStream';
 
 const DEFAULT_MAX_HEALTH = 100;
 
@@ -70,6 +72,28 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   const healthPercent = Math.max(0, Math.min(100, (health / maxHealth) * 100));
   const isDamaged = !isDestroyed && health < maxHealth;
 
+  const [isHijacked, setIsHijacked] = useReactState(false);
+  const [isOverclocked, setIsOverclocked] = useReactState(false);
+
+  const hijackKey: StreamKey = gameId
+    ? (`PANEL_HIJACKED_${gameId.toUpperCase()}` as StreamKey)
+    : 'PANEL_HIJACKED_IDENTITY';
+  const overclockKey: StreamKey = gameId
+    ? (`PANEL_OVERCLOCK_${gameId.toUpperCase()}` as StreamKey)
+    : 'PANEL_OVERCLOCK_IDENTITY';
+
+  useGameStream(hijackKey, (val) => {
+      if (!gameId) return;
+      const next = val > 0;
+      setIsHijacked((prev) => (prev === next ? prev : next));
+  });
+
+  useGameStream(overclockKey, (val) => {
+      if (!gameId) return;
+      const next = val > 0;
+      setIsOverclocked((prev) => (prev === next ? prev : next));
+  });
+
   const [showReboot, setShowReboot] = useReactState(false);
   const [showCircuitLock, setShowCircuitLock] = useReactState(false);
   const prevDestroyed = useReactRef(isDestroyed);
@@ -109,7 +133,19 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   let borderColor = "border-primary-green-dim/30";
   let shadowStyle: MotionStyle = {};
 
-  if (showCircuitLock) {
+  if (isHijacked && !isGameOver) {
+      borderColor = "border-[#FF003C] animate-pulse";
+      shadowStyle = {
+          boxShadow: "0 0 18px rgba(255, 0, 60, 0.72), inset 0 0 18px rgba(255, 0, 60, 0.28)"
+      };
+  }
+  else if (isOverclocked && !isDestroyed && !isGameOver) {
+      borderColor = "border-[#FFD700]";
+      shadowStyle = {
+          boxShadow: "0 0 18px rgba(255, 215, 0, 0.58), 0 0 28px rgba(120, 246, 84, 0.35), inset 0 0 16px rgba(120, 246, 84, 0.18)"
+      };
+  }
+  else if (showCircuitLock) {
       borderColor = "border-primary-green"; 
   }
   else if (isDestroyed) {
@@ -141,12 +177,20 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
           "w-full h-full relative overflow-hidden flex flex-col group",
           bgClass,
           "border", borderColor, "rounded-sm",
-          showCircuitLock ? "animate-restore-flash" : "transition-colors duration-300"
+          showCircuitLock && !isHijacked && !isOverclocked ? "animate-restore-flash" : "transition-colors duration-300"
         )}
         style={shadowStyle}
       >
         <DotGridBackground className="top-8" />
         {!transparent && <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,10,10,0.4)_50%)] z-0 bg-[length:100%_4px]" />}
+
+        {isHijacked && !isGameOver && (
+            <div className="absolute inset-0 pointer-events-none z-40 border-2 border-[#FF003C]/85 animate-pulse shadow-[inset_0_0_26px_rgba(255,0,60,0.35)]" />
+        )}
+
+        {isOverclocked && !isHijacked && !isDestroyed && !isGameOver && (
+            <div className="absolute inset-0 pointer-events-none z-40 border border-[#78F654]/80 shadow-[inset_0_0_24px_rgba(255,215,0,0.22)]" />
+        )}
         
         {isCriticalGlobal && (
             <motion.div 

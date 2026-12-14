@@ -9,10 +9,69 @@ import { RenderModel } from '@/engine/ecs/components/RenderModel';
 import { RenderEffect } from '@/engine/ecs/components/RenderEffect';
 import { MotionData } from '@/engine/ecs/components/MotionData';
 import { EnemyTypes, EnemyType } from '@/engine/config/Identifiers';
+import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 import { VFXKey } from '@/engine/config/AssetKeys';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { Tag } from '@/engine/ecs/types';
+import { ServiceLocator } from '@/engine/services/ServiceLocator';
+import { PlayerMovementSystem } from '@/engine/systems/PlayerMovementSystem';
+
+export interface ProjectileCombatMeta {
+  entity: Entity;
+  pierceRemaining: number;
+  wasPiercing: boolean;
+  preventSplit: boolean;
+  girth: number;
+  hitEnemyIds: Set<number>;
+}
+
+const projectileMetaMap = new Map<number, ProjectileCombatMeta>();
+
+export function setProjectileMeta(
+  bullet: Entity,
+  opts: { pierceRemaining?: number; preventSplit?: boolean; girth?: number }
+): void {
+  const pierce = Math.max(0, opts.pierceRemaining ?? 0);
+  projectileMetaMap.set(bullet.id as number, {
+    entity: bullet,
+    pierceRemaining: pierce,
+    wasPiercing: pierce > 0,
+    preventSplit: Boolean(opts.preventSplit),
+    girth: opts.girth ?? 0,
+    hitEnemyIds: new Set<number>(),
+  });
+}
+
+export function getProjectileMeta(bullet: Entity): ProjectileCombatMeta | undefined {
+  const meta = projectileMetaMap.get(bullet.id as number);
+  if (!meta) return undefined;
+  if (meta.entity !== bullet || !bullet.active) {
+    projectileMetaMap.delete(bullet.id as number);
+    return undefined;
+  }
+  return meta;
+}
+
+export function clearProjectileMeta(entityId: number): void {
+  projectileMetaMap.delete(entityId);
+}
+
+export function clearAllProjectileMeta(): void {
+  projectileMetaMap.clear();
+}
+
+export function pruneInactiveProjectileMeta(): void {
+  if (projectileMetaMap.size === 0) return;
+  for (const [id, meta] of projectileMetaMap) {
+    if (!meta.entity.active || !meta.entity.hasTag(Tag.PROJECTILE)) {
+      projectileMetaMap.delete(id);
+    }
+  }
+}
+
+const LEECH_POINT_BLANK_RADIUS_SQ = 4.5 * 4.5;
+const BOSS_STUN_MASS_THRESHOLD = 10.0;
 
 const getHp = (e: Entity) => e.getComponent<HealthData>(ComponentType.Health);
 const getId = (e: Entity) => e.getComponent<IdentityData>(ComponentType.Identity);
@@ -23,40 +82,92 @@ const getEffect = (e: Entity) => e.getComponent<RenderEffect>(ComponentType.Rend
 const getMotion = (e: Entity) => e.getComponent<MotionData>(ComponentType.Motion);
 const getAI = (e: Entity) => e.getComponent<AIStateData>(ComponentType.State);
 
-const resolveImpactVisuals = (source: Entity, x: number, y: number, angle: number, ctx: CombatContext, overrideFX?: string) => {
-    if (overrideFX) { ctx.spawnFX(overrideFX as VFXKey, x, y); return; }
-    
-    const model = getModel(source);
-    if (model) {
-        const maxC = Math.max(model.r, model.g, model.b, 0.01); 
-        ctx.spawnImpact(x, y, model.r / maxC, model.g / maxC, model.b / maxC, angle);
-    } else { 
-        ctx.spawnFX('IMPACT_WHITE', x, y); 
-    }
+const isPlayerInvulnerable = (player: Entity): boolean => {
+  const hp = getHp(player);
+  if (hp && hp.invincibilityTime > 0) return true;
+  return PlayerMovementSystem.isPlayerInvulnerable();
 };
 
-const applyKnockback = (entity: Entity, sourcePos: TransformData | undefined, force: number) => {
-    const motion = getMotion(entity); const pos = getPos(entity);
-    const ai = getAI(entity); const effect = getEffect(entity);
-    if (motion && pos && sourcePos) {
-        const dx = pos.x - sourcePos.x; const dy = pos.y - sourcePos.y;
-        const dist = Math.sqrt(dx*dx + dy*dy);
-        if (dist > 0.001) {
-            motion.vx += (dx / dist) * force; motion.vy += (dy / dist) * force;
-            if (ai) ai.stunTimer = 0.15; if (effect) effect.shudder = 1.0;
-        }
+const getPlayerPosition = (): TransformData | undefined => {
+  try {
+    const registry = ServiceLocator.getRegistry();
+    for (const p of registry.getByTag(Tag.PLAYER)) {
+      if (!p.active) continue;
+      const id = getId(p);
+      if (id?.variant === 'PLAYER') {
+        return getPos(p);
+      }
     }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+};
+
+const resolveImpactVisuals = (
+  source: Entity,
+  x: number,
+  y: number,
+  angle: number,
+  ctx: CombatContext,
+  overrideFX?: string
+) => {
+  if (overrideFX) {
+    ctx.spawnFX(overrideFX as VFXKey, x, y);
+    return;
+  }
+
+  const model = getModel(source);
+  if (model) {
+    const maxC = Math.max(model.r, model.g, model.b, 0.01);
+    ctx.spawnImpact(x, y, model.r / maxC, model.g / maxC, model.b / maxC, angle);
+  } else {
+    ctx.spawnFX('IMPACT_WHITE', x, y);
+  }
+};
+
+const applyKnockback = (
+  entity: Entity,
+  sourcePos: TransformData | undefined,
+  force: number,
+  mass: number
+) => {
+  const motion = getMotion(entity);
+  const pos = getPos(entity);
+  const ai = getAI(entity);
+  const effect = getEffect(entity);
+  if (motion && pos && sourcePos) {
+    const dx = pos.x - sourcePos.x;
+    const dy = pos.y - sourcePos.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist > 0.001) {
+      motion.vx += (dx / dist) * force;
+      motion.vy += (dy / dist) * force;
+      if (ai && mass < BOSS_STUN_MASS_THRESHOLD) {
+        ai.stunTimer = Math.max(ai.stunTimer, 0.15);
+      }
+      if (effect) effect.shudder = 1.0;
+    }
+  }
 };
 
 export const handlePlayerCrash = (player: Entity, enemy: Entity, ctx: CombatContext) => {
   const pId = getId(player);
-  if (pId?.variant === EnemyTypes.DAEMON) { resolveDaemonCollision(player, enemy, ctx); return; }
-  const combat = getCombat(enemy); const pos = getPos(enemy); const pPos = getPos(player);
+  if (pId?.variant === EnemyTypes.DAEMON) {
+    resolveDaemonCollision(player, enemy, ctx);
+    return;
+  }
+  if (isPlayerInvulnerable(player)) return;
+
+  const combat = getCombat(enemy);
+  const pos = getPos(enemy);
+  const pPos = getPos(player);
   const damage = combat ? combat.damage : 1;
   let sprayAngle = 0;
   if (pos && pPos) sprayAngle = Math.atan2(pos.y - pPos.y, pos.x - pPos.x) + Math.PI;
-  ctx.damagePlayer(damage); ctx.addTrauma(damage >= 3 ? 0.5 : 0.3);
-  
+  ctx.damagePlayer(damage);
+  ctx.addTrauma(damage >= 3 ? 0.5 : 0.3);
+
   // By passing undefined for FX, CombatSystem will resolve the enemy's specific deathFX
   ctx.destroyEntity(enemy, undefined, sprayAngle);
   ctx.playSpatialAudio(damage >= 3 ? 'fx_impact_heavy' : 'fx_impact_light', pos ? pos.x : 0);
@@ -64,17 +175,119 @@ export const handlePlayerCrash = (player: Entity, enemy: Entity, ctx: CombatCont
 
 export const handlePlayerHit = (player: Entity, bullet: Entity, ctx: CombatContext) => {
   const pId = getId(player);
-  if (pId?.variant === EnemyTypes.DAEMON) { resolveDaemonCollision(player, bullet, ctx, 1); return; }
-  const combat = getCombat(bullet); const pos = getPos(bullet);
+  if (pId?.variant === EnemyTypes.DAEMON) {
+    resolveDaemonCollision(player, bullet, ctx, 1);
+    return;
+  }
+  if (isPlayerInvulnerable(player)) return;
+
+  const combat = getCombat(bullet);
+  const pos = getPos(bullet);
   const damage = combat ? combat.damage : 1;
-  ctx.damagePlayer(damage); ctx.addTrauma(0.1);
-  ctx.destroyEntity(bullet, 'IMPACT_RED'); 
+  ctx.damagePlayer(damage);
+  ctx.addTrauma(0.1);
+  ctx.destroyEntity(bullet, 'IMPACT_RED');
   ctx.playSpatialAudio('fx_impact_heavy', pos ? pos.x : 0);
 };
 
 export const handleEnemyHit = (enemy: Entity, bullet: Entity, ctx: CombatContext) => {
-  const bPos = getPos(bullet); applyKnockback(enemy, bPos, 3.0);
-  handleMassExchange(enemy, bullet, ctx, undefined, bPos ? bPos.rotation + Math.PI : 0);
+  const meta = getProjectileMeta(bullet);
+  const enemyEntityId = enemy.id as number;
+
+  // Prevent piercing shots from striking the same enemy multiple frames in a row
+  if (meta) {
+    if (meta.hitEnemyIds.has(enemyEntityId)) return;
+    meta.hitEnemyIds.add(enemyEntityId);
+  }
+
+  const enemyId = getId(enemy);
+  const enemyDef = enemyId ? ENEMIES[enemyId.variant as EnemyType] : undefined;
+  const mass = enemyDef?.physics?.mass ?? 1.0;
+  const girth = meta?.girth ?? 0;
+
+  // Mass-scaled knockback: (3.8 + girth * 0.5) / Math.max(0.5, mass)
+  const bPos = getPos(bullet);
+  const knockbackForce = (3.8 + girth * 0.5) / Math.max(0.5, mass);
+  applyKnockback(enemy, bPos, knockbackForce, mass);
+
+  const hpEnemy = getHp(enemy);
+  const hpBullet = getHp(bullet);
+  const cEnemy = getCombat(enemy);
+  const cBullet = getCombat(bullet);
+  const aiEnemy = getAI(enemy);
+  const ePos = getPos(enemy);
+
+  let dmgToEnemy = cBullet ? cBullet.damage : 1;
+  const dmgToBullet = cEnemy ? cEnemy.damage : 1;
+
+  // Overdrive / EMP preventSplit flag on enemy blackboard
+  if (meta?.preventSplit && aiEnemy) {
+    aiEnemy.data.preventSplit = true;
+  }
+
+  // Leech 2.0x point-blank damage within 4.5u of player
+  if (enemyId?.variant === EnemyTypes.LEECH && ePos) {
+    const pPos = getPlayerPosition();
+    if (pPos) {
+      const dx = ePos.x - pPos.x;
+      const dy = ePos.y - pPos.y;
+      if (dx * dx + dy * dy <= LEECH_POINT_BLANK_RADIUS_SQ) {
+        dmgToEnemy *= 2.0;
+      }
+    }
+  }
+
+  // Aegis shield DR: shieldHP > 0 halves damage & decrements shieldHP
+  let shieldAbsorbed = false;
+  if (aiEnemy && (aiEnemy.data.shieldHP ?? 0) > 0) {
+    dmgToEnemy *= 0.5;
+    aiEnemy.data.shieldHP = Math.max(0, (aiEnemy.data.shieldHP ?? 0) - 1);
+    shieldAbsorbed = true;
+  }
+
+  if (hpEnemy) {
+    hpEnemy.current = Math.max(0, hpEnemy.current - dmgToEnemy);
+    if (hpEnemy.current > 0) ctx.flashEntity(enemyEntityId);
+  }
+
+  const sprayAngle = bPos ? bPos.rotation + Math.PI : 0;
+  if (ePos) {
+    const angle = bPos ? Math.atan2(bPos.y - ePos.y, bPos.x - ePos.x) : 0;
+    resolveImpactVisuals(
+      bullet,
+      ePos.x,
+      ePos.y,
+      angle,
+      ctx,
+      shieldAbsorbed ? 'CLASH_YELLOW' : undefined
+    );
+  }
+
+  let soundKey = '';
+
+  if (hpEnemy && hpEnemy.current <= 0) {
+    ctx.destroyEntity(enemy, undefined, sprayAngle);
+    soundKey = 'fx_impact_light';
+  }
+
+  // Piercing survival vs standard bullet destruction
+  if (meta && meta.pierceRemaining > 0) {
+    meta.pierceRemaining -= 1;
+  } else if (meta && meta.wasPiercing) {
+    ctx.destroyEntity(bullet, 'IMPACT_WHITE', sprayAngle);
+    if (!soundKey) soundKey = 'fx_impact_light';
+  } else {
+    if (hpBullet) {
+      hpBullet.current = Math.max(0, hpBullet.current - dmgToBullet);
+      if (hpBullet.current > 0) ctx.flashEntity(bullet.id as number);
+      if (hpBullet.current <= 0) {
+        ctx.destroyEntity(bullet, 'IMPACT_WHITE', sprayAngle);
+        if (!soundKey) soundKey = 'fx_impact_light';
+      }
+    }
+  }
+
+  if (soundKey) ctx.playSpatialAudio(soundKey, ePos ? ePos.x : 0);
 };
 
 export const handleBulletClash = (bulletA: Entity, bulletB: Entity, ctx: CombatContext) => {
@@ -82,62 +295,90 @@ export const handleBulletClash = (bulletA: Entity, bulletB: Entity, ctx: CombatC
 };
 
 export const handleEnemyPanelHit = (enemy: Entity, panel: Entity, ctx: CombatContext) => {
-    const id = getId(enemy); const pId = getId(panel); 
-    if (id?.variant === EnemyTypes.KAMIKAZE && pId) {
-        const combat = getCombat(enemy); const dmg = combat ? combat.damage : 1;
-        const pos = getPos(enemy);
-        ctx.damagePanel(pId.variant as PanelId, dmg * 5, { source: pos ? { x: pos.x, y: pos.y } : undefined }); 
-        ctx.destroyEntity(enemy, undefined);
-        ctx.playSpatialAudio('fx_impact_heavy', pos ? pos.x : 0);
-        ctx.addTrauma(0.3);
-    }
+  const id = getId(enemy);
+  const pId = getId(panel);
+  if (id?.variant === EnemyTypes.KAMIKAZE && pId) {
+    const combat = getCombat(enemy);
+    const dmg = combat ? combat.damage : 1;
+    const pos = getPos(enemy);
+    ctx.damagePanel(pId.variant as PanelId, dmg * 5, {
+      source: pos ? { x: pos.x, y: pos.y } : undefined,
+    });
+    ctx.destroyEntity(enemy, undefined);
+    ctx.playSpatialAudio('fx_impact_heavy', pos ? pos.x : 0);
+    ctx.addTrauma(0.3);
+  }
 };
 
-function resolveDaemonCollision(daemon: Entity, attacker: Entity, ctx: CombatContext, fixedDamage?: number) {
+function resolveDaemonCollision(
+  daemon: Entity,
+  attacker: Entity,
+  ctx: CombatContext,
+  fixedDamage?: number
+) {
   const state = daemon.getComponent<AIStateData>(ComponentType.State);
   if (!state) return;
   const pos = getPos(attacker);
-  const incomingDamage = fixedDamage || (getCombat(attacker)?.damage || 1);
+  const incomingDamage = fixedDamage || getCombat(attacker)?.damage || 1;
   const shield = state.data.shieldHP || 0;
   if (state.current === 'CHARGING' || state.current === 'READY') {
-      if (shield > 0) {
-          state.data.shieldHP = Math.max(0, shield - incomingDamage);
-          state.data.wasHit = true; 
-          const isEnemy = attacker.hasTag(Tag.ENEMY);
-          ctx.destroyEntity(attacker, isEnemy ? 'CLASH_YELLOW' : 'IMPACT_WHITE');
-          ctx.playSpatialAudio('fx_impact_light', pos ? pos.x : 0);
-          return;
-      }
+    if (shield > 0) {
+      state.data.shieldHP = Math.max(0, shield - incomingDamage);
+      state.data.wasHit = true;
+      const isEnemy = attacker.hasTag(Tag.ENEMY);
+      ctx.destroyEntity(attacker, isEnemy ? 'CLASH_YELLOW' : 'IMPACT_WHITE');
+      ctx.playSpatialAudio('fx_impact_light', pos ? pos.x : 0);
+      return;
+    }
   }
   const isEnemy = attacker.hasTag(Tag.ENEMY);
   ctx.destroyEntity(attacker, isEnemy ? 'EXPLOSION_RED' : 'IMPACT_RED');
   ctx.playSpatialAudio('fx_impact_light', pos ? pos.x : 0);
 }
 
-function handleMassExchange(a: Entity, b: Entity, ctx: CombatContext, forceFX?: string, sprayAngle?: number) {
-  const hpA = getHp(a); const hpB = getHp(b); const cA = getCombat(a); const cB = getCombat(b);
-  const dmgA = cA ? cA.damage : 1; const dmgB = cB ? cB.damage : 1;
-  
-  if (hpA) { hpA.current = Math.max(0, hpA.current - dmgB); if (hpA.current > 0) ctx.flashEntity(a.id as number); }
-  if (hpB) { hpB.current = Math.max(0, hpB.current - dmgA); if (hpB.current > 0) ctx.flashEntity(b.id as number); }
-  
-  const posA = getPos(a); const posB = getPos(b);
-  if (posA) { const angle = posB ? Math.atan2(posB.y - posA.y, posB.x - posA.x) : 0; resolveImpactVisuals(b, posA.x, posA.y, angle, ctx, forceFX); }
-  
+function handleMassExchange(
+  a: Entity,
+  b: Entity,
+  ctx: CombatContext,
+  forceFX?: string,
+  sprayAngle?: number
+) {
+  const hpA = getHp(a);
+  const hpB = getHp(b);
+  const cA = getCombat(a);
+  const cB = getCombat(b);
+  const dmgA = cA ? cA.damage : 1;
+  const dmgB = cB ? cB.damage : 1;
+
+  if (hpA) {
+    hpA.current = Math.max(0, hpA.current - dmgB);
+    if (hpA.current > 0) ctx.flashEntity(a.id as number);
+  }
+  if (hpB) {
+    hpB.current = Math.max(0, hpB.current - dmgA);
+    if (hpB.current > 0) ctx.flashEntity(b.id as number);
+  }
+
+  const posA = getPos(a);
+  const posB = getPos(b);
+  if (posA) {
+    const angle = posB ? Math.atan2(posB.y - posA.y, posB.x - posA.x) : 0;
+    resolveImpactVisuals(b, posA.x, posA.y, angle, ctx, forceFX);
+  }
+
   let soundKey = '';
-  
-  if (hpA && hpA.current <= 0) { 
-      // If Projectile: IMPACT_WHITE. If Enemy: undefined (resolves to deathFX)
-      const fxA = a.hasTag(Tag.PROJECTILE) ? 'IMPACT_WHITE' : undefined;
-      ctx.destroyEntity(a, fxA, sprayAngle); 
-      soundKey = 'fx_impact_light'; 
+
+  if (hpA && hpA.current <= 0) {
+    const fxA = a.hasTag(Tag.PROJECTILE) ? 'IMPACT_WHITE' : undefined;
+    ctx.destroyEntity(a, fxA, sprayAngle);
+    soundKey = 'fx_impact_light';
   }
-  
-  if (hpB && hpB.current <= 0) { 
-      const fxB = b.hasTag(Tag.PROJECTILE) ? 'IMPACT_WHITE' : undefined;
-      ctx.destroyEntity(b, fxB, sprayAngle); 
-      soundKey = 'fx_impact_light'; 
+
+  if (hpB && hpB.current <= 0) {
+    const fxB = b.hasTag(Tag.PROJECTILE) ? 'IMPACT_WHITE' : undefined;
+    ctx.destroyEntity(b, fxB, sprayAngle);
+    soundKey = 'fx_impact_light';
   }
-  
+
   if (soundKey) ctx.playSpatialAudio(soundKey, posA ? posA.x : 0);
 }

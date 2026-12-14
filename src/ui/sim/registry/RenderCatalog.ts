@@ -4,6 +4,7 @@ import { RenderRegistry } from './RenderRegistry';
 import { PlayerActor } from '../actors/PlayerActor';
 import { ParticleActor } from '../actors/ParticleActor';
 import { DaemonActor } from '../actors/DaemonActor';
+import { TelegraphActor } from '../actors/TelegraphActor';
 
 // The New Generic Systems
 import { UniversalActor } from '../actors/UniversalActor';
@@ -15,6 +16,7 @@ export const registerAllRenderers = () => {
   RenderRegistry.register(DaemonActor); 
   
   // 2. Transparent / Additive Geometry (Draw Last)
+  RenderRegistry.register(TelegraphActor); // Beams, Tethers, Spawn Rings, Boss Lanes
   RenderRegistry.register(PlayerActor);
   RenderRegistry.register(ProjectileActor); // REPLACES ProjectileRenderer
   

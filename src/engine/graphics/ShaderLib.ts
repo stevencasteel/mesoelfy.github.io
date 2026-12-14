@@ -36,23 +36,36 @@ export const ShaderLib = {
   presets: {
     enemy: {
       vertex: `
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
         void main() {
-          vColor = instanceColor;
           vBarycentric = barycentric;
           vUv = uv;
           vPos = position;
           vSpawn = spawnProgress;
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          #ifdef USE_INSTANCING
+            vColor = instanceColor;
+            vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+            vNormal = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal);
+          #else
+            vColor = vec3(1.0);
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            vNormal = normalize(normalMatrix * normal);
+          #endif
+          vViewDir = normalize(-mvPosition.xyz);
+          gl_Position = projectionMatrix * mvPosition;
         }
       `,
       fragment: `
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
         void main() {
           float noise = snoise(vPos * 3.0 + vec3(0.0, uTime * 0.5, 0.0)) * 0.5 + 0.5;
           float threshold = (1.0 - vSpawn) * 1.4 - 0.2;
           if (noise < threshold) discard;
           float edgeWidth = 0.1;
           float burn = smoothstep(threshold, threshold + edgeWidth, noise);
-          float edgeIntensity = 1.0 - burn; 
+          float edgeIntensity = 1.0 - burn;
           float width = 1.5;
           float wireEdge = edgeFactor(vBarycentric, width);
           float glow = pow(1.0 - wireEdge, 0.4);
@@ -61,8 +74,127 @@ export const ShaderLib = {
           float isFlash = smoothstep(1.0, 3.0, intensity);
           vec3 wireColor = mix(vec3(1.0), vColor, isFlash);
           vec3 finalColor = mix(coreColor, wireColor, glow);
-          vec3 burnColor = vec3(0.8, 1.0, 1.0) * 4.0; 
+          float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 2.2);
+          vec3 rimColor = mix(vColor * 1.7, vec3(1.0), 0.45);
+          finalColor += rimColor * fresnel * 1.15;
+          vec3 burnColor = vec3(0.8, 1.0, 1.0) * 4.0;
           finalColor += burnColor * edgeIntensity;
+          gl_FragColor = vec4(finalColor, 1.0);
+        }
+      `
+    },
+
+    enemy_shield: {
+      vertex: `
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        void main() {
+          vBarycentric = barycentric;
+          vUv = uv;
+          vPos = position;
+          vSpawn = spawnProgress;
+          #ifdef USE_INSTANCING
+            vColor = instanceColor;
+            vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+            vNormal = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal);
+          #else
+            vColor = vec3(0.0, 0.94, 1.0);
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            vNormal = normalize(normalMatrix * normal);
+          #endif
+          vViewDir = normalize(-mvPosition.xyz);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragment: `
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        void main() {
+          float noise = snoise(vPos * 3.0 + vec3(0.0, uTime * 0.6, 0.0)) * 0.5 + 0.5;
+          float threshold = (1.0 - vSpawn) * 1.4 - 0.2;
+          if (noise < threshold) discard;
+          float burn = smoothstep(threshold, threshold + 0.1, noise);
+          float edgeIntensity = 1.0 - burn;
+
+          float wireEdge = edgeFactor(vBarycentric, 1.6);
+          float glow = pow(1.0 - wireEdge, 0.45);
+
+          float intensity = max(max(vColor.r, vColor.g), vColor.b);
+          float isFlash = smoothstep(1.0, 3.0, intensity);
+
+          float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 2.2);
+          float scan = sin(vPos.y * 22.0 - uTime * 8.0) * 0.5 + 0.5;
+          float scanBand = smoothstep(0.65, 1.0, scan);
+          float pulse = 0.78 + 0.22 * sin(uTime * 5.0);
+
+          vec3 cyanBase = vec3(0.0, 0.72, 0.92);
+          vec3 cyanHot = vec3(0.35, 1.0, 1.0);
+          vec3 coreColor = mix(cyanBase * 0.55, vColor, 0.65);
+          vec3 wireColor = mix(cyanHot, vColor, isFlash);
+
+          vec3 finalColor = mix(coreColor, wireColor, glow);
+          finalColor += cyanHot * fresnel * 1.55 * pulse;
+          finalColor += vec3(0.45, 1.0, 1.0) * scanBand * 0.42;
+          finalColor += vec3(0.8, 1.0, 1.0) * 4.0 * edgeIntensity;
+          gl_FragColor = vec4(finalColor, 1.0);
+        }
+      `
+    },
+
+    boss_core: {
+      vertex: `
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        void main() {
+          vBarycentric = barycentric;
+          vUv = uv;
+          vPos = position;
+          vSpawn = spawnProgress;
+          #ifdef USE_INSTANCING
+            vColor = instanceColor;
+            vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+            vNormal = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal);
+          #else
+            vColor = vec3(1.0, 0.0, 0.24);
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            vNormal = normalize(normalMatrix * normal);
+          #endif
+          vViewDir = normalize(-mvPosition.xyz);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragment: `
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        void main() {
+          float dissolveNoise = snoise(vPos * 2.5 + vec3(0.0, uTime * 0.5, 0.0)) * 0.5 + 0.5;
+          float threshold = (1.0 - vSpawn) * 1.4 - 0.2;
+          if (dissolveNoise < threshold) discard;
+          float burn = smoothstep(threshold, threshold + 0.12, dissolveNoise);
+          float edgeIntensity = 1.0 - burn;
+
+          float wireEdge = edgeFactor(vBarycentric, 1.5);
+          float wireGlow = pow(1.0 - wireEdge, 0.45);
+
+          float intensity = max(max(vColor.r, vColor.g), vColor.b);
+          float isFlash = smoothstep(1.0, 3.0, intensity);
+
+          // Cracked plasma veins
+          float veinA = abs(snoise(vPos * 2.6 + vec3(uTime * 0.25, -uTime * 0.35, uTime * 0.15)));
+          float veinB = abs(snoise(vPos * 5.2 - vec3(uTime * 0.4, uTime * 0.2, 0.0)));
+          float crack = 1.0 - smoothstep(0.02, 0.16, min(veinA, veinB * 1.25));
+          float pulse = 0.72 + 0.28 * sin(uTime * 6.5);
+
+          float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 2.2);
+
+          vec3 crimson = mix(vec3(0.68, 0.02, 0.14), vColor, 0.55);
+          vec3 moltenGold = vec3(1.0, 0.84, 0.12);
+          vec3 wireColor = mix(moltenGold, vColor, isFlash);
+
+          vec3 finalColor = mix(crimson, wireColor, wireGlow * 0.8);
+          finalColor += moltenGold * crack * 1.65 * pulse;
+          finalColor += mix(vec3(1.0, 0.18, 0.25), moltenGold, 0.55) * fresnel * 1.75 * pulse;
+          finalColor += vec3(1.0, 0.88, 0.25) * 4.0 * edgeIntensity;
           gl_FragColor = vec4(finalColor, 1.0);
         }
       `

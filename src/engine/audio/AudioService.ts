@@ -25,7 +25,7 @@ export class AudioServiceImpl implements IAudioService {
   private genQueue: AudioKey[] = [];
   private isGenerating = false;
   private generatingPromises = new Map<AudioKey, Promise<void>>();
-  private pendingSounds: { key: AudioKey, pan: number }[] = [];
+  private pendingSounds: { key: AudioKey, pan: number, pitchRate: number }[] = [];
 
   public init(): Promise<void> {
     if (this.isReady) {
@@ -59,7 +59,7 @@ export class AudioServiceImpl implements IAudioService {
     this.setupGlobalInteraction();
     this.isReady = true;
     if (this.pendingSounds.length > 0) {
-        this.pendingSounds.forEach(s => this.playSound(s.key, s.pan));
+        this.pendingSounds.forEach(s => this.playSound(s.key, s.pan, s.pitchRate));
         this.pendingSounds = [];
     }
     if (this._autoStartAmbience) this.playAmbience('ambience_core');
@@ -142,20 +142,20 @@ export class AudioServiceImpl implements IAudioService {
       this.mixer.updateVolumes(useStore.getState().audioSettings);
   }
 
-  public playSound(key: AudioKey, pan: number = 0) {
+  public playSound(key: AudioKey, pan: number = 0, pitchRate: number = 1.0) {
       if (!this.isReady) {
           if (CRITICAL_SOUNDS.includes(key)) {
-              this.pendingSounds.push({ key, pan });
+              this.pendingSounds.push({ key, pan, pitchRate });
           }
           return;
       }
 
       if (this.bank.has(key)) {
-          this.voices.playSFX(key, pan);
+          this.voices.playSFX(key, pan, pitchRate);
       } else if (AUDIO_MANIFEST[key]) {
           this.generateSingle(key).then(() => {
               if (this.bank.has(key)) {
-                  this.voices.playSFX(key, pan);
+                  this.voices.playSFX(key, pan, pitchRate);
               }
           });
       }

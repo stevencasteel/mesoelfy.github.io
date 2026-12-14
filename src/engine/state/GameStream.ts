@@ -1,5 +1,3 @@
-import { ServiceLocator } from '@/engine/services/ServiceLocator';
-
 export type StreamKey = 
   | 'PLAYER_HEALTH' 
   | 'PLAYER_MAX_HEALTH' 
@@ -9,6 +7,16 @@ export type StreamKey =
   | 'XP' 
   | 'XP_NEXT' 
   | 'LEVEL'
+  | 'COMBO'
+  | 'COMBO_TIMER'
+  | 'OVERDRIVE'
+  | 'OVERDRIVE_ACTIVE'
+  | 'DASH_COOLDOWN'
+  | 'SCENARIO_INDEX'
+  | 'SECTOR'
+  | 'BOSS_HP'
+  | 'BOSS_MAX_HP'
+  | 'BOSS_PHASE'
   | 'PLAYER_INTERACTION_STATE'
   | 'PLAYER_PURGE_ACTIVE'
   | 'PANEL_HEALTH_IDENTITY'
@@ -16,12 +24,21 @@ export type StreamKey =
   | 'PANEL_HEALTH_FEED'
   | 'PANEL_HEALTH_ART'
   | 'PANEL_HEALTH_VIDEO'
-  // NEW: Fast path boolean tracking for destroyed state (0 = Alive, 1 = Destroyed)
   | 'PANEL_DEAD_IDENTITY'
   | 'PANEL_DEAD_SOCIAL'
   | 'PANEL_DEAD_FEED'
   | 'PANEL_DEAD_ART'
-  | 'PANEL_DEAD_VIDEO';
+  | 'PANEL_DEAD_VIDEO'
+  | 'PANEL_HIJACKED_IDENTITY'
+  | 'PANEL_HIJACKED_SOCIAL'
+  | 'PANEL_HIJACKED_FEED'
+  | 'PANEL_HIJACKED_ART'
+  | 'PANEL_HIJACKED_VIDEO'
+  | 'PANEL_OVERCLOCK_IDENTITY'
+  | 'PANEL_OVERCLOCK_SOCIAL'
+  | 'PANEL_OVERCLOCK_FEED'
+  | 'PANEL_OVERCLOCK_ART'
+  | 'PANEL_OVERCLOCK_VIDEO';
 
 type Listener = (val: number) => void;
 
@@ -37,6 +54,16 @@ class GameStreamService {
     this.values.set('XP', 0);
     this.values.set('XP_NEXT', 100);
     this.values.set('LEVEL', 1);
+    this.values.set('COMBO', 1);
+    this.values.set('COMBO_TIMER', 0);
+    this.values.set('OVERDRIVE', 0);
+    this.values.set('OVERDRIVE_ACTIVE', 0);
+    this.values.set('DASH_COOLDOWN', 0);
+    this.values.set('SCENARIO_INDEX', 0);
+    this.values.set('SECTOR', 1);
+    this.values.set('BOSS_HP', 0);
+    this.values.set('BOSS_MAX_HP', 0);
+    this.values.set('BOSS_PHASE', 0);
     this.values.set('PLAYER_REBOOT', 0);
     this.values.set('PLAYER_INTERACTION_STATE', 0);
     this.values.set('PLAYER_PURGE_ACTIVE', 0);
@@ -52,6 +79,18 @@ class GameStreamService {
     this.values.set('PANEL_DEAD_FEED', 0);
     this.values.set('PANEL_DEAD_ART', 0);
     this.values.set('PANEL_DEAD_VIDEO', 0);
+
+    this.values.set('PANEL_HIJACKED_IDENTITY', 0);
+    this.values.set('PANEL_HIJACKED_SOCIAL', 0);
+    this.values.set('PANEL_HIJACKED_FEED', 0);
+    this.values.set('PANEL_HIJACKED_ART', 0);
+    this.values.set('PANEL_HIJACKED_VIDEO', 0);
+
+    this.values.set('PANEL_OVERCLOCK_IDENTITY', 0);
+    this.values.set('PANEL_OVERCLOCK_SOCIAL', 0);
+    this.values.set('PANEL_OVERCLOCK_FEED', 0);
+    this.values.set('PANEL_OVERCLOCK_ART', 0);
+    this.values.set('PANEL_OVERCLOCK_VIDEO', 0);
   }
 
   public set(key: StreamKey, value: number) {

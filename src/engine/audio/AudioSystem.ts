@@ -7,6 +7,7 @@ type ExtendedAudioService = IAudioService & {
   suspend?: () => Promise<void>;
   resume?: () => Promise<void>;
   ensureLabSounds?: () => Promise<void>;
+  playSound(key: AudioKey, pan?: number, pitchRate?: number): void;
 };
 
 class AudioSystemFacade implements IAudioService {
@@ -30,7 +31,7 @@ class AudioSystemFacade implements IAudioService {
   public stopAll() { this.service.stopAll(); }
   public updateVolumes() { this.service.updateVolumes(); }
   
-  public playSound(key: AudioKey, pan?: number) { this.service.playSound(key, pan); }
+  public playSound(key: AudioKey, pan?: number, pitchRate?: number) { this.service.playSound(key, pan, pitchRate); }
   public playAmbience(key: AudioKey) { this.service.playAmbience(key); }
   public duckMusic(intensity: number, duration: number) { this.service.duckMusic(intensity, duration); }
   public updateMasterFilter(integrity: number, timeConstant: number) { this.service.updateMasterFilter(integrity, timeConstant); }

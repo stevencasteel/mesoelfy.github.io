@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useHeaderViewModel } from './header/useHeaderViewModel';
 import { HeaderLogo } from './header/HeaderLogo';
 import { HeaderRadar } from './header/HeaderRadar';
+import { HeaderCombatHUD } from './header/HeaderCombatHUD';
 import { HeaderControls } from './header/HeaderControls';
 import { IntegrityBar } from './header/IntegrityBar';
 
@@ -10,7 +11,7 @@ export const Header = () => {
   const vm = useHeaderViewModel();
 
   return (
-    <header className={clsx("relative w-full h-12 bg-black/90 backdrop-blur-md flex items-center justify-between px-4 z-40 shrink-0 border-b border-white/5", vm.slowTransition)}>
+    <header className={clsx("relative w-full h-12 bg-black/90 backdrop-blur-md flex items-center justify-between gap-2 px-4 z-40 shrink-0 border-b", vm.isOverdriveActive && !vm.isZenMode ? "border-[#FFD700]/40" : "border-white/5", vm.slowTransition)}>
       
       {/* PRISMATIC ZEN BAR (Fades In) */}
       <AnimatePresence>
@@ -28,12 +29,22 @@ export const Header = () => {
         )}
       </AnimatePresence>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 shrink-0">
         <HeaderLogo {...vm} />
         {vm.mounted && <HeaderRadar {...vm} />}
       </div>
+
+      {vm.mounted && !vm.isZenMode && (
+        <HeaderCombatHUD
+          isZenMode={vm.isZenMode}
+          borderColor={vm.borderColor}
+          slowTransition={vm.slowTransition}
+        />
+      )}
       
-      <HeaderControls {...vm} />
+      <div className="shrink-0">
+        <HeaderControls {...vm} />
+      </div>
       <IntegrityBar {...vm} />
       
     </header>

@@ -46,13 +46,31 @@ export enum GameEvents {
   CMD_SET_INTERACTION_TARGET = 'CMD_SET_INTERACTION_TARGET',
   CMD_SET_SCORE = 'CMD_SET_SCORE',
 
+  // 1000x Gameplay Overhaul Events
+  SCENARIO_CHANGED = 'SCENARIO_CHANGED',
+  SECTOR_CLEARED = 'SECTOR_CLEARED',
+  BOSS_SPAWNED = 'BOSS_SPAWNED',
+  BOSS_PHASE_CHANGED = 'BOSS_PHASE_CHANGED',
+  BOSS_DEFEATED = 'BOSS_DEFEATED',
+  PANEL_HIJACKED = 'PANEL_HIJACKED',
+  PANEL_PURGED = 'PANEL_PURGED',
+  PANEL_OVERCLOCKED = 'PANEL_OVERCLOCKED',
+  PLAYER_DASH = 'PLAYER_DASH',
+  OVERDRIVE_ACTIVATED = 'OVERDRIVE_ACTIVATED',
+  OVERDRIVE_ENDED = 'OVERDRIVE_ENDED',
+  SHOCKWAVE = 'SHOCKWAVE',
+  AEGIS_EMP_SHATTER = 'AEGIS_EMP_SHATTER',
+  GRANT_UPGRADE_POINTS = 'GRANT_UPGRADE_POINTS',
+
   GLOBAL_STATE_SYNC = 'GLOBAL_STATE_SYNC'
 }
 
 export type FXVariant = 
   | 'EXPLOSION_PURPLE' | 'EXPLOSION_YELLOW' | 'EXPLOSION_RED'
+  | 'EXPLOSION_CYAN' | 'EXPLOSION_MAGENTA' | 'EXPLOSION_CHARTREUSE'
   | 'IMPACT_WHITE' | 'IMPACT_RED' | 'DRILL_SPARKS' | 'HUNTER_RECOIL'
   | 'CLASH_YELLOW' | 'REBOOT_HEAL' | 'PURGE_BLAST' | 'ENGINE_FLARE'
+  | 'DASH_BURST' | 'EMP_SHATTER'
   | 'EXPLOSION_PURPLE_DIR' | 'EXPLOSION_YELLOW_DIR' | 'EXPLOSION_RED_DIR';
 
 export interface GameEventPayloads {
@@ -60,7 +78,7 @@ export interface GameEventPayloads {
   [GameEvents.PLAYER_HIT]: { damage: number };
   [GameEvents.ENEMY_SPAWNED]: { type: string; id: number };
   [GameEvents.ENEMY_DAMAGED]: { id: number; damage?: number; type?: string };
-  [GameEvents.ENEMY_DESTROYED]: { id: number; type: string; x: number; y: number };
+  [GameEvents.ENEMY_DESTROYED]: { id: number; type: string; x: number; y: number; preventSplit?: boolean };
   [GameEvents.PROJECTILE_CLASH]: { x: number; y: number };
   [GameEvents.PANEL_DAMAGED]: { id: PanelId; amount: number; currentHealth: number; sourceX?: number; sourceY?: number };
   [GameEvents.PANEL_HEALED]: { id: PanelId; amount: number };
@@ -78,19 +96,34 @@ export interface GameEventPayloads {
   [GameEvents.TRAUMA_ADDED]: { amount: number };
   [GameEvents.SPAWN_FX]: { type: string; x: number; y: number; angle?: number };
   [GameEvents.SPAWN_IMPACT]: { x: number; y: number; hexColor: string; angle: number };
-  [GameEvents.PLAY_SOUND]: { key: string; x?: number };
-  [GameEvents.SPAWN_DAEMON]: null;
+  [GameEvents.PLAY_SOUND]: { key: string; x?: number; pitchRate?: number };
+  [GameEvents.SPAWN_DAEMON]: { temporary?: boolean; duration?: number } | null;
   [GameEvents.HEARTBEAT]: { urgency: number };
   [GameEvents.PLAYER_REBOOT_TICK]: { amount: number };
   [GameEvents.PLAYER_REBOOT_DECAY]: { amount: number };
   [GameEvents.CMD_REGISTER_PANEL]: { id: PanelId; element: HTMLElement };
   [GameEvents.CMD_UNREGISTER_PANEL]: { id: PanelId };
-  [GameEvents.CMD_DAMAGE_PANEL]: { id: PanelId; amount: number; options?: any };
+  [GameEvents.CMD_DAMAGE_PANEL]: { id: PanelId; amount: number; options?: import('@/engine/interfaces').DamageOptions };
   [GameEvents.CMD_HEAL_PANEL]: { id: PanelId; amount: number; sourceX?: number };
   [GameEvents.CMD_DECAY_PANEL]: { id: PanelId; amount: number };
   [GameEvents.CMD_DESTROY_ALL_PANELS]: null;
   [GameEvents.CMD_SET_INTERACTION_TARGET]: { id: PanelId | null };
   [GameEvents.CMD_SET_SCORE]: { score: number };
+
+  [GameEvents.SCENARIO_CHANGED]: { id: string; index: number; label: string; modifierLabel: string; accentColor: string; sector: number };
+  [GameEvents.SECTOR_CLEARED]: { sector: number };
+  [GameEvents.BOSS_SPAWNED]: { id: number; maxHp: number; sector: number };
+  [GameEvents.BOSS_PHASE_CHANGED]: { phase: number; label: string; x: number; y: number };
+  [GameEvents.BOSS_DEFEATED]: { sector: number; x: number; y: number };
+  [GameEvents.PANEL_HIJACKED]: { id: PanelId; leechId: number };
+  [GameEvents.PANEL_PURGED]: { id: PanelId };
+  [GameEvents.PANEL_OVERCLOCKED]: { id: PanelId; duration: number; buffLabel: string };
+  [GameEvents.PLAYER_DASH]: { fromX: number; fromY: number; toX: number; toY: number; clearedBullets: number };
+  [GameEvents.OVERDRIVE_ACTIVATED]: { duration: number };
+  [GameEvents.OVERDRIVE_ENDED]: null;
+  [GameEvents.SHOCKWAVE]: { x: number; y: number; radius: number; color: string; intensity?: number };
+  [GameEvents.AEGIS_EMP_SHATTER]: { x: number; y: number; radius: number };
+  [GameEvents.GRANT_UPGRADE_POINTS]: { amount: number };
   
   [GameEvents.GLOBAL_STATE_SYNC]: {
     bootState: string;
