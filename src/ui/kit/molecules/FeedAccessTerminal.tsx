@@ -92,9 +92,7 @@ export const FeedAccessTerminal = () => {
       const now = Date.now();
       const text = `${tag} ${normalizedMessage}`;
       const prevEntry = lastEntryRef.current;
-      const isDuplicateBurst = prevEntry.text === text && now - prevEntry.at < 800;
-      const isDuplicateBoss = prevEntry.text === text && tag === '[BOS]';
-      if (isDuplicateBurst || isDuplicateBoss) {
+      if (prevEntry.text === text) {
         return;
       }
       lastEntryRef.current = { text, at: now };
@@ -109,7 +107,7 @@ export const FeedAccessTerminal = () => {
       };
       setLogs((prev) => {
         const latest = prev[prev.length - 1];
-        if (latest && `${latest.tag} ${latest.message}` === text && tag === '[BOS]') {
+        if (latest && `${latest.tag} ${latest.message}` === text) {
           return prev;
         }
         return [...prev.slice(-(MAX_LOG_LINES - 1)), entry];

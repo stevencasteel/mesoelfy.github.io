@@ -57,14 +57,14 @@ export const BossHealthBar: React.FC = () => {
 
   return (
     <div
-      className="fixed bottom-[38px] left-1/2 -translate-x-1/2 z-[80] pointer-events-none w-[min(600px,84vw)] select-none"
+      className="fixed bottom-[38px] left-1/2 -translate-x-1/2 z-[95] pointer-events-none w-[min(600px,84vw)] select-none"
       role="status"
       aria-live="polite"
       aria-label={`Overlord boss health ${Math.ceil(hp)} of ${Math.ceil(maxHp)}`}
       data-testid="boss-health-bar"
     >
       <div
-        className={`relative bg-[#060308]/92 backdrop-blur-md border px-4 py-1.5 overflow-hidden ${accentBorder}`}
+        className={`relative bg-[#050208]/98 backdrop-blur-md border px-4 py-1.5 overflow-hidden ${accentBorder}`}
         style={{
           clipPath: 'polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%, 0 10px)',
         }}

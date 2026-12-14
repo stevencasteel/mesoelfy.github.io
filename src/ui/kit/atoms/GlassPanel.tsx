@@ -215,13 +215,6 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
                     'repeating-linear-gradient(-45deg, rgba(255,0,60,0.65) 0px, rgba(255,0,60,0.65) 6px, rgba(18,0,6,0.92) 6px, rgba(18,0,6,0.92) 12px)',
                 }}
               />
-              {/* Floating crimson corner warning tag */}
-              <div
-                role="alert"
-                className="absolute top-10 right-2 z-[55] pointer-events-none inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] bg-[#240008]/95 border border-[#FF003C] text-[#FFE4E8] font-mono text-[9.5px] font-bold tracking-wider uppercase animate-pulse shadow-[0_0_14px_rgba(255,0,60,0.75)]"
-              >
-                <span>⚠ HIJACKED // DRAINING</span>
-              </div>
             </>
         )}
 

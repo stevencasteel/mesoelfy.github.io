@@ -14,7 +14,7 @@ export const Header = () => {
   return (
     <header
       className={clsx(
-        "relative w-full h-12 bg-black/90 backdrop-blur-md flex items-center justify-between gap-2 px-4 z-40 shrink-0 border-b",
+        "relative w-full h-12 bg-black/95 backdrop-blur-md flex items-center justify-between gap-2 px-4 z-[85] shrink-0 border-b",
         isOverdriveLive
           ? "border-[#FFD700]/70 shadow-[0_2px_20px_rgba(255,215,0,0.22),0_1px_12px_rgba(0,240,255,0.16)] transition-all duration-300"
           : clsx("border-white/5", vm.slowTransition)

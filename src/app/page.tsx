@@ -261,9 +261,9 @@ export default function Home() {
             )}
 
             {!isSandbox && (
-              <div className={`relative z-base flex-1 flex flex-col h-full transition-all duration-1000 ease-in-out ${bootState === 'active' ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+              <div className={`relative flex-1 flex flex-col h-full transition-opacity duration-1000 ease-in-out ${bootState === 'active' ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
                 <Header />
-                <div className="flex-1 min-h-0 relative w-full overflow-y-auto lg:overflow-hidden">
+                <div className="flex-1 min-h-0 relative z-panel w-full overflow-y-auto lg:overflow-hidden">
                   <div className="w-full origin-top transition-transform duration-300 ease-out" style={{ transform: `scale(${dashboardScale})`, marginBottom: `-${(1 - dashboardScale) * 100}%` }}>
                     <div ref={contentRef} className="w-full max-w-[1600px] mx-auto p-4 md:p-6">
                       <AnimatePresence>

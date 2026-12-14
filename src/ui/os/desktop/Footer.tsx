@@ -129,7 +129,7 @@ export const Footer = () => {
   const displayText = log.text.trim() || FALLBACK_LOG_TEXT;
 
   return (
-    <footer className={clsx("w-full h-8 border-t bg-black flex items-center justify-between px-4 z-40 shrink-0 text-[10px] font-mono overflow-hidden transition-colors duration-[2000ms]", globalColor)}>
+    <footer className={clsx("w-full h-8 border-t bg-black flex items-center justify-between px-4 z-[85] shrink-0 text-[10px] font-mono overflow-hidden transition-colors duration-[2000ms]", globalColor)}>
       <div className="flex-1 flex items-center gap-2 overflow-hidden mr-4">
         <span className="shrink-0 font-bold">LOG:</span>
         <motion.span
