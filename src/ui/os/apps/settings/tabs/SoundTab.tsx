@@ -13,15 +13,13 @@ import {
 import { ToggleButton } from '@/ui/kit/atoms/ToggleButton';
 
 export const SoundTab = () => {
-  const { 
-    audioSettings, 
-    setVolume, 
-    resetAudioSettings,
-    toggleMaster,
-    toggleMusic,
-    toggleSfx,
-    toggleAmbience
-  } = useStore();
+  const audioSettings = useStore((s) => s.audioSettings);
+  const setVolume = useStore((s) => s.setVolume);
+  const resetAudioSettings = useStore((s) => s.resetAudioSettings);
+  const toggleMaster = useStore((s) => s.toggleMaster);
+  const toggleMusic = useStore((s) => s.toggleMusic);
+  const toggleSfx = useStore((s) => s.toggleSfx);
+  const toggleAmbience = useStore((s) => s.toggleAmbience);
   
   const audio = useAudio();
   const BASE_VOL = 0.24;
@@ -73,8 +71,8 @@ export const SoundTab = () => {
               {/* FX RACK */}
               <div className="flex flex-col gap-4">
                   <div className="flex items-center gap-2 border-b border-latent-purple/30 pb-2 mb-2">
-                      <Mic2 size={14} className="text-latent-purple" />
-                      <h3 className="text-xs font-bold text-latent-purple tracking-wider">FX_PROCESSOR</h3>
+                      <Mic2 size={14} className="text-latent-purple-light" />
+                      <h3 className="text-xs font-bold text-latent-purple-light tracking-wider">FX_PROCESSOR</h3>
                   </div>
                   
                   <div className="bg-latent-purple/5 p-4 border border-latent-purple/10 space-y-5 relative">
@@ -84,7 +82,7 @@ export const SoundTab = () => {
                         max={1.0} 
                         onChange={(v) => setVolume('fxReverbMix', v, 1.0)} 
                         format={(v) => `${(v * 100).toFixed(0)}%`}
-                        color="text-latent-purple"
+                        color="text-latent-purple-light"
                       />
                       <div className="h-px bg-latent-purple/10 w-full" />
                       <RangeSlider 
@@ -93,7 +91,7 @@ export const SoundTab = () => {
                         max={1.0} 
                         onChange={(v) => setVolume('fxDelayMix', v, 1.0)} 
                         format={(v) => `${(v * 100).toFixed(0)}%`}
-                        color="text-latent-purple"
+                        color="text-latent-purple-light"
                       />
                       <div className="grid grid-cols-2 gap-4">
                           <RangeSlider 
@@ -102,7 +100,7 @@ export const SoundTab = () => {
                             max={1.0} 
                             onChange={(v) => setVolume('fxDelayTime', v, 1.0)} 
                             format={(v) => `${(0.1 + v * 0.9).toFixed(2)}s`}
-                            color="text-latent-purple"
+                            color="text-latent-purple-light"
                           />
                           <RangeSlider 
                             label="FEEDBACK" 
@@ -110,7 +108,7 @@ export const SoundTab = () => {
                             max={0.9} 
                             onChange={(v) => setVolume('fxDelayFeedback', v, 0.9)} 
                             format={(v) => `${(v * 100).toFixed(0)}%`}
-                            color="text-latent-purple"
+                            color="text-latent-purple-light"
                           />
                       </div>
                   </div>

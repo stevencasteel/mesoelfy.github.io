@@ -1,13 +1,20 @@
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { IAudioService } from '@/engine/interfaces';
+import { AudioKey } from '@/engine/config/AssetKeys';
 import { AudioServiceImpl } from './AudioService';
+
+type ExtendedAudioService = IAudioService & {
+  suspend?: () => Promise<void>;
+  resume?: () => Promise<void>;
+  ensureLabSounds?: () => Promise<void>;
+};
 
 class AudioSystemFacade implements IAudioService {
   
-  private get service(): IAudioService {
+  private get service(): ExtendedAudioService {
     try {
-      return ServiceLocator.getAudioService();
-    } catch (e) {
+      return ServiceLocator.getAudioService() as ExtendedAudioService;
+    } catch {
       const impl = new AudioServiceImpl();
       ServiceLocator.register('AudioService', impl);
       return impl;
@@ -15,13 +22,16 @@ class AudioSystemFacade implements IAudioService {
   }
 
   public async init() { return this.service.init(); }
+  public async suspend() { return this.service.suspend?.(); }
+  public async resume() { return this.service.resume?.(); }
+  public async ensureLabSounds() { return this.service.ensureLabSounds?.(); }
   public startMusic() { this.service.startMusic(); }
   public nextTrack() { this.service.nextTrack(); }
   public stopAll() { this.service.stopAll(); }
   public updateVolumes() { this.service.updateVolumes(); }
   
-  public playSound(key: string, pan?: number) { this.service.playSound(key as any, pan); }
-  public playAmbience(key: string) { this.service.playAmbience(key as any); }
+  public playSound(key: AudioKey, pan?: number) { this.service.playSound(key, pan); }
+  public playAmbience(key: AudioKey) { this.service.playAmbience(key); }
   public duckMusic(intensity: number, duration: number) { this.service.duckMusic(intensity, duration); }
   public updateMasterFilter(integrity: number, timeConstant: number) { this.service.updateMasterFilter(integrity, timeConstant); }
   public getFrequencyData(array: Uint8Array) { this.service.getFrequencyData(array); }

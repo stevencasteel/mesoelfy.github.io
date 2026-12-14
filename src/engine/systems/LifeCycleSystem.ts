@@ -10,6 +10,8 @@ import { Tag } from '@/engine/ecs/types';
 import { Query } from '@/engine/ecs/Query';
 import { ENEMIES } from '@/engine/config/defs/Enemies';
 
+const ENEMY_TYPE_SET = new Set<string>(Object.values(EnemyTypes));
+
 export class LifeCycleSystem implements IGameSystem {
   private mortalQuery = new Query({ any: [ComponentType.Lifetime, ComponentType.Health] });
   private unsubs: (() => void)[] = [];
@@ -46,7 +48,7 @@ export class LifeCycleSystem implements IGameSystem {
           const transform = entity.getComponent<TransformData>(ComponentType.Transform);
           
           if (identity && transform) {
-             const isEnemy = Object.values(EnemyTypes).includes(identity.variant as any);
+             const isEnemy = ENEMY_TYPE_SET.has(identity.variant);
              if (isEnemy && identity.variant !== EnemyTypes.DAEMON) {
                  this.events.emit(GameEvents.ENEMY_DESTROYED, { id: entity.id as number, type: identity.variant, x: transform.x, y: transform.y });
              }

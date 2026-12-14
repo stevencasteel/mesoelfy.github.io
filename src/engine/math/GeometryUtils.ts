@@ -1,9 +1,19 @@
 import * as THREE from 'three';
 import { WorldRect } from './ViewportHelper';
 
-export const addBarycentricCoordinates = (bufferGeometry: THREE.BufferGeometry) => {
+/**
+ * Converts a BufferGeometry to non-indexed form and attaches a `barycentric` attribute.
+ * By default disposes `bufferGeometry` because callers pass temporary geometries that are replaced.
+ */
+export const addBarycentricCoordinates = (
+  bufferGeometry: THREE.BufferGeometry,
+  disposeSource = true
+) => {
   const geometry = bufferGeometry.index ? bufferGeometry.toNonIndexed() : bufferGeometry.clone();
-  
+  if (disposeSource) {
+    bufferGeometry.dispose();
+  }
+
   const count = geometry.attributes.position.count;
   const centers = new Float32Array(count * 3);
 

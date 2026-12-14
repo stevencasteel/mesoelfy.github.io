@@ -26,14 +26,22 @@ export const FX_LOOKUP: Record<FXCode, VFXKey | null> = {
   [FXCode.NONE]: null, [FXCode.EXPLOSION_PURPLE]: 'EXPLOSION_PURPLE', [FXCode.EXPLOSION_YELLOW]: 'EXPLOSION_YELLOW', [FXCode.EXPLOSION_RED]: 'EXPLOSION_RED', [FXCode.IMPACT_WHITE]: 'IMPACT_WHITE', [FXCode.IMPACT_RED]: 'IMPACT_RED', [FXCode.DRILL_SPARKS]: 'DRILL_SPARKS', [FXCode.HUNTER_RECOIL]: 'HUNTER_RECOIL', [FXCode.CLASH_YELLOW]: 'CLASH_YELLOW', [FXCode.EXPLOSION_PURPLE_DIR]: 'EXPLOSION_PURPLE_DIR', [FXCode.EXPLOSION_YELLOW_DIR]: 'EXPLOSION_YELLOW_DIR', [FXCode.EXPLOSION_RED_DIR]: 'EXPLOSION_RED_DIR', [FXCode.REBOOT_HEAL]: 'REBOOT_HEAL', [FXCode.PURGE_BLAST]: 'PURGE_BLAST', [FXCode.ENGINE_FLARE]: 'ENGINE_FLARE'
 };
 
+const SOUND_CODE_BY_KEY = new Map<string, SoundCode>();
+for (const [code, val] of Object.entries(SOUND_LOOKUP)) {
+    if (val) SOUND_CODE_BY_KEY.set(val, Number(code) as SoundCode);
+}
+
+const FX_CODE_BY_KEY = new Map<string, FXCode>();
+for (const [code, val] of Object.entries(FX_LOOKUP)) {
+    if (val) FX_CODE_BY_KEY.set(val, Number(code) as FXCode);
+}
+
 export const getSoundCode = (key: string): SoundCode => {
-    for (const [code, val] of Object.entries(SOUND_LOOKUP)) if (val === key) return Number(code) as SoundCode;
-    return SoundCode.NONE;
+    return SOUND_CODE_BY_KEY.get(key) ?? SoundCode.NONE;
 };
 
 export const getFXCode = (key: string): FXCode => {
-    for (const [code, val] of Object.entries(FX_LOOKUP)) if (val === key) return Number(code) as FXCode;
-    return FXCode.NONE;
+    return FX_CODE_BY_KEY.get(key) ?? FXCode.NONE;
 };
 
 export class FastEventBusImpl implements IFastEventService {

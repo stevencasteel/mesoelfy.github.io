@@ -18,7 +18,7 @@ export interface AIContext {
   ) => Entity;
 
   spawnFX: (type: VFXKey, x: number, y: number, angle?: number) => void;
-  spawnParticle: (x: number, y: number, color: string, vx: number, vy: number, life: number, size?: number) => void;
+  spawnParticle: (x: number, y: number, color: string, vx: number, vy: number, life: number, size?: number, shape?: number) => void;
   
   playSound: (key: AudioKey, x?: number) => void;
   damagePanel: (id: PanelId, amount: number, options?: DamageOptions) => void;

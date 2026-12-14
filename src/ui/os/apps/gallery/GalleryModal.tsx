@@ -1,6 +1,6 @@
 import { ModalContainer } from '@/ui/os/overlays/ModalContainer';
 import gallery from '@/engine/config/static/gallery.json';
-import { Filter, ZoomIn, Tag as TagIcon } from 'lucide-react';
+import { Filter, ZoomIn } from 'lucide-react';
 import { useState, useMemo, useEffect } from 'react';
 import { useStore } from '@/engine/state/global/useStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
@@ -10,7 +10,8 @@ import { clsx } from 'clsx';
 type GalleryItem = typeof gallery[0] & { tags: string[] };
 
 export const GalleryModal = () => {
-  const { selectedArtId, setSelectedArtId } = useStore();
+  const selectedArtId = useStore((s) => s.selectedArtId);
+  const setSelectedArtId = useStore((s) => s.setSelectedArtId);
   const items = gallery as GalleryItem[];
   
   // Initialize filter based on the selected item's primary category
@@ -43,7 +44,7 @@ export const GalleryModal = () => {
   }, [items]);
 
   const displayItems = useMemo(() => {
-      let filtered = filter === 'ALL' 
+      const filtered = filter === 'ALL' 
           ? [...items] 
           : items.filter(item => item.tags ? item.tags.includes(filter) : item.category === filter);
       
@@ -74,20 +75,21 @@ export const GalleryModal = () => {
         
         {/* TOP BAR: Filter Matrix */}
         <div className="flex flex-col gap-4 px-6 py-6 border-b border-white/10 bg-black/40 shrink-0 relative z-20">
-          <div className="flex items-center gap-2 text-primary-green opacity-50 mb-2">
+          <div className="flex items-center gap-2 text-primary-green opacity-70 mb-2">
               <Filter size={16} />
               <span className="text-[10px] font-bold tracking-widest">FILTER_MATRIX:</span>
           </div>
           <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 pr-2">
             {allTags.map(tag => (
                 <button
+                type="button"
                 key={tag}
                 onClick={() => handleFilter(tag)}
                 className={clsx(
                     "px-3 py-1.5 text-[10px] font-bold font-mono tracking-wider border transition-all uppercase whitespace-nowrap rounded-sm",
                     filter === tag 
                     ? "bg-primary-green text-black border-primary-green shadow-[0_0_10px_rgba(120,246,84,0.3)]" 
-                    : "text-gray-500 border-white/10 hover:text-white hover:border-white/30 hover:bg-white/5"
+                    : "text-gray-400 border-white/10 hover:text-white hover:border-white/30 hover:bg-white/5"
                 )}
                 >
                 {tag}

@@ -7,7 +7,7 @@ interface StatsTabProps {
 }
 
 export const StatsTab = ({ stats }: StatsTabProps) => {
-  const { toggleDebugMinimize } = useStore();
+  const toggleDebugMinimize = useStore((s) => s.toggleDebugMinimize);
   
   return (
     <div className="space-y-6">

@@ -2,6 +2,7 @@ import { Play, Sparkles, Trash2, Skull, RefreshCw, Crown, Ghost, Shield, Crossha
 import { clsx } from 'clsx';
 import { useStore } from '@/engine/state/global/useStore';
 import { useGameStore } from '@/engine/state/game/useGameStore';
+import { GameStream } from '@/engine/state/GameStream';
 import { useGameContext } from '@/engine/state/GameContext';
 import { IPanelSystem } from '@/engine/interfaces';
 import { GameEvents } from '@/engine/signals/GameEvents';
@@ -13,8 +14,17 @@ interface OverridesTabProps {
 }
 
 export const OverridesTab = ({ closeDebug }: OverridesTabProps) => {
-  const { setIntroDone, setBootState, bootState, resetApplication, debugFlags, setDebugFlag, resetDebugFlags } = useStore();
-  const { startGame, stopGame, activateZenMode } = useGameStore();
+  const setIntroDone = useStore((s) => s.setIntroDone);
+  const setBootState = useStore((s) => s.setBootState);
+  const bootState = useStore((s) => s.bootState);
+  const resetApplication = useStore((s) => s.resetApplication);
+  const debugFlags = useStore((s) => s.debugFlags);
+  const setDebugFlag = useStore((s) => s.setDebugFlag);
+  const resetDebugFlags = useStore((s) => s.resetDebugFlags);
+
+  const startGame = useGameStore((s) => s.startGame);
+  const stopGame = useGameStore((s) => s.stopGame);
+  const activateZenMode = useGameStore((s) => s.activateZenMode);
   const { getSystem, events } = useGameContext();
 
   const areAllGodModesOn = debugFlags.godMode && debugFlags.panelGodMode && debugFlags.peaceMode;
@@ -48,11 +58,12 @@ export const OverridesTab = ({ closeDebug }: OverridesTabProps) => {
   };
 
   const handleReboot = () => {
-    useGameStore.setState({ playerHealth: 100, playerRebootProgress: 0 });
+    GameStream.set('PLAYER_HEALTH', 100);
+    GameStream.set('PLAYER_REBOOT', 0);
     const panels = getSystem<IPanelSystem>('PanelRegistrySystem');
     if (panels) {
         const list = panels.getAllPanels();
-        list.forEach((p: any) => panels.healPanel(p.id, 1000));
+        list.forEach((p) => panels.healPanel(p.id, 1000));
     }
     closeDebug();
   };
@@ -96,7 +107,7 @@ export const OverridesTab = ({ closeDebug }: OverridesTabProps) => {
         <h3 className="text-xs text-primary-green-dim border-b border-primary-green-dim/30 pb-1 mb-2">STATE_OVERRIDES</h3>
         <div className="grid grid-cols-2 gap-3">
           <button onClick={handleForceCrash} onMouseEnter={() => AudioSystem.playHover()} className={`${btnClass} border-critical-red/50 text-critical-red hover:bg-critical-red hover:text-black`}><Skull size={14} /> FORCE_CRASH</button>
-          <button onClick={handleReboot} onMouseEnter={() => AudioSystem.playHover()} className={`${btnClass} border-latent-purple/50 text-latent-purple hover:bg-latent-purple hover:text-black`}><RefreshCw size={14} /> REBOOT_CORE</button>
+          <button onClick={handleReboot} onMouseEnter={() => AudioSystem.playHover()} className={`${btnClass} border-latent-purple/50 text-latent-purple-light hover:bg-latent-purple hover:text-black`}><RefreshCw size={14} /> REBOOT_CORE</button>
         </div>
       </div>
       <div className="space-y-3">

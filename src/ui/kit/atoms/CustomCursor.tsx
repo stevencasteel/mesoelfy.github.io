@@ -9,64 +9,80 @@ import { DOM_ATTR } from '@/ui/config/DOMConfig';
 import { PALETTE } from '@/engine/config/Palette';
 
 export const CustomCursor = () => {
-  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const [isCoarsePointer, setIsCoarsePointer] = useState(true);
   const [isHovering, setIsHovering] = useState(false);
   const [isClicking, setIsClicking] = useState(false);
   const [isOnScrollbar, setIsOnScrollbar] = useState(false);
   const [isHit, setIsHit] = useState(false);
-  const hitTimer = useRef<NodeJS.Timeout | null>(null);
-  
-  const { bootState, activeModal, isDebugOpen, isBreaching, sessionId, isMetamorphosizing } = useStore();
-  const systemIntegrity = useGameStore(state => state.systemIntegrity);
-  const isZenMode = useGameStore(state => state.isZenMode);
-  
+
+  const cursorRef = useRef<HTMLDivElement>(null);
+  const hoveringRef = useRef(false);
+  const scrollbarRef = useRef(false);
+  const hitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const bootState = useStore((s) => s.bootState);
+  const activeModal = useStore((s) => s.activeModal);
+  const isDebugOpen = useStore((s) => s.isDebugOpen);
+  const isBreaching = useStore((s) => s.isBreaching);
+  const sessionId = useStore((s) => s.sessionId);
+  const isMetamorphosizing = useStore((s) => s.isMetamorphosizing);
+
+  const systemIntegrity = useGameStore((state) => state.systemIntegrity);
+  const isZenMode = useGameStore((state) => state.isZenMode);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(pointer: coarse)');
+    const updatePointer = () => setIsCoarsePointer(mq.matches);
+    updatePointer();
+    mq.addEventListener('change', updatePointer);
+    return () => mq.removeEventListener('change', updatePointer);
+  }, []);
+
   const isGameActive = bootState === 'active';
   const isMenuOpen = activeModal !== 'none' || isDebugOpen;
   const isGameOver = systemIntegrity <= 0;
 
-  const showCustomCursor = !isMetamorphosizing && 
-    ((!isGameActive && !isBreaching) || isMenuOpen || (isGameOver && !isZenMode)) && 
+  const showCustomCursor =
+    !isCoarsePointer &&
+    !isMetamorphosizing &&
+    ((!isGameActive && !isBreaching) || isMenuOpen || (isGameOver && !isZenMode)) &&
     !isOnScrollbar;
 
-  const hideSystemCursor = !isOnScrollbar;
+  useEffect(() => {
+    if (isCoarsePointer) return;
+    const unsub = GameEventBus.subscribe(GameEvents.PLAYER_HIT, () => {
+      setIsHit(true);
+      if (hitTimer.current) clearTimeout(hitTimer.current);
+      hitTimer.current = setTimeout(() => setIsHit(false), 150);
+    });
+    return () => {
+      unsub();
+      if (hitTimer.current) clearTimeout(hitTimer.current);
+    };
+  }, [sessionId, bootState, isCoarsePointer]);
 
   useEffect(() => {
-      const unsub = GameEventBus.subscribe(GameEvents.PLAYER_HIT, () => {
-          setIsHit(true);
-          if (hitTimer.current) clearTimeout(hitTimer.current);
-          hitTimer.current = setTimeout(() => setIsHit(false), 150);
-      });
-      return () => {
-          unsub();
-          if (hitTimer.current) clearTimeout(hitTimer.current);
-      };
-  }, [sessionId, bootState]);
-
-  useEffect(() => {
-      if (hideSystemCursor) {
-          document.body.classList.add('cursor-none');
-          document.body.style.cursor = 'none';
-      } else {
-          document.body.classList.remove('cursor-none');
-          document.body.style.cursor = 'auto';
-      }
-      return () => {
-          document.body.classList.remove('cursor-none');
-          document.body.style.cursor = 'auto';
-      };
-  }, [hideSystemCursor]);
-
-  useEffect(() => {
+    if (isCoarsePointer) return;
     const move = (e: MouseEvent) => {
-      setPos({ x: e.clientX, y: e.clientY });
-      const target = e.target as HTMLElement;
-      setIsHovering(!!target.closest(`button, a, input, label, [${DOM_ATTR.INTERACTIVE}="true"]`));
+      if (cursorRef.current) {
+        cursorRef.current.style.transform = `translate3d(${e.clientX - 5.5}px, ${e.clientY - 3.2}px, 0)`;
+      }
+      const target = e.target as HTMLElement | null;
+      const nextHover = !!target?.closest?.(`button, a, input, textarea, select, label, [${DOM_ATTR.INTERACTIVE}="true"]`);
+      if (nextHover !== hoveringRef.current) {
+        hoveringRef.current = nextHover;
+        setIsHovering(nextHover);
+      }
       const onScroll = e.clientX >= window.innerWidth - 14 || e.clientY >= window.innerHeight - 14;
-      setIsOnScrollbar(onScroll);
+      if (onScroll !== scrollbarRef.current) {
+        scrollbarRef.current = onScroll;
+        setIsOnScrollbar(onScroll);
+      }
     };
     const down = () => setIsClicking(true);
     const up = () => setIsClicking(false);
-    window.addEventListener('mousemove', move);
+    window.addEventListener('mousemove', move, { passive: true });
     window.addEventListener('mousedown', down);
     window.addEventListener('mouseup', up);
     return () => {
@@ -74,36 +90,50 @@ export const CustomCursor = () => {
       window.removeEventListener('mousedown', down);
       window.removeEventListener('mouseup', up);
     };
-  }, []);
+  }, [isCoarsePointer]);
 
-  const cursorColor = isHit ? PALETTE.RED.CRITICAL : (isHovering ? PALETTE.YELLOW.ALERT : PALETTE.GREEN.PRIMARY);
-  
-  const cursorShadow = isHit 
-    ? `drop-shadow(0 0 15px ${PALETTE.RED.CRITICAL})` 
-    : (isHovering ? `drop-shadow(0 0 12px ${PALETTE.YELLOW.ALERT})` : `drop-shadow(0 0 8px ${PALETTE.GREEN.PRIMARY})`);
+  if (isCoarsePointer) return null;
+
+  const cursorColor = isHit ? PALETTE.RED.CRITICAL : isHovering ? PALETTE.YELLOW.ALERT : PALETTE.GREEN.PRIMARY;
+
+  const cursorShadow = isHit
+    ? `drop-shadow(0 0 15px ${PALETTE.RED.CRITICAL})`
+    : isHovering
+      ? `drop-shadow(0 0 12px ${PALETTE.YELLOW.ALERT})`
+      : `drop-shadow(0 0 8px ${PALETTE.GREEN.PRIMARY})`;
 
   return (
-    <motion.div
-      className={clsx("fixed top-0 left-0 pointer-events-none z-cursor", (isHovering && showCustomCursor && !isHit) ? "mix-blend-difference" : "" )}
-      animate={{ x: pos.x - 5.5, y: pos.y - 3.2 }}
-      transition={{ type: "tween", ease: "linear", duration: 0 }}
+    <div
+      ref={cursorRef}
+      aria-hidden="true"
+      className={clsx(
+        "fixed top-0 left-0 pointer-events-none z-cursor will-change-transform",
+        isHovering && showCustomCursor && !isHit ? "mix-blend-difference" : ""
+      )}
+      style={{ transform: 'translate3d(-100px, -100px, 0)' }}
     >
       <AnimatePresence mode="wait">
         {showCustomCursor && (
-          <motion.div 
-            key="custom-cursor" 
-            initial={{ opacity: 0, scale: 0 }} 
-            animate={{ opacity: 1, scale: 1 }} 
-            exit={{ opacity: 0, scale: 0 }} 
-            transition={{ duration: 0.2 }} 
+          <motion.div
+            key="custom-cursor"
+            initial={{ opacity: 0, scale: 0 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0 }}
+            transition={{ duration: 0.2 }}
             className="relative"
           >
-             <svg width="24" height="24" viewBox="0 0 24 24" className={`transition-transform duration-100 ${isClicking ? 'scale-90' : 'scale-100'} ${isHit ? 'scale-125' : ''}`} style={{ filter: cursorShadow, fill: cursorColor, transition: 'fill 0.1s ease, filter 0.1s ease' }}>
-                <path d="M5.5 3.21l12.32 12.32-4.5 1.12 3.5 3.5-2.12 2.12-3.5-3.5-1.12 4.5z" />
-             </svg>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              className={`transition-transform duration-100 ${isClicking ? 'scale-90' : 'scale-100'} ${isHit ? 'scale-125' : ''}`}
+              style={{ filter: cursorShadow, fill: cursorColor, transition: 'fill 0.1s ease, filter 0.1s ease' }}
+            >
+              <path d="M5.5 3.21l12.32 12.32-4.5 1.12 3.5 3.5-2.12 2.12-3.5-3.5-1.12 4.5z" />
+            </svg>
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   );
 };

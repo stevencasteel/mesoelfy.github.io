@@ -7,7 +7,7 @@ interface IdentityFooterProps {
 }
 
 export const IdentityFooter = ({ isPanelDead }: IdentityFooterProps) => {
-  const { openModal } = useStore();
+  const openModal = useStore((s) => s.openModal);
 
   const handleClick = (modal: 'about' | 'contact', e: React.MouseEvent) => {
       if (isPanelDead) return;

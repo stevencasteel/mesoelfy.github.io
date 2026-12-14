@@ -12,6 +12,7 @@ export const useInteractionZone = (id: string) => {
 
     let sys: IInteractionSystem | undefined;
     let registered = false;
+    let interval: ReturnType<typeof setInterval> | null = null;
 
     // Polling logic to wait for engine init
     const attemptReg = () => {
@@ -22,13 +23,13 @@ export const useInteractionZone = (id: string) => {
                 const worldRect = ViewportHelper.domToWorld(id, rect);
                 sys.registerZone(id, worldRect);
                 registered = true;
+                if (interval !== null) {
+                    clearInterval(interval);
+                    interval = null;
+                }
             }
         } catch {}
     };
-
-    const interval = setInterval(() => {
-        if (!registered) attemptReg();
-    }, 100);
 
     const observer = new ResizeObserver(() => {
         if (sys) {
@@ -42,8 +43,21 @@ export const useInteractionZone = (id: string) => {
     // Initial attempt
     attemptReg();
 
+    if (!registered) {
+        interval = setInterval(() => {
+            if (registered) {
+                if (interval !== null) {
+                    clearInterval(interval);
+                    interval = null;
+                }
+                return;
+            }
+            attemptReg();
+        }, 100);
+    }
+
     return () => {
-        clearInterval(interval);
+        if (interval !== null) clearInterval(interval);
         observer.disconnect();
         if (sys) sys.unregisterZone(id);
     };

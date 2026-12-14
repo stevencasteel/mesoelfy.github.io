@@ -19,7 +19,7 @@ export class IsTargetInRange extends BTNode {
 
     // Logic: If target is a Panel, clamp destination to the panel edges
     if (target.type === 'PANEL' && target.id) {
-        const rect = context.getPanelRect(target.id);
+        const rect = context.getPanelRect(target.id as import('@/engine/config/PanelConfig').PanelId);
         if (rect) {
             tx = Math.max(rect.left, Math.min(transform.x, rect.right));
             ty = Math.max(rect.bottom, Math.min(transform.y, rect.top));

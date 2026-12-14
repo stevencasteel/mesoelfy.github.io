@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
@@ -10,55 +10,68 @@ interface UseBootSequenceProps {
   onBreachStart: () => void;
 }
 
+const isEmbeddedIframe = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+};
+
 export const useBootSequence = ({ onComplete, onBreachStart }: UseBootSequenceProps) => {
-  const [step, setStep] = useState(0); 
+  const [embedded] = useState(() => isEmbeddedIframe());
+  const [step, setStep] = useState(() => (isEmbeddedIframe() ? 6 : 0));
   const [isBreaching, setIsBreaching] = useState(false);
-  const [showGpuPanel, setShowGpuPanel] = useState(false); 
+  const [showGpuPanel, setShowGpuPanel] = useState(() => isEmbeddedIframe());
 
   useEffect(() => {
     if (LOG_DATA[step]) {
-        GameEventBus.emit(GameEvents.BOOT_LOG, { message: LOG_DATA[step].text });
+      GameEventBus.emit(GameEvents.BOOT_LOG, { message: LOG_DATA[step].text });
     }
-    
+
     if (step >= 6 && !showGpuPanel) {
-        const timer = setTimeout(() => {
-            setShowGpuPanel(true);
-            AudioSystem.playSound('ui_menu_open');
-        }, 1000); 
-        return () => clearTimeout(timer);
+      const timer = setTimeout(() => {
+        setShowGpuPanel(true);
+        AudioSystem.playSound('ui_menu_open');
+      }, embedded ? 100 : 1000);
+      return () => clearTimeout(timer);
     }
-  }, [step, showGpuPanel]);
+  }, [step, showGpuPanel, embedded]);
 
   useEffect(() => {
+    if (embedded) return;
     const { TIMINGS } = BOOT_SEQUENCE;
     const sequence = [
-      { t: TIMINGS.INIT, step: 1 }, 
-      { t: TIMINGS.LINK, step: 2 }, 
-      { t: TIMINGS.SECURITY_CHECK, step: 3 }, 
-      { t: TIMINGS.BYPASS, step: 4 }, 
-      { t: TIMINGS.DECRYPT, step: 5 }, 
-      { t: TIMINGS.READY, step: 6 }, 
+      { t: TIMINGS.INIT, step: 1 },
+      { t: TIMINGS.LINK, step: 2 },
+      { t: TIMINGS.SECURITY_CHECK, step: 3 },
+      { t: TIMINGS.BYPASS, step: 4 },
+      { t: TIMINGS.DECRYPT, step: 5 },
+      { t: TIMINGS.READY, step: 6 },
     ];
-    
-    const timeouts = sequence.map(({ t, step: s }) => setTimeout(() => {
-      if (!isBreaching) setStep(s);
-    }, t));
-    
-    return () => timeouts.forEach(clearTimeout);
-  }, [isBreaching]);
 
-  const handleInitialize = () => {
+    const timeouts = sequence.map(({ t, step: s }) =>
+      setTimeout(() => {
+        if (!isBreaching) setStep(s);
+      }, t)
+    );
+
+    return () => timeouts.forEach(clearTimeout);
+  }, [isBreaching, embedded]);
+
+  const handleInitialize = useCallback(() => {
     if (isBreaching) return;
     setIsBreaching(true);
     onBreachStart();
-    
+
     AudioSystem.init();
     AudioSystem.playBootSequence();
     AudioSystem.startMusic();
-    
+
     setStep(6);
-    setTimeout(onComplete, BOOT_SEQUENCE.COMPLETION_DELAY); 
-  };
+    setTimeout(onComplete, BOOT_SEQUENCE.COMPLETION_DELAY);
+  }, [isBreaching, onBreachStart, onComplete]);
 
   return {
     step,
@@ -69,6 +82,6 @@ export const useBootSequence = ({ onComplete, onBreachStart }: UseBootSequencePr
     showMatrix: step >= 1,
     showPayloadWindow: step >= 2,
     showWarningBox: step >= 3,
-    showButton: step >= 6
+    showButton: step >= 6,
   };
 };

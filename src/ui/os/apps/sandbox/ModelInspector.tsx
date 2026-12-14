@@ -5,7 +5,7 @@ import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { Box, PlayCircle, Crosshair, ChevronRight, Fingerprint, Activity } from 'lucide-react';
 
 const MODELS = [
-  { id: EnemyTypes.DAEMON, label: 'DAEMON_CORE', desc: 'Defensive Subroutine.', color: 'text-latent-purple' },
+  { id: EnemyTypes.DAEMON, label: 'DAEMON_CORE', desc: 'Defensive Subroutine.', color: 'text-latent-purple-light' },
   { id: EnemyTypes.DRILLER, label: 'DRILLER_DRONE', desc: 'Standard Melee Unit.', color: 'text-service-cyan' },
   { id: EnemyTypes.KAMIKAZE, label: 'KAMIKAZE_UNIT', desc: 'Volatile Payload.', color: 'text-critical-red' },
   { id: EnemyTypes.HUNTER, label: 'HUNTER_MK1', desc: 'Ranged Ballistic Unit.', color: 'text-alert-yellow' },
@@ -14,7 +14,10 @@ const MODELS = [
 const STATES = ['IDLE', 'ATTACK', 'SPAWN', 'DIE'] as const;
 
 export const ModelInspector = () => {
-  const { galleryTarget, setGalleryTarget, galleryAction, setGalleryAction } = useStore();
+  const galleryTarget = useStore((s) => s.galleryTarget);
+  const setGalleryTarget = useStore((s) => s.setGalleryTarget);
+  const galleryAction = useStore((s) => s.galleryAction);
+  const setGalleryAction = useStore((s) => s.setGalleryAction);
   const currentModel = MODELS.find(m => m.id === galleryTarget) || MODELS[0];
 
   return (
@@ -33,6 +36,7 @@ export const ModelInspector = () => {
                     const isActive = galleryTarget === model.id;
                     return (
                         <button
+                            type="button"
                             key={model.id}
                             onClick={() => { setGalleryTarget(model.id); AudioSystem.playClick(); }}
                             onMouseEnter={() => AudioSystem.playHover()}
@@ -49,7 +53,7 @@ export const ModelInspector = () => {
                                 </span>
                                 {isActive && <ChevronRight size={14} className={model.color} />}
                             </div>
-                            <div className="text-[9px] font-mono text-gray-600 group-hover:text-gray-400 transition-colors">
+                            <div className="text-[9px] font-mono text-gray-400 group-hover:text-gray-200 transition-colors">
                                 {model.desc}
                             </div>
                         </button>

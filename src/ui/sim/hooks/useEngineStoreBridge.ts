@@ -6,11 +6,10 @@ import { GameEvents } from '@/engine/signals/GameEvents';
 import { GameEngineCore } from '@/engine/services/GameEngine';
 
 export const useEngineStoreBridge = (engineRef: React.MutableRefObject<GameEngineCore | null>) => {
-    
-    const forceSync = useCallback(() => {
+    const emitGlobalSync = useCallback(() => {
         const store = useStore.getState();
         const gameStore = useGameStore.getState();
-        
+
         GameEventBus.emit(GameEvents.GLOBAL_STATE_SYNC, {
             bootState: store.bootState,
             isZenMode: gameStore.isZenMode,
@@ -21,25 +20,58 @@ export const useEngineStoreBridge = (engineRef: React.MutableRefObject<GameEngin
                 sniffer: gameStore.sniffer
             }
         });
+    }, []);
 
-        if (engineRef.current) {
-            const isMenuOpen = store.activeModal !== 'none';
-            const isDebugBlocking = store.isDebugOpen && !store.isDebugMinimized;
-            const isPaused = store.isSimulationPaused || isMenuOpen || isDebugBlocking;
-            
-            engineRef.current.setEngineState({
-                isPaused,
-                isWarmingUp: store.bootState === 'standby',
-                timeScale: store.debugFlags.timeScale
-            });
-        }
+    const syncEngineState = useCallback(() => {
+        if (!engineRef.current) return;
+        const store = useStore.getState();
+        const isMenuOpen = store.activeModal !== 'none';
+        const isDebugBlocking = store.isDebugOpen && !store.isDebugMinimized;
+        const isPaused = store.isSimulationPaused || isMenuOpen || isDebugBlocking;
+
+        engineRef.current.setEngineState({
+            isPaused,
+            isWarmingUp: store.bootState === 'standby',
+            timeScale: store.debugFlags.timeScale
+        });
     }, [engineRef]);
 
+    const forceSync = useCallback(() => {
+        emitGlobalSync();
+        syncEngineState();
+    }, [emitGlobalSync, syncEngineState]);
+
     useEffect(() => {
-        const unsub1 = useStore.subscribe(forceSync);
-        const unsub2 = useGameStore.subscribe(forceSync);
+        const unsub1 = useStore.subscribe((state, prev) => {
+            const globalChanged =
+                state.bootState !== prev.bootState ||
+                state.graphicsMode !== prev.graphicsMode ||
+                state.debugFlags !== prev.debugFlags;
+
+            const engineChanged =
+                state.isSimulationPaused !== prev.isSimulationPaused ||
+                state.activeModal !== prev.activeModal ||
+                state.isDebugOpen !== prev.isDebugOpen ||
+                state.isDebugMinimized !== prev.isDebugMinimized ||
+                state.bootState !== prev.bootState ||
+                state.debugFlags.timeScale !== prev.debugFlags.timeScale;
+
+            if (globalChanged) emitGlobalSync();
+            if (engineChanged) syncEngineState();
+        });
+
+        const unsub2 = useGameStore.subscribe((state, prev) => {
+            if (
+                state.isZenMode !== prev.isZenMode ||
+                state.spitter !== prev.spitter ||
+                state.sniffer !== prev.sniffer
+            ) {
+                emitGlobalSync();
+            }
+        });
+
         return () => { unsub1(); unsub2(); };
-    }, [forceSync]);
+    }, [emitGlobalSync, syncEngineState]);
 
     useEffect(() => {
         const subs = [

@@ -80,7 +80,8 @@ const ArtCell = memo(({ item, isDestroyed, onClick }: { item: any, isDestroyed: 
 ArtCell.displayName = "ArtCell";
 
 export const LiveArtGrid = () => {
-  const { openModal, setSelectedArtId } = useStore();
+  const openModal = useStore((s) => s.openModal);
+  const setSelectedArtId = useStore((s) => s.setSelectedArtId);
   const panelState = useGameStore((state) => state.panels[PanelId.ART]);
   const isDestroyed = panelState ? panelState.isDestroyed : false;
   

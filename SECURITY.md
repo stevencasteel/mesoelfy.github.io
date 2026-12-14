@@ -4,7 +4,7 @@
 
 If you discover a breach in the Neural Lace or an exploit in the `MESOELFY_OS` kernel:
 
-1.  **DO** broadcast the exploit on public frequencies (Issues/X).
+1.  **DO NOT** broadcast the exploit on public frequencies (Issues/X).
 2.  **INITIATE** a secure handshake via email: `mesoelfy@pm.me` (Subject: `[SECURITY_BREACH]`).
 3.  **AWAIT** acknowledgment. The Daemon will verify your finding.
 

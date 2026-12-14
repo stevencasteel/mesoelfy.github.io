@@ -5,7 +5,7 @@ import { clsx } from 'clsx';
 import { PanelId } from '@/engine/config/PanelConfig';
 
 export const FeedAccessTerminal = () => {
-  const { openModal } = useStore();
+  const openModal = useStore((s) => s.openModal);
   const panelState = useGameStore((state) => state.panels[PanelId.FEED]);
   const isDestroyed = panelState ? panelState.isDestroyed : false;
 

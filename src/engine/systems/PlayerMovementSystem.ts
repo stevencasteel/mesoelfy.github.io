@@ -2,6 +2,7 @@ import { IGameSystem, IInputService, IEntityRegistry, IInteractionSystem, IVital
 import { Tag } from '@/engine/ecs/types';
 import { TransformData } from '@/engine/ecs/components/TransformData';
 import { AIStateData } from '@/engine/ecs/components/AIStateData';
+import { IdentityData } from '@/engine/ecs/components/IdentityData';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 
 export class PlayerMovementSystem implements IGameSystem {
@@ -14,7 +15,14 @@ export class PlayerMovementSystem implements IGameSystem {
 
   update(delta: number, time: number): void {
     let playerEntity = null;
-    for (const p of this.registry.getByTag(Tag.PLAYER)) { playerEntity = p; break; }
+    for (const p of this.registry.getByTag(Tag.PLAYER)) {
+      if (!p.active) continue;
+      const id = p.getComponent<IdentityData>(ComponentType.Identity);
+      if (id?.variant === 'PLAYER') {
+        playerEntity = p;
+        break;
+      }
+    }
     if (!playerEntity) return;
 
     const transform = playerEntity.getComponent<TransformData>(ComponentType.Transform);

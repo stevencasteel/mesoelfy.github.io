@@ -14,18 +14,11 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
-  reactStrictMode: true, // <-- ENABLED: Exposes memory leaks
-  transpilePackages: ['three'],
+  reactStrictMode: true,
   devIndicators: false,
   env: {
     NEXT_PUBLIC_COMMIT_HASH: commitHash,
   },
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-}
+};
 
-module.exports = nextConfig
+module.exports = nextConfig;

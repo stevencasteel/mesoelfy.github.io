@@ -4,6 +4,8 @@ import { Canvas } from '@react-three/fiber';
 import { WireframeFloor } from '@/ui/sim/vfx/WireframeFloor';
 import { Suspense, useState } from 'react';
 import { clsx } from 'clsx';
+import { useStore } from '@/engine/state/global/useStore';
+import { useDocumentHidden } from '@/ui/sim/hooks/useDocumentHidden';
 
 interface SceneCanvasProps {
   children?: React.ReactNode;
@@ -12,6 +14,9 @@ interface SceneCanvasProps {
 
 export const SceneCanvas = ({ children, className }: SceneCanvasProps) => {
   const [ready, setReady] = useState(false);
+  const isSimulationPaused = useStore((s) => s.isSimulationPaused);
+  const graphicsMode = useStore((s) => s.graphicsMode);
+  const isHidden = useDocumentHidden();
 
   return (
     <div 
@@ -20,9 +25,10 @@ export const SceneCanvas = ({ children, className }: SceneCanvasProps) => {
         style={{ backgroundColor: '#000000' }}
     >
       <Canvas 
+        frameloop={isSimulationPaused || isHidden ? 'never' : 'always'}
         camera={{ position: [0, 2, 10], fov: 45 }}
         gl={{ antialias: true, alpha: false }} 
-        dpr={[1, 2]}
+        dpr={graphicsMode === 'POTATO' ? 1 : [1, 1.5]}
         // Canvas Element: Force black bg, start invisible to prevent white flash
         style={{ background: '#000000', opacity: ready ? 1 : 0, transition: 'opacity 0.2s ease-in' }}
         onCreated={({ gl }) => {

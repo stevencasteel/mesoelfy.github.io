@@ -3,16 +3,27 @@
 import { Canvas } from '@react-three/fiber';
 import { GameDirector } from './GameDirector';
 import { CameraRig } from './vfx/CameraRig';
-import { GalleryStage } from './stages/GalleryStage';
-import { LabStage } from './stages/LabStage';
 import { RenderDirector } from './RenderDirector';
 import { useStore } from '@/engine/state/global/useStore';
-import { useEffect, useState, useLayoutEffect } from 'react';
+import { lazy, Suspense, useEffect, useState, useLayoutEffect } from 'react';
 import { registerAllAssets } from '@/ui/sim/assets/AssetCatalog';
 import { CAMERA_CONFIG } from '@/engine/config/CameraConfig';
+import { useDocumentHidden } from './hooks/useDocumentHidden';
+
+const GalleryStage = lazy(() =>
+  import('./stages/GalleryStage').then((m) => ({ default: m.GalleryStage }))
+);
+const LabStage = lazy(() =>
+  import('./stages/LabStage').then((m) => ({ default: m.LabStage }))
+);
 
 export const GameOverlay = () => {
-  const { bootState, sandboxView } = useStore();
+  const bootState = useStore((s) => s.bootState);
+  const sandboxView = useStore((s) => s.sandboxView);
+  const isSimulationPaused = useStore((s) => s.isSimulationPaused);
+  const graphicsMode = useStore((s) => s.graphicsMode);
+  const isHidden = useDocumentHidden();
+
   const isGallery = bootState === 'sandbox' && sandboxView === 'gallery';
   const isLab = bootState === 'sandbox' && sandboxView === 'lab';
   
@@ -33,6 +44,8 @@ export const GameOverlay = () => {
   return (
     <div className="fixed inset-0 z-[60] w-full h-full pointer-events-none overflow-hidden">
       <Canvas
+        frameloop={isSimulationPaused || isHidden ? 'never' : 'always'}
+        dpr={graphicsMode === 'POTATO' ? 1 : [1, 1.5]}
         orthographic={!isGallery && !isLab}
         camera={
             isGallery ? { position: [5, 5, 10], fov: 45 } : 
@@ -51,9 +64,13 @@ export const GameOverlay = () => {
         eventPrefix="client"
       >
         {isLab ? (
-            <LabStage />
+            <Suspense fallback={null}>
+                <LabStage />
+            </Suspense>
         ) : isGallery ? (
-            <GalleryStage />
+            <Suspense fallback={null}>
+                <GalleryStage />
+            </Suspense>
         ) : (
             <>
                 <GameDirector />

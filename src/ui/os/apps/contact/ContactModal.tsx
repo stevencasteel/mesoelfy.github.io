@@ -99,46 +99,55 @@ export const ContactModal = () => {
                         onSubmit={handleSubmit}
                         className="space-y-8 max-w-xl mx-auto"
                     >
-                        <div className="font-mono text-primary-green text-sm mb-8 opacity-70">
+                        <div className="font-mono text-primary-green text-sm mb-8 opacity-80">
                             <p>&gt; ESTABLISHING SECURE TUNNEL...</p>
                             <p>&gt; ENCRYPTION KEY: RSA-4096</p>
                             <p>&gt; READY FOR INPUT.</p>
                         </div>
 
+                        {status === 'ERROR' && (
+                            <div
+                                role="alert"
+                                className="p-4 border border-critical-red bg-critical-red/10 text-critical-red font-mono text-xs space-y-1"
+                            >
+                                <p className="font-bold tracking-widest uppercase">TRANSMISSION_FAILED // UPLINK_ERROR</p>
+                                <p className="text-white/90">Unable to deliver your message right now. Please check your connection and try again.</p>
+                            </div>
+                        )}
+
                         <div className="group relative">
-                            <label className="absolute -top-3 left-0 text-[10px] font-bold text-primary-green/50 font-mono tracking-widest uppercase bg-black px-1 group-focus-within:text-primary-green transition-colors">
+                            <label htmlFor="contact-name" className="absolute -top-3 left-0 text-[10px] font-bold text-primary-green/80 font-mono tracking-widest uppercase bg-black px-1 group-focus-within:text-primary-green transition-colors">
                                 CODENAME (Required)
                             </label>
-                            <div className="flex items-center border-b border-primary-green/30 group-focus-within:border-primary-green transition-colors py-2">
-                                <span className="text-primary-green mr-2 font-mono opacity-50">&gt;</span>
-                                <input type="text" name="name" required onKeyDown={handleInput} className="w-full bg-transparent text-white font-mono focus:outline-none placeholder:text-gray-700 uppercase" placeholder="ENTER_IDENTITY" />
+                            <div className="flex items-center border-b border-primary-green/30 group-focus-within:border-primary-green focus-within:ring-1 focus-within:ring-primary-green rounded-sm px-1 transition-colors py-2">
+                                <span className="text-primary-green mr-2 font-mono opacity-60">&gt;</span>
+                                <input id="contact-name" type="text" name="name" required onKeyDown={handleInput} className="w-full bg-transparent text-white font-mono focus:outline-none placeholder:text-gray-400 uppercase" placeholder="ENTER_IDENTITY" />
                             </div>
                         </div>
 
                         <div className="group relative">
-                            <label className="absolute -top-3 left-0 text-[10px] font-bold text-primary-green/50 font-mono tracking-widest uppercase bg-black px-1 group-focus-within:text-primary-green transition-colors">
+                            <label htmlFor="contact-email" className="absolute -top-3 left-0 text-[10px] font-bold text-primary-green/80 font-mono tracking-widest uppercase bg-black px-1 group-focus-within:text-primary-green transition-colors">
                                 RETURN_ADDRESS (Required)
                             </label>
-                            <div className="flex items-center border-b border-primary-green/30 group-focus-within:border-primary-green transition-colors py-2">
-                                <span className="text-primary-green mr-2 font-mono opacity-50">&gt;</span>
-                                <input type="email" name="email" required onKeyDown={handleInput} className="w-full bg-transparent text-white font-mono focus:outline-none placeholder:text-gray-700" placeholder="user@netscape.com" />
+                            <div className="flex items-center border-b border-primary-green/30 group-focus-within:border-primary-green focus-within:ring-1 focus-within:ring-primary-green rounded-sm px-1 transition-colors py-2">
+                                <span className="text-primary-green mr-2 font-mono opacity-60">&gt;</span>
+                                <input id="contact-email" type="email" name="email" required onKeyDown={handleInput} className="w-full bg-transparent text-white font-mono focus:outline-none placeholder:text-gray-400" placeholder="user@netscape.com" />
                             </div>
                         </div>
 
                         <div className="group relative">
-                            <label className="absolute -top-3 left-0 text-[10px] font-bold text-primary-green/50 font-mono tracking-widest uppercase bg-black px-1 group-focus-within:text-primary-green transition-colors">
+                            <label htmlFor="contact-message" className="absolute -top-3 left-0 text-[10px] font-bold text-primary-green/80 font-mono tracking-widest uppercase bg-black px-1 group-focus-within:text-primary-green transition-colors">
                                 PAYLOAD (Message)
                             </label>
-                            <div className="flex items-start border-b border-primary-green/30 group-focus-within:border-primary-green transition-colors py-2">
-                                <span className="text-primary-green mr-2 font-mono opacity-50 mt-1">&gt;</span>
-                                <textarea name="message" required rows={4} onKeyDown={handleInput} className="w-full bg-transparent text-white font-mono focus:outline-none placeholder:text-gray-700 resize-none" placeholder="Type your transmission here..." />
+                            <div className="flex items-start border-b border-primary-green/30 group-focus-within:border-primary-green focus-within:ring-1 focus-within:ring-primary-green rounded-sm px-1 transition-colors py-2">
+                                <span className="text-primary-green mr-2 font-mono opacity-60 mt-1">&gt;</span>
+                                <textarea id="contact-message" name="message" required rows={4} onKeyDown={handleInput} className="w-full bg-transparent text-white font-mono focus:outline-none placeholder:text-gray-400 resize-none" placeholder="Type your transmission here..." />
                             </div>
                         </div>
 
                         <div className="pt-6">
-                            <button type="submit" disabled={status === 'SENDING'} className={clsx("w-full py-4 font-header font-black text-lg tracking-[0.2em] uppercase transition-all flex items-center justify-center gap-4 relative overflow-hidden group btn-glitch", status === 'SENDING' ? "bg-primary-green/20 text-primary-green cursor-wait" : "bg-primary-green text-black hover:bg-white")}>
+                            <button type="submit" disabled={status === 'SENDING'} className={clsx("w-full py-4 font-header font-black text-lg tracking-[0.2em] uppercase transition-all flex items-center justify-center gap-4 relative overflow-hidden group btn-glitch focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white", status === 'SENDING' ? "bg-primary-green/20 text-primary-green cursor-wait" : "bg-primary-green text-black hover:bg-white")}>
                                 {status === 'SENDING' ? (<><Terminal size={20} className="animate-spin" /> UPLOADING...</>) : (<><span>INITIATE_UPLINK</span><Send size={20} className="group-hover:translate-x-2 transition-transform" /></>)}
-                                {!status && (<div className="absolute inset-0 bg-white/20 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-500" />)}
                             </button>
                         </div>
                     </motion.form>

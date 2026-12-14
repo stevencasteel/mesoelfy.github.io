@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { motion, AnimatePresence, useAnimation } from 'framer-motion';
+import { motion, AnimatePresence, useAnimation, MotionStyle } from 'framer-motion';
 import { ReactNode, useEffect as useReactEffect, useState as useReactState, useRef as useReactRef } from 'react';
 import { usePanelRegistry } from '@/ui/sim/hooks/usePanelRegistry';
 import { useGameStore } from '@/engine/state/game/useGameStore';
@@ -54,7 +54,7 @@ interface GlassPanelProps {
 }
 
 export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEFAULT_MAX_HEALTH, transparent = false }: GlassPanelProps) => {
-  const registryRef = gameId ? usePanelRegistry(gameId) : null;
+  const registryRef = usePanelRegistry(gameId ?? PanelId.IDENTITY);
   const visualRef = useReactRef<HTMLDivElement>(null);
   const systemIntegrity = useGameStore(state => state.systemIntegrity);
   const interactionTarget = useGameStore(state => state.interactionTarget);
@@ -107,7 +107,7 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   }, [health, maxHealth, isDestroyed, isGameOver]);
 
   let borderColor = "border-primary-green-dim/30";
-  let shadowStyle: React.CSSProperties = {};
+  let shadowStyle: MotionStyle = {};
 
   if (showCircuitLock) {
       borderColor = "border-primary-green"; 
@@ -134,7 +134,7 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   else if (isDestroyed) bgClass = "bg-black/20";
 
   return (
-    <div ref={registryRef} className={clsx("relative", className)}>
+    <div ref={gameId ? registryRef : undefined} className={clsx("relative", className)}>
       <motion.div 
         ref={visualRef} variants={panelVariants} initial="hidden" animate={shakeControls} custom={randSeed}
         className={clsx(

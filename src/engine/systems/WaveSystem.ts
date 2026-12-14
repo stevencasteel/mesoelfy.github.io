@@ -101,7 +101,15 @@ export class WaveSystem implements IGameSystem {
   }
 
   private runScenario(panels: any[]) {
-      for (const panelConfig of scenario.panels) {
+      for (const panelConfig of scenario.panels as Array<{
+          id: string;
+          damage?: number;
+          damageMin?: number;
+          damageMax?: number;
+          enemies?: number;
+          enemiesMin?: number;
+          enemiesMax?: number;
+      }>) {
           const targetPanel = panels.find(p => p.id === panelConfig.id);
           if (!targetPanel) continue;
 
@@ -177,7 +185,7 @@ export class WaveSystem implements IGameSystem {
 
   private spawnBreachEnemy(p: any) {
       const rand = Math.random();
-      let type = EnemyTypes.DRILLER;
+      let type: ArchetypeID = EnemyTypes.DRILLER;
       if (rand > 0.85) type = EnemyTypes.HUNTER;
       else if (rand > 0.60) type = EnemyTypes.KAMIKAZE;
 

@@ -1,4 +1,5 @@
 import { BTNode, NodeState } from './types';
+import { ComponentType } from '@/engine/ecs/ComponentType';
 import { Entity } from '@/engine/ecs/Entity';
 import { AIContext } from '@/engine/handlers/ai/types';
 
@@ -40,22 +41,22 @@ export class Parallel extends BTNode {
 export class MemSequence extends BTNode {
   constructor(private children: BTNode[], private id: string) { super(); }
   tick(entity: Entity, context: AIContext): NodeState {
-    const state = entity.getComponent<any>('State');
+    const state = entity.getComponent<import('@/engine/ecs/components/AIStateData').AIStateData>(ComponentType.State);
     if (!state) return NodeState.FAILURE;
-    if (!state.treeState) state.treeState = {};
-    let startIndex = state.treeState[this.id] || 0;
+    const treeState = (state.data.treeState ??= {}) as Record<string, number>;
+    const startIndex = treeState[this.id] || 0;
     for (let i = startIndex; i < this.children.length; i++) {
       const status = this.children[i].tick(entity, context);
       if (status === NodeState.RUNNING) {
-        state.treeState[this.id] = i;
+        treeState[this.id] = i;
         return NodeState.RUNNING;
       }
       if (status === NodeState.FAILURE) {
-        state.treeState[this.id] = 0;
+        treeState[this.id] = 0;
         return NodeState.FAILURE;
       }
     }
-    state.treeState[this.id] = 0;
+    treeState[this.id] = 0;
     return NodeState.SUCCESS;
   }
 }

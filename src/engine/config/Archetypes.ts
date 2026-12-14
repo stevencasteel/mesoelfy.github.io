@@ -92,7 +92,7 @@ Object.values(ENEMIES).forEach(def => {
 Object.values(WEAPONS).forEach(def => {
     const geoId = `GEO_${def.id}`;
     
-    let matId = MATERIAL_IDS.PROJECTILE_PLAYER;
+    let matId: string = MATERIAL_IDS.PROJECTILE_PLAYER;
     if (def.visual.material === 'PROJECTILE_ENEMY') matId = MATERIAL_IDS.PROJECTILE_ENEMY;
     if (def.visual.material === 'PROJECTILE_HUNTER') matId = MATERIAL_IDS.PROJECTILE_HUNTER;
     

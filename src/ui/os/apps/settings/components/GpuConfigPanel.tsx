@@ -5,7 +5,8 @@ import { clsx } from 'clsx';
 import { PALETTE } from '@/engine/config/Palette';
 
 export const GpuConfigPanel = () => {
-  const { graphicsMode, setGraphicsMode } = useStore();
+  const graphicsMode = useStore((s) => s.graphicsMode);
+  const setGraphicsMode = useStore((s) => s.setGraphicsMode);
 
   const handleSelect = (mode: 'HIGH' | 'POTATO') => {
     if (graphicsMode === mode) return;
@@ -31,13 +32,14 @@ export const GpuConfigPanel = () => {
         />
 
         <div className="p-3 border-b border-primary-green/20">
-            <span className="text-[10px] font-mono font-bold text-gray-500 uppercase tracking-wider flex items-center gap-2">
+            <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2">
               <Activity size={10} /> SELECT PROFILE:
             </span>
         </div>
 
         {/* HIGH VOLTAGE TOGGLE */}
         <button
+          type="button"
           onClick={() => handleSelect('HIGH')}
           onMouseEnter={() => AudioSystem.playHover()}
           className="group relative w-full h-24 flex items-stretch border-b border-primary-green/30 overflow-hidden transition-all hover:bg-white/5"
@@ -51,11 +53,11 @@ export const GpuConfigPanel = () => {
              <div className="flex flex-col items-start text-left">
                 <span className={clsx(
                     "font-header font-black text-xl tracking-widest transition-colors duration-300",
-                    graphicsMode === 'HIGH' ? "text-primary-green" : "text-gray-500 group-hover:text-primary-green-dim"
+                    graphicsMode === 'HIGH' ? "text-primary-green" : "text-gray-400 group-hover:text-primary-green-dim"
                 )}>
                     ENABLED
                 </span>
-                <span className="text-[10px] font-mono tracking-widest text-gray-500 group-hover:text-white transition-colors">
+                <span className="text-[10px] font-mono tracking-widest text-gray-400 group-hover:text-white transition-colors">
                     [HIGH_VOLTAGE]
                 </span>
              </div>
@@ -64,7 +66,7 @@ export const GpuConfigPanel = () => {
                 size={28} 
                 className={clsx(
                     "transition-all duration-300",
-                    graphicsMode === 'HIGH' ? "text-primary-green fill-primary-green scale-110" : "text-gray-700 scale-90"
+                    graphicsMode === 'HIGH' ? "text-primary-green fill-primary-green scale-110" : "text-gray-400 scale-90"
                 )} 
              />
           </div>
@@ -76,6 +78,7 @@ export const GpuConfigPanel = () => {
 
         {/* POTATO MODE TOGGLE */}
         <button
+          type="button"
           onClick={() => handleSelect('POTATO')}
           onMouseEnter={() => AudioSystem.playHover()}
           className="group relative w-full h-24 flex items-stretch overflow-hidden transition-all hover:bg-white/5"
@@ -89,11 +92,11 @@ export const GpuConfigPanel = () => {
              <div className="flex flex-col items-start text-left">
                 <span className={clsx(
                     "font-header font-black text-xl tracking-widest transition-colors duration-300",
-                    graphicsMode === 'POTATO' ? "text-alert-yellow" : "text-gray-500 group-hover:text-alert-yellow/70"
+                    graphicsMode === 'POTATO' ? "text-alert-yellow" : "text-gray-400 group-hover:text-alert-yellow/70"
                 )}>
                     DISABLED
                 </span>
-                <span className="text-[10px] font-mono tracking-widest text-gray-500 group-hover:text-white transition-colors">
+                <span className="text-[10px] font-mono tracking-widest text-gray-400 group-hover:text-white transition-colors">
                     [POTATO_MODE]
                 </span>
              </div>
@@ -102,7 +105,7 @@ export const GpuConfigPanel = () => {
                 size={28} 
                 className={clsx(
                     "transition-all duration-300",
-                    graphicsMode === 'POTATO' ? "text-alert-yellow fill-alert-yellow scale-110" : "text-gray-700 scale-90"
+                    graphicsMode === 'POTATO' ? "text-alert-yellow fill-alert-yellow scale-110" : "text-gray-400 scale-90"
                 )} 
              />
           </div>

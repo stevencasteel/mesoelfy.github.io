@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mesoelfy-os-cache-v4';
+const CACHE_NAME = 'mesoelfy-os-cache-v5';
 
 // Critical assets only. (Large audio files removed to prevent atomic install failures)
 const PRECACHE_URLS = [
@@ -8,6 +8,11 @@ const PRECACHE_URLS = [
   '/assets/images/social-card.jpg'
 ];
 
+const SKIP_CACHE_PREFIXES = ['/assets/audio/', '/assets/art/specs/'];
+
+const shouldCacheResponse = (response) =>
+  Boolean(response && response.status === 200 && response.type === 'basic');
+
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -16,36 +21,51 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cacheName) => {
-          if (cacheName !== CACHE_NAME) {
-            console.log('// SW: PURGING OLD CACHE', cacheName);
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    })
+    Promise.all([
+      self.clients.claim(),
+      caches.keys().then((cacheNames) =>
+        Promise.all(
+          cacheNames.map((cacheName) => {
+            if (cacheName !== CACHE_NAME) {
+              console.log('// SW: PURGING OLD CACHE', cacheName);
+              return caches.delete(cacheName);
+            }
+            return undefined;
+          })
+        )
+      )
+    ])
   );
 });
 
 self.addEventListener('fetch', (event) => {
-  if (!event.request.url.startsWith(self.location.origin)) return;
+  if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Skip large media/spec assets and Range requests so cache storage stays bounded and streaming never breaks
+  if (
+    event.request.headers.has('range') ||
+    SKIP_CACHE_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))
+  ) {
+    return;
+  }
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {
-          return caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, networkResponse.clone());
-            return networkResponse;
-          });
+          if (shouldCacheResponse(networkResponse)) {
+            const responseClone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+          }
+          return networkResponse;
         })
         .catch(() => {
           // FIX: explicit fallback to root if specific offline route is missed
-          return caches.match(event.request).then(res => res || caches.match('/'));
+          return caches.match(event.request).then((res) => res || caches.match('/'));
         })
     );
     return;
@@ -55,10 +75,11 @@ self.addEventListener('fetch', (event) => {
     caches.match(event.request).then((response) => {
       if (response) return response;
       return fetch(event.request).then((networkResponse) => {
-        return caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, networkResponse.clone());
-          return networkResponse;
-        });
+        if (shouldCacheResponse(networkResponse)) {
+          const responseClone = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+        }
+        return networkResponse;
       });
     })
   );

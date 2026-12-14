@@ -44,7 +44,7 @@ export const generateBreachIcon = (state: 'A' | 'B') => {
 // --- BOOT ---
 export const generateBootIcon = (stage: string, tick: boolean) => {
   let inner = '';
-  let color = COLORS.GREEN;
+  let color: string = COLORS.GREEN;
 
   switch (stage) {
     case 'INIT':

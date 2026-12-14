@@ -24,7 +24,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: 'npm'
           
       - name: Setup Pages
@@ -34,6 +34,9 @@ jobs:
           
       - name: Install Dependencies
         run: npm ci
+
+      - name: Run Checks
+        run: npm run check
         
       - name: Build with Next.js
         run: npm run build

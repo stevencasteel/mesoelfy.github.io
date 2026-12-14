@@ -37,16 +37,15 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
   }, []); // Only run once on mount
 
   // FAST PATH: Direct DOM Update for Width
-  if (gameId) {
-      const streamKey = `PANEL_HEALTH_${gameId.toUpperCase()}` as StreamKey;
-      // eslint-disable-next-line
-      useGameStream(streamKey, (val) => {
-          if (barRef.current) {
-              const percent = Math.max(0, Math.min(100, (val / maxHealth) * 100));
-              barRef.current.style.width = `${percent}%`;
-          }
-      });
-  }
+  const streamKey: StreamKey = gameId
+    ? (`PANEL_HEALTH_${gameId.toUpperCase()}` as StreamKey)
+    : 'SYSTEM_INTEGRITY';
+
+  useGameStream(streamKey, (val) => {
+    if (!gameId || !barRef.current) return;
+    const percent = Math.max(0, Math.min(100, (val / maxHealth) * 100));
+    barRef.current.style.width = `${percent}%`;
+  });
 
   // SLOW PATH: Status Logic & Audio Triggers
   useEffect(() => {
@@ -64,7 +63,7 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
                       pan = Math.max(-1, Math.min(1, rect.x / halfWidth));
                   }
               }
-          } catch (e) {}
+          } catch {}
       }
 
       AudioSystem.playSound('ui_optimal', pan); 
@@ -81,7 +80,7 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
       statusText = "SYSTEM_FAILURE";
   } else if (isDestroyed) {
       if (isInteracting) {
-          mainColor = "text-latent-purple";
+          mainColor = "text-latent-purple-light";
           statusText = "REBOOTING...";
       } else {
           mainColor = "text-critical-red";

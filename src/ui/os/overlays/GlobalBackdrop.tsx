@@ -3,7 +3,11 @@ import { useStore } from '@/engine/state/global/useStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 
 export const GlobalBackdrop = () => {
-  const { activeModal, isDebugOpen, isDebugMinimized, closeModal, toggleDebugMenu } = useStore();
+  const activeModal = useStore((s) => s.activeModal);
+  const isDebugOpen = useStore((s) => s.isDebugOpen);
+  const isDebugMinimized = useStore((s) => s.isDebugMinimized);
+  const closeModal = useStore((s) => s.closeModal);
+  const toggleDebugMenu = useStore((s) => s.toggleDebugMenu);
   const isVisible = (activeModal !== 'none') || (isDebugOpen && !isDebugMinimized);
 
   const handleDismiss = () => {

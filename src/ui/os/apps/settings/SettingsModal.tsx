@@ -1,9 +1,9 @@
+import { useEffect, useId, useRef, useState } from 'react';
 import { useStore } from '@/engine/state/global/useStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Settings, Volume2, Monitor, Cpu } from 'lucide-react';
 import { clsx } from 'clsx';
-import { useState } from 'react';
 import { SoundTab } from './tabs/SoundTab';
 import { GpuConfigPanel } from './components/GpuConfigPanel';
 import { DotGridBackground } from '@/ui/kit/atoms/DotGridBackground';
@@ -15,9 +15,33 @@ const TABS = [
 ];
 
 export const SettingsModal = () => {
-  const { activeModal, closeModal } = useStore();
+  const activeModal = useStore((s) => s.activeModal);
+  const closeModal = useStore((s) => s.closeModal);
   const [activeTab, setActiveTab] = useState('SOUND');
   const isOpen = activeModal === 'settings';
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeModal();
+        AudioSystem.playSound('ui_menu_close');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      previousFocusRef.current?.focus?.();
+    };
+  }, [isOpen, closeModal]);
 
   return (
     <AnimatePresence>
@@ -25,11 +49,16 @@ export const SettingsModal = () => {
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 md:p-10 pointer-events-none">
           
           <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
             initial={{ scale: 0.95, opacity: 0, y: 10 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 10 }}
             transition={{ type: "spring", bounce: 0, duration: 0.2 }}
-            className="relative w-full max-w-5xl h-full max-h-[85vh] bg-black/95 backdrop-blur-md border border-primary-green shadow-[0_0_80px_rgba(0,255,65,0.15)] flex flex-col overflow-hidden pointer-events-auto"
+            className="relative w-full max-w-5xl h-full max-h-[85vh] bg-black/95 backdrop-blur-md border border-primary-green shadow-[0_0_80px_rgba(0,255,65,0.15)] flex flex-col overflow-hidden pointer-events-auto focus:outline-none"
           >
             
             {/* HEADER (No Dots Here) */}
@@ -39,18 +68,20 @@ export const SettingsModal = () => {
                     <Settings className="text-primary-green animate-spin-slow" size={20} />
                 </div>
                 <div className="flex flex-col leading-none">
-                    <span className="font-header font-black text-xl text-primary-green tracking-widest">
+                    <h2 id={titleId} className="font-header font-black text-xl text-primary-green tracking-widest">
                     SYSTEM_SETTINGS
-                    </span>
-                    <span className="text-[9px] font-mono text-primary-green-dim tracking-[0.3em] opacity-70">
+                    </h2>
+                    <span className="text-[9px] font-mono text-primary-green-dim tracking-[0.3em] opacity-80">
                         ACCESS_LEVEL: ADMIN
                     </span>
                 </div>
               </div>
               <button 
+                type="button"
+                aria-label="Close modal"
                 onClick={() => { closeModal(); AudioSystem.playSound('ui_menu_close'); }}
                 onMouseEnter={() => AudioSystem.playHover()} 
-                className="p-2 hover:bg-critical-red hover:text-black text-primary-green transition-colors border border-transparent hover:border-critical-red"
+                className="p-2 hover:bg-critical-red hover:text-black text-primary-green transition-colors border border-transparent hover:border-critical-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-green"
               >
                 <X size={24} />
               </button>
@@ -63,9 +94,13 @@ export const SettingsModal = () => {
                 <DotGridBackground className="opacity-10" />
 
                 {/* SIDEBAR */}
-                <div className="w-16 md:w-64 border-r border-primary-green/30 flex flex-col bg-black/40 relative z-10">
+                <div className="w-16 md:w-64 border-r border-primary-green/30 flex flex-col bg-black/40 relative z-10" role="tablist" aria-label="Settings categories">
                     {TABS.map(tab => (
                         <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === tab.id}
+                            aria-label={tab.label}
                             key={tab.id}
                             onClick={() => {
                                 setActiveTab(tab.id);
@@ -73,7 +108,7 @@ export const SettingsModal = () => {
                             }}
                             onMouseEnter={() => AudioSystem.playHover()}
                             className={clsx(
-                                "group flex items-center gap-4 px-4 md:px-6 py-5 text-sm font-bold tracking-wider transition-all relative overflow-hidden",
+                                "group flex items-center gap-4 px-4 md:px-6 py-5 text-sm font-bold tracking-wider transition-all relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-green",
                                 activeTab === tab.id
                                     ? "bg-primary-green/10 text-primary-green"
                                     : "text-primary-green-dim hover:text-primary-green hover:bg-primary-green/5"
@@ -110,7 +145,7 @@ export const SettingsModal = () => {
                             <div className="flex flex-col items-center justify-center h-64 text-primary-green-dim font-mono animate-in fade-in zoom-in-95">
                                 <Cpu size={48} className="mb-4 opacity-50" />
                                 <span className="animate-pulse">[ MODULE_OFFLINE ]</span>
-                                <span className="text-[10px] mt-2 opacity-50">WAITING FOR KERNEL UPDATE...</span>
+                                <span className="text-[10px] mt-2 opacity-70">WAITING FOR KERNEL UPDATE...</span>
                             </div>
                         )}
                     </div>
@@ -124,12 +159,8 @@ export const SettingsModal = () => {
                       <span className="border border-primary-green/30 px-1.5 py-0.5 rounded text-primary-green bg-primary-green/5">ESC</span> 
                       CLOSE_MENU
                   </span>
-                  <span className="hidden md:flex items-center gap-2">
-                      <span className="border border-primary-green/30 px-1.5 py-0.5 rounded text-primary-green bg-primary-green/5">~</span> 
-                      DEBUG_CONSOLE
-                  </span>
               </div>
-              <div className="flex items-center gap-2 opacity-50">
+              <div className="flex items-center gap-2 opacity-70">
                   <div className="w-2 h-2 rounded-full bg-primary-green animate-pulse" />
                   ONLINE
               </div>

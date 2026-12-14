@@ -1,7 +1,10 @@
 import { Entity } from '@/engine/ecs/Entity';
+import { PanelId } from '@/engine/config/PanelConfig';
+import { DamageOptions } from '@/engine/interfaces';
 
 export interface CombatContext {
   damagePlayer: (amount: number) => void;
+  damagePanel: (id: PanelId, amount: number, options?: DamageOptions) => void;
   destroyEntity: (entity: Entity, fx?: string, impactAngle?: number) => void;
   spawnFX: (type: string, x: number, y: number) => void;
   spawnImpact: (x: number, y: number, r: number, g: number, b: number, angle: number) => void;

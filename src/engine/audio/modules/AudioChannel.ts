@@ -50,10 +50,19 @@ export class AudioChannel {
 
     // Cleanup Logic
     source.onended = () => {
-        source.disconnect();
-        this._isBusy = false;
-        this.currentSource = null;
-        this.onRelease(this);
+        source.onended = null;
+        try {
+            source.disconnect();
+        } catch {
+            // Ignore if already disconnected
+        }
+        if (this.currentSource === source) {
+            this.currentSource = null;
+        }
+        if (this._isBusy) {
+            this._isBusy = false;
+            this.onRelease(this);
+        }
     };
 
     this.currentSource = source;
@@ -61,16 +70,20 @@ export class AudioChannel {
   }
 
   public stop() {
+    const wasBusy = this._isBusy;
     if (this.currentSource) {
+        this.currentSource.onended = null;
         try {
             this.currentSource.stop();
             this.currentSource.disconnect();
-        } catch (e) {
+        } catch {
             // Ignore if already stopped
         }
         this.currentSource = null;
     }
     this._isBusy = false;
-    this.onRelease(this);
+    if (wasBusy) {
+        this.onRelease(this);
+    }
   }
 }

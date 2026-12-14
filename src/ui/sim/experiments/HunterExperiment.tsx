@@ -33,12 +33,19 @@ export const HunterExperiment = ({ detail = 1 }: Props) => {
       });
   }, []);
 
-  useFrame((state) => {
+  useEffect(() => {
+      return () => {
+          geometry.dispose();
+      };
+  }, [geometry]);
+
+  useFrame((state, delta) => {
       if (!meshRef.current) return;
       MaterialFactory.updateUniforms(state.clock.elapsedTime);
       
-      meshRef.current.rotation.y += 0.005;
-      meshRef.current.rotation.z += 0.002;
+      const frameScale = Math.min(delta, 0.1) * 60;
+      meshRef.current.rotation.y += 0.005 * frameScale;
+      meshRef.current.rotation.z += 0.002 * frameScale;
       
       // Read params from DOM (Data attributes set by UI sliders)
       const el = document.getElementById(DOM_ID.LAB_PARAMS);

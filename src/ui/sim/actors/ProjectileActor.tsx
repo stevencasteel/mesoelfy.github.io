@@ -1,10 +1,10 @@
+import { useMemo } from 'react';
 import { InstancedActor } from './InstancedActor';
 import { AssetService } from '@/ui/sim/assets/AssetService';
 import { Tag } from '@/engine/ecs/types';
 import { WEAPONS } from '@/engine/config/defs/Weapons';
 import { useStore } from '@/engine/state/global/useStore';
 import { MATERIAL_IDS } from '@/engine/config/AssetKeys';
-import * as THREE from 'three';
 
 export const ProjectileActor = () => {
   const graphicsMode = useStore(s => s.graphicsMode);
@@ -12,9 +12,9 @@ export const ProjectileActor = () => {
   const suffix = graphicsMode === 'HIGH' ? '_HIGH' : '_LOW';
 
   // Map weapons to their specific materials
-  const renderItems = Object.values(WEAPONS).map(def => {
+  const renderItems = useMemo(() => Object.values(WEAPONS).map(def => {
       // Fallback strings added to prevent runtime crash during HMR cycles
-      let matKey = (MATERIAL_IDS && MATERIAL_IDS.PROJECTILE_PLAYER) || 'MAT_PROJECTILE_PLAYER';
+      let matKey: string = (MATERIAL_IDS && MATERIAL_IDS.PROJECTILE_PLAYER) || 'MAT_PROJECTILE_PLAYER';
       
       if (def.visual.material === 'PROJECTILE_ENEMY') {
           matKey = (MATERIAL_IDS && MATERIAL_IDS.PROJECTILE_ENEMY) || 'MAT_PROJECTILE_ENEMY';
@@ -30,7 +30,7 @@ export const ProjectileActor = () => {
           renderKey: `GEO_${def.id}|${matKey}`,
           matKey: matKey
       };
-  });
+  }), [suffix]);
 
   return (
     <>

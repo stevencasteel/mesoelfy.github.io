@@ -8,7 +8,8 @@ export const useHeartbeat = (): AnimationControls => {
   const controls = useAnimation();
   // We track sessionId and bootState to ensure we re-subscribe 
   // if the EngineFactory replaces the EventBus instance (e.g. on game reset or boot)
-  const { sessionId, bootState } = useStore();
+  const sessionId = useStore((s) => s.sessionId);
+  const bootState = useStore((s) => s.bootState);
 
   useEffect(() => {
     const unsub = GameEventBus.subscribe(GameEvents.HEARTBEAT, (payload) => {

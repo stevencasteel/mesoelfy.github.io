@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { IPanelSystem } from '@/engine/interfaces';
+import { PanelId } from '@/engine/config/PanelConfig';
 
-export const usePanelRegistry = (id: string) => {
+export const usePanelRegistry = (id: PanelId) => {
   const elementRef = useRef<HTMLDivElement>(null);
   
   const registerPanel = useGameStore((state) => state.registerPanel);

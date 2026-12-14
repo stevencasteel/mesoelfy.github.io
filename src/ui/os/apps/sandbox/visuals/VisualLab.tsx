@@ -14,7 +14,10 @@ const EXPERIMENTS: { id: LabExperiment, label: string, icon: any }[] = [
 ];
 
 export const VisualLab = () => {
-  const { labExperiment, setLabExperiment, labDetail, setLabDetail } = useStore();
+  const labExperiment = useStore((s) => s.labExperiment);
+  const setLabExperiment = useStore((s) => s.setLabExperiment);
+  const labDetail = useStore((s) => s.labDetail);
+  const setLabDetail = useStore((s) => s.setLabDetail);
   
   // Param State (Shared by DOM data attributes)
   const [paramA, setParamA] = useState(0.5); // Intensity / Distortion
@@ -43,6 +46,7 @@ export const VisualLab = () => {
                 <div className="space-y-1">
                     {EXPERIMENTS.map(exp => (
                         <button
+                            type="button"
                             key={exp.id}
                             onClick={() => { setLabExperiment(exp.id); AudioSystem.playClick(); }}
                             onMouseEnter={() => AudioSystem.playHover()}
@@ -50,7 +54,7 @@ export const VisualLab = () => {
                                 "w-full flex items-center gap-3 px-3 py-2 text-xs font-mono border transition-all",
                                 labExperiment === exp.id 
                                     ? "bg-service-cyan/20 border-service-cyan text-service-cyan shadow-[0_0_10px_rgba(0,240,255,0.2)]" 
-                                    : "bg-black/40 border-white/5 text-gray-500 hover:text-white hover:bg-white/5"
+                                    : "bg-black/40 border-white/5 text-gray-400 hover:text-white hover:bg-white/5"
                             )}
                         >
                             <exp.icon size={14} />
@@ -65,7 +69,7 @@ export const VisualLab = () => {
                     
                     {/* PRIMARY SLIDER (Displacement) */}
                     <div className="space-y-2">
-                        <div className="text-[10px] text-service-cyan/60 font-bold uppercase tracking-widest">
+                        <div className="text-[10px] text-service-cyan/80 font-bold uppercase tracking-widest">
                             DISTORTION
                         </div>
                         <RangeSlider 
@@ -81,7 +85,7 @@ export const VisualLab = () => {
                     {labExperiment === 'HUNTER' && (
                         <>
                             <div className="space-y-2">
-                                <RangeSlider label="GLOW_RIM" value={paramB} max={5.0} onChange={setParamB} color="text-latent-purple" />
+                                <RangeSlider label="GLOW_RIM" value={paramB} max={5.0} onChange={setParamB} color="text-latent-purple-light" />
                             </div>
                             <div className="space-y-2">
                                 <RangeSlider label="NOISE_HEAT" value={paramC} max={1.0} onChange={setParamC} color="text-alert-yellow" />
@@ -94,18 +98,19 @@ export const VisualLab = () => {
 
                     {/* GEOMETRY DETAIL */}
                     <div className="space-y-2">
-                        <div className="text-[10px] text-service-cyan/60 font-bold uppercase tracking-widest flex justify-between">
+                        <div className="text-[10px] text-service-cyan/80 font-bold uppercase tracking-widest flex justify-between">
                             <span>GEOMETRY_DETAIL</span>
                             <span className="text-white">{labDetail}</span>
                         </div>
                         <input 
                             type="range" 
+                            aria-label="Geometry detail"
                             min="0" max="6" step="1"
                             value={labDetail}
                             onChange={(e) => setLabDetail(parseInt(e.target.value))}
                             className="w-full h-1.5 bg-service-cyan/20 rounded-full appearance-none cursor-pointer accent-service-cyan hover:accent-white transition-all"
                         />
-                        <div className="flex justify-between text-[8px] font-mono text-gray-500">
+                        <div className="flex justify-between text-[8px] font-mono text-gray-400">
                             <span>LOW (0)</span>
                             <span>CRITICAL (6)</span>
                         </div>
@@ -118,11 +123,11 @@ export const VisualLab = () => {
                         </div>
                         <div className="grid grid-cols-2 gap-4 text-[9px] font-mono text-gray-400">
                             <div>
-                                <span className="block text-gray-600">VERTICES</span>
+                                <span className="block text-gray-400">VERTICES</span>
                                 <span className="text-white text-xs">{stats.verts.toLocaleString()}</span>
                             </div>
                             <div>
-                                <span className="block text-gray-600">FACES</span>
+                                <span className="block text-gray-400">FACES</span>
                                 <span className="text-white text-xs">{stats.faces.toLocaleString()}</span>
                             </div>
                         </div>

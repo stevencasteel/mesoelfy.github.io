@@ -12,13 +12,50 @@ import { VFXKey } from '@/engine/config/AssetKeys';
 import { getFXCode, getSoundCode, FXCode, SoundCode } from '@/engine/signals/FastEventBus';
 import { ENEMIES } from '@/engine/config/defs/Enemies';
 
+const ENEMY_TYPE_SET = new Set<string>(Object.values(EnemyTypes));
+
+const toHexChannel = (c: number) => Math.floor(Math.max(0, Math.min(1, c)) * 255).toString(16).padStart(2, '0');
+
 export class CombatSystem implements IGameSystem {
+  private combatContext: CombatContext;
+
   constructor(
     private registry: IEntityRegistry,
     private events: IGameEventService, 
     private fastBus: IFastEventService, 
     private audio: IAudioService
-  ) {}
+  ) {
+    this.combatContext = {
+      damagePlayer: (amount) => {
+        this.events.emit(GameEvents.PLAYER_HIT, { damage: amount });
+      },
+      damagePanel: (id, amount, options) => {
+        this.events.emit(GameEvents.CMD_DAMAGE_PANEL, { id, amount, options });
+      },
+      destroyEntity: (entity, fx, angle) => this.destroyEntity(entity, fx, angle),
+      spawnFX: (type, x, y) => {
+        const code = getFXCode(type);
+        if (code !== FXCode.NONE) this.fastBus.spawnFX(code, x, y, 0);
+        else this.events.emit(GameEvents.SPAWN_FX, { type: type as VFXKey, x, y, angle: 0 });
+      },
+      spawnImpact: (x, y, r, g, b, angle) => {
+        const hexColor = `#${toHexChannel(r)}${toHexChannel(g)}${toHexChannel(b)}`;
+        this.events.emit(GameEvents.SPAWN_IMPACT, { x, y, hexColor, angle });
+      },
+      playAudio: (key) => {
+        const code = getSoundCode(key);
+        if (code !== SoundCode.NONE) this.fastBus.playSound(code, 0);
+        else this.events.emit(GameEvents.PLAY_SOUND, { key });
+      },
+      playSpatialAudio: (key, x) => {
+        const code = getSoundCode(key);
+        if (code !== SoundCode.NONE) this.fastBus.playSound(code, x);
+        else this.events.emit(GameEvents.PLAY_SOUND, { key, x });
+      },
+      addTrauma: (amount) => this.fastBus.camShake(amount),
+      flashEntity: (id) => this.fastBus.flashEntity(id)
+    };
+  }
 
   update(delta: number, time: number): void {}
 
@@ -35,36 +72,7 @@ export class CombatSystem implements IGameSystem {
           a = e2; b = e1;
       }
 
-      const context: CombatContext = {
-          damagePlayer: (amount) => {
-              this.events.emit(GameEvents.PLAYER_HIT, { damage: amount });
-          },
-          destroyEntity: (entity, fx, angle) => this.destroyEntity(entity, fx, angle),
-          spawnFX: (type, x, y) => {
-              const code = getFXCode(type);
-              if (code !== FXCode.NONE) this.fastBus.spawnFX(code, x, y, 0);
-              else this.events.emit(GameEvents.SPAWN_FX, { type: type as VFXKey, x, y, angle: 0 });
-          },
-          spawnImpact: (x, y, r, g, b, angle) => {
-              const toHex = (c: number) => Math.floor(Math.max(0, Math.min(1, c)) * 255).toString(16).padStart(2, '0');
-              const hexColor = `#${toHex(r)}${toHex(g)}${toHex(b)}`;
-              this.events.emit(GameEvents.SPAWN_IMPACT, { x, y, hexColor, angle });
-          },
-          playAudio: (key) => {
-              const code = getSoundCode(key);
-              if (code !== SoundCode.NONE) this.fastBus.playSound(code, 0);
-              else this.events.emit(GameEvents.PLAY_SOUND, { key });
-          },
-          playSpatialAudio: (key, x) => {
-              const code = getSoundCode(key);
-              if (code !== SoundCode.NONE) this.fastBus.playSound(code, x);
-              else this.events.emit(GameEvents.PLAY_SOUND, { key, x });
-          },
-          addTrauma: (amount) => this.fastBus.camShake(amount),
-          flashEntity: (id) => this.fastBus.flashEntity(id)
-      };
-
-      handler(a, b, context);
+      handler(a, b, this.combatContext);
   }
 
   private destroyEntity(entity: Entity, fx?: string, impactAngle?: number) {
@@ -72,7 +80,7 @@ export class CombatSystem implements IGameSystem {
       const identity = entity.getComponent<IdentityData>(ComponentType.Identity);
       
       if (identity && transform) {
-          const isEnemy = Object.values(EnemyTypes).includes(identity.variant as any);
+          const isEnemy = ENEMY_TYPE_SET.has(identity.variant);
           if (isEnemy && identity.variant !== EnemyTypes.DAEMON) {
               this.events.emit(GameEvents.ENEMY_DESTROYED, { 
                   id: entity.id as number, 

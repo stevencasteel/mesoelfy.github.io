@@ -17,7 +17,7 @@ export const SemanticContent = () => {
       <section aria-label="Technical Overview">
         <h3>About This Project</h3>
         <p>
-          This site represents a "Digital Headquarters" for Elfy (Steven Casteel). 
+          This site represents a &quot;Digital Headquarters&quot; for Elfy (Steven Casteel). 
           It is an immersive web experiment that combines a functional portfolio with 
           an arcade-style shooter game, wrapped in a sci-fi Operating System aesthetic.
         </p>
@@ -30,7 +30,7 @@ export const SemanticContent = () => {
         
         <h4>Core Stack & Libraries:</h4>
         <ul>
-          <li><strong>Framework:</strong> Next.js 14 (App Router) & TypeScript</li>
+          <li><strong>Framework:</strong> Next.js 16 (App Router) & TypeScript</li>
           <li><strong>3D Engine:</strong> React Three Fiber (R3F) v9 & Three.js</li>
           <li><strong>Helpers:</strong> @react-three/drei & maath</li>
           <li><strong>State Management:</strong> Zustand (with persistence)</li>
@@ -45,7 +45,7 @@ export const SemanticContent = () => {
         <ul>
           {socials.map((social) => (
             <li key={social.name}>
-              <a href={social.url} rel="me">{social.name}</a>
+              <a href={social.url} rel="me" tabIndex={-1}>{social.name}</a>
             </li>
           ))}
         </ul>

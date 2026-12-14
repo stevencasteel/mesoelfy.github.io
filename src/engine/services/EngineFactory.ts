@@ -9,7 +9,6 @@ import { FastEventBusImpl } from '@/engine/signals/FastEventBus';
 import { UnifiedEventService } from '@/engine/signals/UnifiedEventService';
 import { registerAllComponents } from '@/engine/ecs/ComponentCatalog';
 import { registerAllBehaviors } from '@/engine/handlers/ai/BehaviorCatalog';
-import { registerAllAssets } from '@/ui/sim/assets/AssetCatalog';
 import { SystemPhase, IAudioService } from '@/engine/interfaces';
 
 // Systems
@@ -71,7 +70,6 @@ export class EngineFactory {
 
     registerAllComponents();
     registerAllBehaviors();
-    registerAllAssets();
 
     const timeSystem = new TimeSystem();
     const physicsSystem = new PhysicsSystem(registry);
@@ -166,8 +164,6 @@ export class EngineFactory {
 
     engine.setup(ServiceLocator);
     spawner.spawnPlayer();
-
-    ServiceLocator.register('ParticleSystem', particleSystem);
 
     return engine;
   }

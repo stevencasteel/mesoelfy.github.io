@@ -102,7 +102,7 @@ interface AppState {
   setScreenShake: (val: number) => void;
   toggleDebugMenu: () => void;
   toggleDebugMinimize: () => void;
-  setDebugFlag: (key: keyof DebugFlags, value: any) => void;
+  setDebugFlag: <K extends keyof DebugFlags>(key: K, value: DebugFlags[K]) => void;
   resetDebugFlags: () => void;
   setSimulationPaused: (paused: boolean) => void;
 }

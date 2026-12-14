@@ -1,15 +1,33 @@
 import { IGameSystem, IPanelSystem, IGameEventService, IAudioService } from '@/engine/interfaces';
-import { UnifiedEventService } from '@/engine/signals/UnifiedEventService';
 import { FastEventType, SOUND_LOOKUP, SoundCode, FLOAT_SCALAR } from '@/engine/signals/FastEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 import { AudioKey } from '@/engine/config/AssetKeys';
 import { PanelId } from '@/engine/config/PanelConfig';
 
+type FastEventProcessor = {
+  processFastEvents: (callback: (id: number, a1: number, a2: number, a3: number, a4: number) => void) => void;
+};
+
+function hasFastEventProcessor(events: IGameEventService): events is IGameEventService & FastEventProcessor {
+  return 'processFastEvents' in events && typeof (events as Partial<FastEventProcessor>).processFastEvents === 'function';
+}
+
 export class AudioDirector implements IGameSystem {
   private _isPurging: boolean = false;
   private _isZen: boolean = false;
   private unsubs: (() => void)[] = [];
+  private readonly handleFastEvent = (id: number, a1: number, a2: number): void => {
+    if (id === FastEventType.PLAY_SOUND) {
+      const key = SOUND_LOOKUP[a1 as SoundCode];
+      if (key) {
+        const pan = this.calculatePan(a2 / FLOAT_SCALAR);
+        this.audio.playSound(key as AudioKey, pan);
+      }
+    } else if (id === FastEventType.DUCK_MUSIC) {
+      this.audio.duckMusic(a1 / FLOAT_SCALAR, a2 / FLOAT_SCALAR);
+    }
+  };
   
   constructor(
     private panelSystem: IPanelSystem,
@@ -70,7 +88,7 @@ export class AudioDirector implements IGameSystem {
     }));
   }
 
-  update(delta: number, time: number): void {
+  update(_delta: number, _time: number): void {
     let integrity = this.panelSystem.systemIntegrity / 100;
     let timeConstant = 0.05; 
 
@@ -84,20 +102,8 @@ export class AudioDirector implements IGameSystem {
     // Call abstraction instead of casting to implementation
     this.audio.updateMasterFilter(integrity, timeConstant);
 
-    const unified = this.events as UnifiedEventService;
-    if (unified.processFastEvents) {
-        unified.processFastEvents((id, a1, a2, a3, a4) => {
-            if (id === FastEventType.PLAY_SOUND) {
-                const key = SOUND_LOOKUP[a1 as SoundCode];
-                if (key) {
-                    const pan = this.calculatePan(a2 / FLOAT_SCALAR); 
-                    this.audio.playSound(key as AudioKey, pan);
-                }
-            }
-            else if (id === FastEventType.DUCK_MUSIC) {
-                this.audio.duckMusic(a1 / FLOAT_SCALAR, a2 / FLOAT_SCALAR);
-            }
-        });
+    if (hasFastEventProcessor(this.events)) {
+        this.events.processFastEvents(this.handleFastEvent);
     }
   }
 

@@ -15,9 +15,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: 'npm' }
+        with: { node-version: 22, cache: 'npm' }
       - run: npm ci
       - run: npm run build
+      - name: Upload Web Out Directory
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-out
+          path: out
+          include-hidden-files: true
       - run: cd out && zip -r ../MESOELFY_OS_Itch_Upload_Ready.zip .
       - uses: actions/upload-artifact@v4
         with:
@@ -27,6 +33,7 @@ jobs:
   # 2. BUILD DESKTOP APPS
   build-desktop:
     name: Build ${{ matrix.os }}
+    needs: [build-web]
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -34,15 +41,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: 'npm' }
+        with: { node-version: 22, cache: 'npm' }
       - run: npm ci
       
       - name: Install Linux Deps
         if: matrix.os == 'ubuntu-latest'
         run: sudo apt-get update && sudo apt-get install -y libicns-dev graphicsmagick
 
-      - name: Build Next.js
-        run: npm run build
+      - name: Download Web Build
+        uses: actions/download-artifact@v4
+        with:
+          name: web-out
+          path: out
 
       - name: Build Electron
         # Build but do not publish to GitHub yet (we do that manually in step 3)
@@ -65,11 +75,17 @@ jobs:
     needs: [build-web, build-desktop]
     runs-on: ubuntu-latest
     steps:
-      - name: Download All Artifacts
+      - name: Download Web Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: web-artifact
+          path: artifacts
+
+      - name: Download Desktop Artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
-          pattern: '*'
+          pattern: 'desktop-artifacts-*'
           merge-multiple: true
 
       - name: Bundle and Clean

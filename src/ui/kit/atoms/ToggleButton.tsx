@@ -39,14 +39,16 @@ export const ToggleButton = ({
   if (variant === 'panel') {
       return (
         <button
+          type="button"
           onClick={handleClick}
           onMouseEnter={(e) => audio.playHover(getPan(e))}
           aria-label={a11yLabel}
+          aria-pressed={active}
           className={clsx(
-            "flex flex-col items-center justify-center p-2 border transition-all duration-200 w-full h-14 relative overflow-hidden group",
+            "flex flex-col items-center justify-center p-2 border transition-all duration-200 w-full h-14 relative overflow-hidden group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-green",
             active 
               ? "bg-primary-green/10 border-primary-green text-primary-green shadow-[inset_0_0_10px_rgba(120,246,84,0.1)]" 
-              : "bg-black/40 border-white/10 text-gray-500 hover:border-white/30 hover:text-gray-300"
+              : "bg-black/40 border-white/10 text-gray-400 hover:border-white/30 hover:text-gray-200"
           )}
         >
           {active && (
@@ -65,11 +67,13 @@ export const ToggleButton = ({
   // 2. ICON VARIANT (Header)
   return (
     <button 
+      type="button"
       onClick={handleClick}
       onMouseEnter={(e) => audio.playHover(getPan(e))}
       aria-label={a11yLabel}
+      aria-pressed={active}
       className={clsx(
-        "group flex items-center justify-center h-7 transition-all duration-200 border rounded-sm",
+        "group flex items-center justify-center h-7 transition-all duration-200 border rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-green",
         "w-8", 
         color || 'text-white',
         "hover:bg-current hover:border-transparent",

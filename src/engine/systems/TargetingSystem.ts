@@ -1,15 +1,18 @@
 import { IGameSystem, IPanelSystem, IEntityRegistry, IPhysicsSystem } from '@/engine/interfaces';
 import { TransformData } from '@/engine/ecs/components/TransformData';
 import { TargetData } from '@/engine/ecs/components/TargetData';
+import { IdentityData } from '@/engine/ecs/components/IdentityData';
 import { Tag } from '@/engine/ecs/types';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { SYS_LIMITS } from '@/engine/config/constants/SystemConstants';
+import { Query } from '@/engine/ecs/Query';
 
 export class TargetingSystem implements IGameSystem {
   private playerCache = { x: 0, y: 0, valid: false };
   private enemyCache = { x: 0, y: 0, valid: false };
   private queryBuffer = new Int32Array(SYS_LIMITS.MAX_COLLISION_RESULTS);
+  private targetQuery = new Query({ all: [ComponentType.Target, ComponentType.Transform] });
 
   constructor(
     private registry: IEntityRegistry,
@@ -19,7 +22,7 @@ export class TargetingSystem implements IGameSystem {
 
   update(delta: number, time: number): void {
     this.updatePlayerCache();
-    const entities = this.registry.getAll();
+    const entities = this.registry.query(this.targetQuery);
     
     for (const entity of entities) {
         if (!entity.active) continue;
@@ -96,6 +99,9 @@ export class TargetingSystem implements IGameSystem {
       this.playerCache.valid = false;
       const players = this.registry.getByTag(Tag.PLAYER);
       for (const p of players) {
+          if (!p.active) continue;
+          const id = p.getComponent<IdentityData>(ComponentType.Identity);
+          if (id?.variant !== 'PLAYER') continue;
           const t = p.getComponent<TransformData>(ComponentType.Transform);
           if (t) {
               this.playerCache.x = t.x;

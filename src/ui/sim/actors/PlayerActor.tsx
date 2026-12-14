@@ -4,6 +4,7 @@ import { GAME_THEME } from '@/ui/sim/config/theme';
 import { Tag } from '@/engine/ecs/types';
 import { TransformData } from '@/engine/ecs/components/TransformData';
 import { RenderTransform } from '@/engine/ecs/components/RenderTransform';
+import { IdentityData } from '@/engine/ecs/components/IdentityData';
 import { useStore } from '@/engine/state/global/useStore';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { IInteractionSystem } from '@/engine/interfaces';
@@ -112,9 +113,12 @@ const COL_BASE = new THREE.Color(GAME_THEME.turret.base); // Green
 const COL_REPAIR_PANEL = new THREE.Color(GAME_THEME.turret.repair); // Pink
 const COL_HEAL_SELF = new THREE.Color(PALETTE.YELLOW.GOLD); // Bright Yellow
 const COL_REBOOT = new THREE.Color('#8A7000'); // DARK YELLOW (Matches Crystal)
+const COL_PANEL_REBOOT = new THREE.Color('#9E4EA5'); // Purple
 const COL_DEAD = new THREE.Color('#FF003C'); // Critical Red
 const COL_HIT = new THREE.Color('#FF003C');
 const COL_RET_HEAL = new THREE.Color(PALETTE.PINK.DEEP);
+
+const SCRATCH_HSL = { h: 0, s: 0, l: 0 };
 
 export const PlayerActor = () => {
   const { registry, getSystem, events } = useGameContext();
@@ -125,7 +129,7 @@ export const PlayerActor = () => {
   const snifferRef = useRef<THREE.Mesh>(null);
   const forkRef = useRef<THREE.Mesh>(null); 
   
-  const { introDone } = useStore(); 
+  const introDone = useStore((s) => s.introDone);
   const isZenMode = useGameStore(state => state.isZenMode);
   const snifferState = useGameStore(state => state.sniffer);
   
@@ -174,6 +178,13 @@ export const PlayerActor = () => {
   }, []);
 
   useEffect(() => {
+      return () => {
+          forkGeo.dispose();
+          snifferMaterial.dispose();
+      };
+  }, [forkGeo, snifferMaterial]);
+
+  useEffect(() => {
       const u1 = events.subscribe(GameEvents.PLAYER_HIT, () => { hitFlash.current = 1.0; });
       const u2 = events.subscribe(GameEvents.PLAYER_FIRED, (p) => { lastFireTimeRef.current = performance.now()/1000; targetAimAngle.current = p.angle - Math.PI/2; });
       return () => { u1(); u2(); };
@@ -216,7 +227,15 @@ export const PlayerActor = () => {
     currentEnergy.current = THREE.MathUtils.lerp(currentEnergy.current, isActive ? 1.0 : 0.0, delta * (isActive ? 12.0 : 3.0));
     if (ambientMaterial.uniforms[Uniforms.ENERGY]) ambientMaterial.uniforms[Uniforms.ENERGY].value = Math.min(1.0, currentEnergy.current + hitFlash.current);
 
-    let playerEntity; for(const p of registry.getByTag(Tag.PLAYER)) { playerEntity = p; break; }
+    let playerEntity;
+    for (const p of registry.getByTag(Tag.PLAYER)) {
+        if (!p.active) continue;
+        const id = p.getComponent<IdentityData>(ComponentType.Identity);
+        if (id?.variant === 'PLAYER') {
+            playerEntity = p;
+            break;
+        }
+    }
     if (!playerEntity) return;
     const transform = playerEntity.getComponent<TransformData>(ComponentType.Transform), renderTrans = playerEntity.getComponent<RenderTransform>(ComponentType.RenderTransform);
     
@@ -253,9 +272,8 @@ export const PlayerActor = () => {
             snifferMaterial.uniforms.uLevel.value = snifferState.capacityLevel;
             snifferMaterial.uniforms.uTime.value = time;
             snifferColor.current.copy(tempColor.current);
-            const hsl = { h: 0, s: 0, l: 0 };
-            snifferColor.current.getHSL(hsl);
-            snifferColor.current.setHSL((hsl.h + 0.5) % 1.0, 1.0, 0.6); 
+            snifferColor.current.getHSL(SCRATCH_HSL);
+            snifferColor.current.setHSL((SCRATCH_HSL.h + 0.5) % 1.0, 1.0, 0.6); 
             snifferMaterial.uniforms.uColor.value.copy(snifferColor.current);
         }
 
@@ -293,8 +311,8 @@ export const PlayerActor = () => {
                 target = COL_HEAL_SELF; // Bright Yellow
                 reticleTarget = COL_HEAL_SELF; 
             } else if (isPanelRebooting) {
-                target = new THREE.Color('#9E4EA5'); // Purple
-                reticleTarget = new THREE.Color('#9E4EA5');
+                target = COL_PANEL_REBOOT; // Purple
+                reticleTarget = COL_PANEL_REBOOT;
             } else if (isPanelHealing) {
                 target = COL_REPAIR_PANEL; // Pink
                 reticleTarget = COL_RET_HEAL; // Deep Pink

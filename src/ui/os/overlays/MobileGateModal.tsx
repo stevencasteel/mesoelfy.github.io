@@ -1,3 +1,4 @@
+import { useEffect, useId, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Smartphone, Monitor, AlertTriangle, ChevronRight, XCircle, CheckCircle2, Maximize, ZoomIn, Scan } from 'lucide-react';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
@@ -31,6 +32,19 @@ const itemVariants = {
 };
 
 export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.focus();
+    return () => {
+      previousFocusRef.current?.focus?.();
+    };
+  }, [isOpen]);
+
   const isMobile = variant === 'MOBILE';
   const isUltrawide = variant === 'ULTRAWIDE';
   
@@ -71,14 +85,19 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/90 backdrop-blur-xl cursor-none">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/90 backdrop-blur-xl">
           <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
             variants={containerVariants}
             initial="hidden"
             animate="visible"
             exit="exit"
             className={clsx(
-                "relative w-full bg-[#050505] border border-primary-green/30 shadow-[0_0_100px_rgba(0,0,0,0.8)] overflow-hidden rounded-sm cursor-none",
+                "relative w-full bg-[#050505] border border-primary-green/30 shadow-[0_0_100px_rgba(0,0,0,0.8)] overflow-hidden rounded-sm focus:outline-none",
                 sizeConfig.container
             )}
           >
@@ -125,7 +144,7 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
                         
                         <div className="text-center">
                             <h3 className={clsx("font-black font-header text-critical-red tracking-widest mb-1", sizeConfig.matrixTitle)}>{leftLabel}</h3>
-                            <p className={clsx("font-mono text-critical-red/70", sizeConfig.matrixText)}>
+                            <p className={clsx("font-mono text-critical-red/80", sizeConfig.matrixText)}>
                                 {leftSub}<br/>
                                 <span className="font-bold">SUB-OPTIMAL</span>
                             </p>
@@ -150,7 +169,7 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
 
                         <div className="text-center">
                             <h3 className={clsx("font-black font-header text-primary-green tracking-widest mb-1", sizeConfig.matrixTitle)}>{rightLabel}</h3>
-                            <p className={clsx("font-mono text-primary-green/70", sizeConfig.matrixText)}>
+                            <p className={clsx("font-mono text-primary-green/80", sizeConfig.matrixText)}>
                                 {rightSub}<br/>
                                 <span className="font-bold">RECOMMENDED</span>
                             </p>
@@ -160,7 +179,7 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
 
                 {/* 2. WARNING TEXT & INSTRUCTION ANIMATION */}
                 <motion.div variants={itemVariants} className="relative z-10 text-center space-y-4">
-                    <h2 className={clsx("font-header font-black text-white tracking-widest", sizeConfig.mainTitle)}>
+                    <h2 id={titleId} className={clsx("font-header font-black text-white tracking-widest", sizeConfig.mainTitle)}>
                         {title}
                     </h2>
                     
@@ -199,10 +218,10 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
                 {/* 3. OVERRIDE BUTTON */}
                 <motion.div variants={itemVariants} className="relative z-10 pt-2">
                     <button
+                        type="button"
                         onClick={onOverride}
                         className={clsx(
-                            "group w-full relative overflow-hidden py-4 bg-transparent border transition-colors cursor-none",
-                            // REPLACED: service-cyan -> service-pink
+                            "group w-full relative overflow-hidden py-4 bg-transparent border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-green",
                             isMobile ? "border-white/20 hover:border-alert-yellow/50" : "border-service-pink/30 hover:border-service-pink"
                         )}
                         onMouseEnter={() => AudioSystem.playHover()}
@@ -218,7 +237,7 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
                         </div>
                     </button>
                     <div className="text-center mt-2">
-                        <span className="text-[8px] font-mono text-gray-600 uppercase tracking-widest">
+                        <span className="text-[9px] font-mono text-gray-400 uppercase tracking-widest">
                             Override Authorization Code: {isMobile ? "ID_10_T" : "W1D3_L04D"}
                         </span>
                     </div>

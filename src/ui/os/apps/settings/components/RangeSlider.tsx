@@ -83,7 +83,39 @@ export const RangeSlider = ({
 
   const handlePointerUp = (e: React.PointerEvent) => {
     setIsDragging(false);
-    e.currentTarget.releasePointerCapture(e.pointerId);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    const coarseStep = Math.max(step, Number((max / 20).toFixed(4)));
+    const delta = e.shiftKey ? step : coarseStep;
+    let nextValue: number | null = null;
+
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      nextValue = safeValue + delta;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      nextValue = safeValue - delta;
+    } else if (e.key === 'PageUp') {
+      nextValue = safeValue + coarseStep * 2;
+    } else if (e.key === 'PageDown') {
+      nextValue = safeValue - coarseStep * 2;
+    } else if (e.key === 'Home') {
+      nextValue = 0;
+    } else if (e.key === 'End') {
+      nextValue = max;
+    }
+
+    if (nextValue !== null) {
+      e.preventDefault();
+      const snapped = step > 0 ? Math.round(nextValue / step) * step : nextValue;
+      const clamped = Math.max(0, Math.min(max, Number(snapped.toFixed(4))));
+      if (clamped !== safeValue) {
+        onChange(clamped);
+        audio.playHover(0);
+      }
+    }
   };
 
   const updateValue = (e: React.PointerEvent) => {
@@ -112,7 +144,7 @@ export const RangeSlider = ({
         onMouseEnter={(e) => audio.playHover(getPan(e))}
     >
       <div className="flex justify-between items-end mb-1">
-        <span className="text-[10px] font-bold font-header tracking-widest text-gray-500 group-hover:text-white transition-colors uppercase">
+        <span className="text-[10px] font-bold font-header tracking-widest text-gray-400 group-hover:text-white transition-colors uppercase">
             {label}
         </span>
         <span className={clsx("text-[10px] font-mono font-bold transition-colors bg-black/50 px-1.5 rounded-sm border border-white/10 min-w-[3rem] text-center", activeText)}>
@@ -122,11 +154,20 @@ export const RangeSlider = ({
       
       <div 
         ref={containerRef}
-        className="relative h-6 w-full flex items-center cursor-pointer group/slider py-1"
+        role="slider"
+        tabIndex={0}
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={max}
+        aria-valuenow={Number(safeValue.toFixed(2))}
+        aria-valuetext={displayString}
+        className="relative h-6 w-full flex items-center cursor-pointer group/slider py-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-green"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         onPointerLeave={handlePointerUp}
+        onKeyDown={handleKeyDown}
       >
         <div className="absolute inset-x-0 h-2 flex justify-between items-center px-[1px] pointer-events-none z-0 opacity-30 bg-black/50 border border-white/10 rounded-sm">
             {Array.from({ length: segments }).map((_, i) => (

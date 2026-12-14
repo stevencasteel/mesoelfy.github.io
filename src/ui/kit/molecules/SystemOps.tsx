@@ -41,7 +41,7 @@ const OpButton = ({ isPanelDead, type, onHoverCost }: { isPanelDead: boolean, ty
     
   const textInner = canAfford 
     ? (isPurge ? 'text-critical-red' : 'text-alert-yellow')
-    : 'text-gray-600';
+    : 'text-gray-400';
   
   const groupHoverBg = canAfford 
     ? (isPurge ? 'group-hover/opbtn:bg-critical-red' : 'group-hover/opbtn:bg-alert-yellow') 

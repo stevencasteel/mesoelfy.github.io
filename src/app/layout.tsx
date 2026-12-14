@@ -28,6 +28,9 @@ const TRAILER_VIDEO_ID = "oLALHbB3iXU";
 
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),
+  alternates: {
+    canonical: '/',
+  },
   title: {
     template: '%s // MESOELFY',
     default: 'MESOELFY // 3D PORTFOLIO & WEB GAME',
@@ -93,6 +96,18 @@ export const viewport: Viewport = {
   colorScheme: 'dark',
 };
 
+const CSP_CONTENT = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://assets.stevencasteel.com",
+  "media-src 'self' data: blob: https://assets.stevencasteel.com",
+  "font-src 'self' data:",
+  "connect-src 'self' data: blob: https://assets.stevencasteel.com https://formspree.io",
+  "frame-src 'self' https://www.youtube-nocookie.com",
+  "worker-src 'self' blob:",
+].join('; ');
+
 export default function RootLayout({
   children,
 }: {
@@ -121,7 +136,7 @@ export default function RootLayout({
       operatingSystem: 'Windows, macOS, Linux, Web Browser',
       browserRequirements: 'Requires WebGL 2.0',
       description: 'A generative 3D operating system and arcade shooter portfolio.',
-      softwareVersion: '0.1.0',
+      softwareVersion: '0.4.0',
       downloadUrl: RELEASES_URL,
       codeRepository: REPO_URL,
       offers: {
@@ -141,18 +156,21 @@ export default function RootLayout({
       name: 'MESOELFY_OS // Gameplay Preview',
       description: 'Footage of the MESOELFY_OS latent space environment and combat mechanics.',
       thumbnailUrl: `${BASE_URL}/assets/images/social-card.jpg`,
-      uploadDate: new Date().toISOString(),
+      uploadDate: '2026-02-20T00:00:00Z',
       contentUrl: `https://www.youtube.com/watch?v=${TRAILER_VIDEO_ID}`,
-      embedUrl: `https://www.youtube.com/embed/${TRAILER_VIDEO_ID}`
+      embedUrl: `https://www.youtube-nocookie.com/embed/${TRAILER_VIDEO_ID}`
     }
   ];
+
+  const serializedSchema = JSON.stringify(schema).replace(/</g, '\\u003c');
 
   return (
     <html lang="en" className={`${montserrat.variable} ${jetbrains.variable}`} style={{ backgroundColor: '#000000' }}>
       <head>
+        <meta httpEquiv="Content-Security-Policy" content={CSP_CONTENT} />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+          dangerouslySetInnerHTML={{ __html: serializedSchema }}
         />
       </head>
       <body 

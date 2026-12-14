@@ -1,17 +1,18 @@
 import { useStore } from '@/engine/state/global/useStore';
-import { Clock, Cpu, Server, Wifi } from 'lucide-react';
+import { Cpu, Server } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-const StatPill = ({ icon: Icon, label, value, color = "text-service-cyan" }: any) => (
+const StatPill = ({ icon: Icon, label, value, color = "text-service-cyan" }: { icon: React.ComponentType<{ size?: number; className?: string }>; label: string; value: string; color?: string }) => (
   <div className="flex items-center gap-3 px-3 py-1 bg-black/40 border border-white/5 rounded-full">
     <Icon size={12} className={`${color} opacity-80`} />
-    <span className="text-[9px] font-bold text-gray-500 uppercase">{label}</span>
+    <span className="text-[9px] font-bold text-gray-400 uppercase">{label}</span>
     <span className={`text-[10px] font-mono ${color}`}>{value}</span>
   </div>
 );
 
 export const HoloHeader = () => {
-  const { debugFlags, setDebugFlag } = useStore();
+  const debugFlags = useStore((s) => s.debugFlags);
+  const setDebugFlag = useStore((s) => s.setDebugFlag);
 
   return (
     <div className="h-10 flex items-center justify-between px-4 text-[10px] font-mono select-none border-b border-white/5">
@@ -38,9 +39,9 @@ export const HoloHeader = () => {
                 className="w-0.5 bg-service-cyan"
                 animate={{ height: [4, 12, 4] }}
                 transition={{ 
-                    duration: 0.5 + Math.random(), 
+                    duration: 0.6 + ((i * 7) % 10) * 0.1, 
                     repeat: Infinity, 
-                    delay: Math.random() * 0.5 
+                    delay: ((i * 3) % 8) * 0.06 
                 }}
               />
           ))}
@@ -49,9 +50,10 @@ export const HoloHeader = () => {
       {/* RIGHT: Controls */}
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-2 group mr-4">
-            <span className="text-service-cyan/50 font-bold">SIM_SPEED:</span>
+            <span className="text-service-cyan/70 font-bold">SIM_SPEED:</span>
             <input 
                 type="range" 
+                aria-label="Simulation speed"
                 min="0.0" max="2.0" step="0.1"
                 value={debugFlags.timeScale}
                 onChange={(e) => setDebugFlag('timeScale', parseFloat(e.target.value))}
@@ -63,7 +65,7 @@ export const HoloHeader = () => {
         </div>
         
         <StatPill icon={Cpu} label="CPU" value="OPTIMAL" />
-        <StatPill icon={Server} label="MEM" value="UNLIMITED" color="text-latent-purple" />
+        <StatPill icon={Server} label="MEM" value="UNLIMITED" color="text-latent-purple-light" />
       </div>
     </div>
   );

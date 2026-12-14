@@ -128,6 +128,8 @@ export interface IAudioService {
   playDrillSound(): void;
   playRebootZap(): void;
   updateMasterFilter(integrity: number, timeConstant: number): void;
+  suspend?(): void;
+  resume?(): void;
 }
 
 export interface IInputService {

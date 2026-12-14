@@ -9,10 +9,22 @@ import { WEAPONS } from '@/engine/config/defs/Weapons';
 import { EnemyTypes } from '@/engine/config/Identifiers';
 import { Uniforms } from '@/engine/graphics/Uniforms';
 import { PALETTE } from '@/engine/config/Palette';
+import { Tag } from '@/engine/ecs/types';
+
+let isRegistered = false;
 
 export const registerAllAssets = () => {
+  if (isRegistered) return;
+  isRegistered = true;
+
   // 1. Static Materials
-  AssetService.registerGenerator(MATERIAL_IDS.ENEMY_BASE, () => MaterialFactory.create(MATERIAL_IDS.ENEMY_BASE, ShaderLib.presets.enemy));
+  AssetService.registerGenerator(MATERIAL_IDS.ENEMY_BASE, () =>
+    MaterialFactory.create(MATERIAL_IDS.ENEMY_BASE, {
+      ...ShaderLib.presets.enemy,
+      transparent: false,
+      side: THREE.FrontSide
+    })
+  );
   
   AssetService.registerGenerator(MATERIAL_IDS.PARTICLE, () => {
     const mat = MaterialFactory.create(MATERIAL_IDS.PARTICLE, ShaderLib.presets.particle);
@@ -24,10 +36,12 @@ export const registerAllAssets = () => {
   
   // Projectile Materials
   
-  // Player: 25% Distortion
+  // Player: 25% Distortion (opaque FrontSide)
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_PLAYER, () => {
       return MaterialFactory.create('MAT_SPITTER_PLAYER', {
           ...ShaderLib.presets.spitter_proto,
+          transparent: false,
+          side: THREE.FrontSide,
           uniforms: {
               [Uniforms.INTENSITY]: { value: 0.25 }, 
               [Uniforms.SPEED]: { value: 2.0 }
@@ -35,10 +49,12 @@ export const registerAllAssets = () => {
       });
   });
 
-  // Enemy Generic: 60% Distortion
+  // Enemy Generic: 60% Distortion (opaque FrontSide)
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_ENEMY, () => {
       return MaterialFactory.create('MAT_SPITTER_ENEMY', {
           ...ShaderLib.presets.spitter_proto,
+          transparent: false,
+          side: THREE.FrontSide,
           uniforms: {
               [Uniforms.INTENSITY]: { value: 0.60 }, 
               [Uniforms.SPEED]: { value: 3.0 }
@@ -72,16 +88,16 @@ export const registerAllAssets = () => {
   });
 
   // 4. Dynamic Registration (Weapons)
-  const spitterHigh = new THREE.IcosahedronGeometry(0.5, 1); 
-  const hunterHigh = new THREE.IcosahedronGeometry(0.5, 12); 
-  const lowPoly = new THREE.IcosahedronGeometry(0.5, 0); 
-
+  // Construct weapon geometries lazily per-asset without retaining leaked template geometries.
+  // Hunter high detail reduced from 12 (3,380 tris/bullet) to 2 (80 tris/bullet) for ~40x less vertex work.
   Object.values(WEAPONS).forEach(def => {
-      const isEnemy = def.tags.includes('ENEMY');
+      const isEnemy = def.tags.includes(Tag.ENEMY);
       
-      AssetService.registerGenerator(`GEO_${def.id}_HIGH`, () => isEnemy ? hunterHigh.clone() : spitterHigh.clone());
-      AssetService.registerGenerator(`GEO_${def.id}_LOW`, () => lowPoly.clone());
-      AssetService.registerGenerator(`GEO_${def.id}`, () => lowPoly.clone());
+      AssetService.registerGenerator(`GEO_${def.id}_HIGH`, () =>
+          isEnemy ? new THREE.IcosahedronGeometry(0.5, 2) : new THREE.IcosahedronGeometry(0.5, 1)
+      );
+      AssetService.registerGenerator(`GEO_${def.id}_LOW`, () => new THREE.IcosahedronGeometry(0.5, 0));
+      AssetService.registerGenerator(`GEO_${def.id}`, () => new THREE.IcosahedronGeometry(0.5, 0));
   });
 };
 

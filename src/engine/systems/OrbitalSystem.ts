@@ -1,26 +1,33 @@
 import { IGameSystem, IEntityRegistry } from '@/engine/interfaces';
 import { TransformData } from '@/engine/ecs/components/TransformData';
 import { OrbitalData } from '@/engine/ecs/components/OrbitalData';
+import { IdentityData } from '@/engine/ecs/components/IdentityData';
 import { Tag } from '@/engine/ecs/types';
 import { ComponentType } from '@/engine/ecs/ComponentType';
+import { Query } from '@/engine/ecs/Query';
 
 export class OrbitalSystem implements IGameSystem {
+  private orbitalQuery = new Query({ all: [ComponentType.Orbital, ComponentType.Transform] });
+
   constructor(private registry: IEntityRegistry) {}
 
   update(delta: number, time: number): void {
-    const orbitals = this.registry.getAll();
     let player = null;
-    const players = this.registry.getByTag(Tag.PLAYER);
-    for (const p of players) {
+    for (const p of this.registry.getByTag(Tag.PLAYER)) {
+      if (!p.active) continue;
+      const id = p.getComponent<IdentityData>(ComponentType.Identity);
+      if (id?.variant === 'PLAYER') {
         player = p;
-        break; 
+        break;
+      }
     }
 
     if (!player) return;
-    
+
     const pPos = player.getComponent<TransformData>(ComponentType.Transform);
     if (!pPos) return;
 
+    const orbitals = this.registry.query(this.orbitalQuery);
     for (const entity of orbitals) {
         if (!entity.active) continue;
         

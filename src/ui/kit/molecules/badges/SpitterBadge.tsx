@@ -57,11 +57,9 @@ const StatRow = ({
 );
 
 export const SpitterBadge = memo(({ isPanelDead, onHoverCost }: SpitterBadgeProps) => {
-  const { spitter, upgradePoints, selectUpgrade } = useGameStore(state => ({
-    spitter: state.spitter,
-    upgradePoints: state.upgradePoints,
-    selectUpgrade: state.selectUpgrade
-  }));
+  const spitter = useGameStore((s) => s.spitter);
+  const upgradePoints = useGameStore((s) => s.upgradePoints);
+  const selectUpgrade = useGameStore((s) => s.selectUpgrade);
 
   const handleUpgrade = useCallback((path: any, e: React.MouseEvent) => {
     if (isPanelDead || upgradePoints <= 0) return;

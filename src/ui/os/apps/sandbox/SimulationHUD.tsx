@@ -6,7 +6,7 @@ import { ModelInspector } from './ModelInspector';
 import { VisualLab } from './visuals/VisualLab';
 
 export const SimulationHUD = () => {
-  const { sandboxView } = useStore();
+  const sandboxView = useStore((s) => s.sandboxView);
 
   return (
     <HoloLayout>

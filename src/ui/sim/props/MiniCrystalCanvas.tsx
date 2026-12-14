@@ -2,12 +2,14 @@
 
 import { Canvas } from '@react-three/fiber';
 import { Float, MeshDistortMaterial } from '@react-three/drei';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '@/engine/state/game/useGameStore';
+import { useStore } from '@/engine/state/global/useStore';
 import { PALETTE } from '@/engine/config/Palette';
 import { useGameStream } from '@/ui/hooks/useGameStream';
+import { useDocumentHidden } from '@/ui/sim/hooks/useDocumentHidden';
 
 const COLORS = {
   SAFE: new THREE.Color(PALETTE.GREEN.PRIMARY),
@@ -36,6 +38,15 @@ const SpinningGem = () => {
 
   const currentColor = useRef(COLORS.SAFE.clone());
   const currentEmissive = useRef(COLORS.EMISSIVE_SAFE.clone());
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    const mat = materialRef.current;
+    return () => {
+      mesh?.geometry?.dispose();
+      mat?.dispose?.();
+    };
+  }, []);
 
   useFrame((state, delta) => {
     if (!meshRef.current || !materialRef.current) return;
@@ -77,26 +88,29 @@ const SpinningGem = () => {
         }
     }
 
-    // 2. APPLY PHYSICS
-    meshRef.current.rotation.y += speed;
-    meshRef.current.rotation.z += speed * 0.5;
+    // 2. APPLY PHYSICS (delta-time normalized to 60fps baseline)
+    const dt = Math.min(delta, 0.1);
+    const frameScale = dt * 60;
+    meshRef.current.rotation.y += speed * frameScale;
+    meshRef.current.rotation.z += speed * 0.5 * frameScale;
     
     if (shake > 0) {
         meshRef.current.position.x = (Math.random() - 0.5) * shake;
         meshRef.current.position.y = (Math.random() - 0.5) * shake;
     } else {
-        meshRef.current.position.x = THREE.MathUtils.lerp(meshRef.current.position.x, 0, 0.1);
-        meshRef.current.position.y = THREE.MathUtils.lerp(meshRef.current.position.y, 0, 0.1);
+        const settle = Math.min(1, dt * 6);
+        meshRef.current.position.x = THREE.MathUtils.lerp(meshRef.current.position.x, 0, settle);
+        meshRef.current.position.y = THREE.MathUtils.lerp(meshRef.current.position.y, 0, settle);
     }
 
     // 3. COLOR LERP
-    currentColor.current.lerp(targetColor, delta * 5.0);
-    currentEmissive.current.lerp(targetEmissive, delta * 5.0);
+    currentColor.current.lerp(targetColor, dt * 5.0);
+    currentEmissive.current.lerp(targetEmissive, dt * 5.0);
 
     // 4. UPDATE MATERIAL
     materialRef.current.color.copy(currentColor.current);
     materialRef.current.emissive.copy(currentEmissive.current);
-    materialRef.current.distort = THREE.MathUtils.lerp(materialRef.current.distort, distort, delta);
+    materialRef.current.distort = THREE.MathUtils.lerp(materialRef.current.distort, distort, dt);
     materialRef.current.wireframe = wireframe;
   });
 
@@ -120,9 +134,15 @@ const SpinningGem = () => {
 };
 
 export const MiniCrystalCanvas = () => {
+  const isSimulationPaused = useStore((s) => s.isSimulationPaused);
+  const graphicsMode = useStore((s) => s.graphicsMode);
+  const isHidden = useDocumentHidden();
+
   return (
     <div className="w-full h-full bg-black">
       <Canvas 
+        frameloop={isSimulationPaused || isHidden ? 'never' : 'always'}
+        dpr={graphicsMode === 'POTATO' ? 1 : [1, 1.5]}
         camera={{ position: [0, 0, 5] }} 
         gl={{ alpha: true }}
         style={{ background: '#000000' }}

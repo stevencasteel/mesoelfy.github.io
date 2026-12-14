@@ -5,7 +5,12 @@ import { useGameStream } from '@/ui/hooks/useGameStream';
 import { useHeartbeat } from '@/ui/sim/hooks/useHeartbeat';
 
 export const useHeaderViewModel = () => {
-  const { audioSettings, toggleMaster, toggleMusic, toggleSfx, toggleAmbience, toggleSettings } = useStore();
+  const audioSettings = useStore((s) => s.audioSettings);
+  const toggleMaster = useStore((s) => s.toggleMaster);
+  const toggleMusic = useStore((s) => s.toggleMusic);
+  const toggleSfx = useStore((s) => s.toggleSfx);
+  const toggleAmbience = useStore((s) => s.toggleAmbience);
+  const toggleSettings = useStore((s) => s.toggleSettings);
   const isPlaying = useGameStore(state => state.isPlaying);
   const isZenMode = useGameStore(state => state.isZenMode);
   

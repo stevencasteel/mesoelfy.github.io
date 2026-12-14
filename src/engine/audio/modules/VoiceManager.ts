@@ -21,7 +21,8 @@ class MusicDeck {
 
     if (!this.element && typeof window !== 'undefined' && typeof Audio !== 'undefined') {
         this.element = new Audio();
-        this.element.crossOrigin = "anonymous";
+        this.element.crossOrigin = 'anonymous';
+        this.element.preload = 'auto';
         this.element.loop = false;
     }
 
@@ -45,7 +46,8 @@ class MusicDeck {
 
   public load(url: string) {
     if (this.element) {
-        this.element.crossOrigin = "anonymous";
+        // Must set crossOrigin BEFORE src so Cloudflare R2 CORS audio works with createMediaElementSource
+        this.element.crossOrigin = 'anonymous';
         this.element.src = url;
         this.element.load();
     }
@@ -59,6 +61,22 @@ class MusicDeck {
     if (this.element) {
         this.element.play().catch(e => {
             console.warn("[MusicDeck] Play blocked or failed:", e);
+        });
+    }
+  }
+
+  public pause(): boolean {
+    if (this.element && !this.element.paused && !this.element.ended) {
+        this.element.pause();
+        return true;
+    }
+    return false;
+  }
+
+  public resume() {
+    if (this.element && this.element.src && this.element.paused && !this.element.ended) {
+        this.element.play().catch(e => {
+            console.warn("[MusicDeck] Resume blocked or failed:", e);
         });
     }
   }
@@ -85,7 +103,7 @@ class MusicDeck {
         this.gain.gain.cancelScheduledValues(now);
         this.gain.gain.setValueAtTime(this.gain.gain.value, now);
         this.gain.gain.linearRampToValueAtTime(value, now + duration);
-    } catch (e) {
+    } catch {
         this.gain.gain.value = value;
     }
   }
@@ -104,6 +122,7 @@ export class VoiceManager {
   private deckA = new MusicDeck();
   private deckB = new MusicDeck();
   private activeDeck: 'A' | 'B' | null = null;
+  private pausedDecks: Set<MusicDeck> = new Set();
   
   private playlist: string[] = [...MUSIC_PLAYLIST];
   private deck: number[] = [];
@@ -111,12 +130,30 @@ export class VoiceManager {
   private isShuffled = false;
   private isMusicInit = false;
 
+  // --- ERROR RETRY GUARD ---
+  private errorRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private consecutiveErrors = 0;
+  private readonly MAX_CONSECUTIVE_ERRORS = 5;
+
   constructor(
     private ctxManager: AudioContextManager,
     private bank: SoundBank,
     private mixer: AudioMixer
   ) {
     this.deck = this.playlist.map((_, i) => i);
+  }
+
+  private getActiveDeck(): MusicDeck | null {
+    if (this.activeDeck === 'A') return this.deckA;
+    if (this.activeDeck === 'B') return this.deckB;
+    return null;
+  }
+
+  private clearErrorRetryTimer() {
+    if (this.errorRetryTimer !== null) {
+        clearTimeout(this.errorRetryTimer);
+        this.errorRetryTimer = null;
+    }
   }
 
   private getChannel(ctx: AudioContext): AudioChannel | null {
@@ -130,8 +167,9 @@ export class VoiceManager {
       // 2. Expand pool if under limit
       if (this.activeChannels.size < SYS_LIMITS.MAX_POLYPHONY) {
           const channel = new AudioChannel(ctx, this.mixer.sfxGain!, (c) => {
-              this.activeChannels.delete(c);
-              this.channelPool.push(c);
+              if (this.activeChannels.delete(c)) {
+                  this.channelPool.push(c);
+              }
           });
           this.activeChannels.add(channel);
           return channel;
@@ -164,12 +202,21 @@ export class VoiceManager {
     if (this.currentAmbienceNode && this.currentAmbienceGain) {
         const oldGain = this.currentAmbienceGain;
         const oldNode = this.currentAmbienceNode;
+        oldNode.onended = () => {
+            oldNode.onended = null;
+            try { oldNode.disconnect(); } catch {}
+            try { oldGain.disconnect(); } catch {}
+        };
         try {
             oldGain.gain.cancelScheduledValues(ctx.currentTime);
             oldGain.gain.setValueAtTime(oldGain.gain.value, ctx.currentTime);
             oldGain.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.0);
             oldNode.stop(ctx.currentTime + 1.1);
-        } catch {}
+        } catch {
+            oldNode.onended = null;
+            try { oldNode.disconnect(); } catch {}
+            try { oldGain.disconnect(); } catch {}
+        }
     }
 
     const buffer = this.bank.get(key);
@@ -199,11 +246,29 @@ export class VoiceManager {
         
         const attachListener = (deck: MusicDeck) => {
             if (deck.element) {
-                deck.element.addEventListener('ended', () => {
-                    this.advanceTrack(true);
+                deck.element.addEventListener('playing', () => {
+                    this.consecutiveErrors = 0;
                 });
-                deck.element.addEventListener('error', (e) => {
-                    setTimeout(() => this.advanceTrack(true), 1000);
+                deck.element.addEventListener('ended', () => {
+                    if (this.getActiveDeck() === deck) {
+                        this.advanceTrack(true);
+                    }
+                });
+                deck.element.addEventListener('error', () => {
+                    if (this.getActiveDeck() !== deck) return;
+                    this.consecutiveErrors++;
+                    if (this.consecutiveErrors >= this.MAX_CONSECUTIVE_ERRORS) {
+                        console.warn(
+                            `[VoiceManager] Music playback halted after ${this.MAX_CONSECUTIVE_ERRORS} consecutive failures.`
+                        );
+                        this.clearErrorRetryTimer();
+                        return;
+                    }
+                    this.clearErrorRetryTimer();
+                    this.errorRetryTimer = setTimeout(() => {
+                        this.errorRetryTimer = null;
+                        this.advanceTrack(true);
+                    }, 1000);
                 });
             }
         };
@@ -212,12 +277,27 @@ export class VoiceManager {
         attachListener(this.deckB);
         
         this.isMusicInit = true;
+        this.consecutiveErrors = 0;
         this.playTrack(0);
     }
   }
 
   public nextTrack() {
+    this.consecutiveErrors = 0;
     this.advanceTrack(false);
+  }
+
+  public pauseMusic() {
+    this.clearErrorRetryTimer();
+    if (this.deckA.pause()) this.pausedDecks.add(this.deckA);
+    if (this.deckB.pause()) this.pausedDecks.add(this.deckB);
+  }
+
+  public resumeMusic() {
+    for (const deck of this.pausedDecks) {
+        deck.resume();
+    }
+    this.pausedDecks.clear();
   }
 
   private advanceTrack(auto: boolean) {
@@ -248,7 +328,10 @@ export class VoiceManager {
   private playTrack(deckIndex: number) {
     const ctx = this.ctxManager.ctx;
     if (!ctx || this.deck.length === 0 || deckIndex >= this.deck.length) return;
-    
+
+    this.clearErrorRetryTimer();
+    this.pausedDecks.clear();
+
     const realIndex = this.deck[deckIndex];
     const nextUrl = this.playlist[realIndex];
 
@@ -273,11 +356,18 @@ export class VoiceManager {
   }
 
   public stopAll() {
+    this.clearErrorRetryTimer();
+    this.pausedDecks.clear();
     this.deckA.stop();
     this.deckB.stop();
     
     if (this.currentAmbienceNode) { 
-        try { this.currentAmbienceNode.stop(); } catch {} 
+        const oldNode = this.currentAmbienceNode;
+        const oldGain = this.currentAmbienceGain;
+        oldNode.onended = null;
+        try { oldNode.stop(); } catch {}
+        try { oldNode.disconnect(); } catch {}
+        try { oldGain?.disconnect(); } catch {}
         this.currentAmbienceNode = null; 
         this.currentAmbienceGain = null;
         this.currentAmbienceKey = null; 

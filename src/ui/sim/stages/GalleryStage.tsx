@@ -10,20 +10,25 @@ import { MaterialFactory } from '@/engine/graphics/MaterialFactory';
 import { ShaderLib } from '@/engine/graphics/ShaderLib';
 import { Uniforms } from '@/engine/graphics/Uniforms';
 
+const SCRATCH_COLOR = new THREE.Color('#FFFFFF');
+
 export const GalleryStage = () => {
-  const { galleryTarget, galleryAction } = useStore();
+  const galleryTarget = useStore((s) => s.galleryTarget);
+  const galleryAction = useStore((s) => s.galleryAction);
   const meshRef = useRef<THREE.Mesh>(null);
   
-  const activeGeo = useMemo(() => {
+  const { geometry: activeGeo, owned: isOwnedGeo } = useMemo(() => {
       try {
-          if (galleryTarget === 'PLAYER') return new THREE.ConeGeometry(0.5, 1.5, 3);
+          if (galleryTarget === 'PLAYER') {
+              return { geometry: new THREE.ConeGeometry(0.5, 1.5, 3), owned: true };
+          }
           let key = 'GEO_DRILLER';
           if (galleryTarget === EnemyTypes.KAMIKAZE) key = 'GEO_KAMIKAZE';
           else if (galleryTarget === EnemyTypes.HUNTER) key = 'GEO_HUNTER';
           else if (galleryTarget === EnemyTypes.DAEMON) key = 'GEO_DAEMON';
-          return AssetService.get<THREE.BufferGeometry>(key);
-      } catch (e) {
-          return new THREE.BoxGeometry(1,1,1);
+          return { geometry: AssetService.get<THREE.BufferGeometry>(key), owned: false };
+      } catch {
+          return { geometry: new THREE.BoxGeometry(1, 1, 1), owned: true };
       }
   }, [galleryTarget]);
 
@@ -40,21 +45,24 @@ export const GalleryStage = () => {
 
   useEffect(() => {
       if (meshRef.current) meshRef.current.geometry = activeGeo;
-  }, [activeGeo]);
+      return () => {
+          if (isOwnedGeo) activeGeo.dispose();
+      };
+  }, [activeGeo, isOwnedGeo]);
 
   useFrame((state, delta) => {
     if (!meshRef.current) return;
     MaterialFactory.updateUniforms(state.clock.elapsedTime);
     const time = state.clock.elapsedTime;
-    let baseColor = new THREE.Color('#FFFFFF');
+    SCRATCH_COLOR.set('#FFFFFF');
     let glow = 0.2;
     let dissolve = 0;
 
-    if (galleryTarget === EnemyTypes.DRILLER) baseColor.set(GAME_THEME.enemy.muncher);
-    else if (galleryTarget === EnemyTypes.KAMIKAZE) baseColor.set(GAME_THEME.enemy.kamikaze);
-    else if (galleryTarget === EnemyTypes.HUNTER) baseColor.set(GAME_THEME.enemy.hunter);
-    else if (galleryTarget === EnemyTypes.DAEMON) baseColor.set('#00F0FF');
-    else if (galleryTarget === 'PLAYER') baseColor.set(GAME_THEME.turret.base);
+    if (galleryTarget === EnemyTypes.DRILLER) SCRATCH_COLOR.set(GAME_THEME.enemy.muncher);
+    else if (galleryTarget === EnemyTypes.KAMIKAZE) SCRATCH_COLOR.set(GAME_THEME.enemy.kamikaze);
+    else if (galleryTarget === EnemyTypes.HUNTER) SCRATCH_COLOR.set(GAME_THEME.enemy.hunter);
+    else if (galleryTarget === EnemyTypes.DAEMON) SCRATCH_COLOR.set('#00F0FF');
+    else if (galleryTarget === 'PLAYER') SCRATCH_COLOR.set(GAME_THEME.turret.base);
 
     meshRef.current.position.set(0, 0, 0);
     meshRef.current.scale.setScalar(1.0);
@@ -76,7 +84,7 @@ export const GalleryStage = () => {
         meshRef.current.position.y = Math.sin(time) * 0.2;
     }
 
-    shaderMaterial.uniforms[Uniforms.COLOR].value.copy(baseColor);
+    shaderMaterial.uniforms[Uniforms.COLOR].value.copy(SCRATCH_COLOR);
     shaderMaterial.uniforms[Uniforms.GLOW].value = glow;
     shaderMaterial.uniforms[Uniforms.DISSOLVE].value = dissolve;
   });

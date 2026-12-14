@@ -1,4 +1,4 @@
-import { useRef, useMemo } from 'react';
+import { useEffect, useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameContext } from '@/engine/state/GameContext';
@@ -19,7 +19,7 @@ const SPIN_SPEED = 2.0;
 export const DaemonActor = () => {
   const { registry } = useGameContext();
   const groupRef = useRef<THREE.Group>(null);
-  const pool = useMemo(() => {
+  const { items: pool, dispose } = useMemo(() => {
       const items: { root: THREE.Group, cage: THREE.Mesh, orb: THREE.Mesh }[] = [];
       const cageGeo = new THREE.OctahedronGeometry(0.7, 0); 
       const orbGeo = new THREE.IcosahedronGeometry(0.25, 1);
@@ -34,8 +34,18 @@ export const DaemonActor = () => {
           root.visible = false;
           items.push({ root, cage, orb });
       }
-      return items;
+      return {
+          items,
+          dispose: () => {
+              cageGeo.dispose();
+              orbGeo.dispose();
+              cageMat.dispose();
+              orbMat.dispose();
+          }
+      };
   }, []);
+
+  useEffect(() => dispose, [dispose]);
 
   useFrame((state, delta) => {
       if (!groupRef.current) return;

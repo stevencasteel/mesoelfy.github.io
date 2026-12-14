@@ -10,8 +10,10 @@ interface SandboxTabProps {
 }
 
 export const SandboxTab = ({ closeDebug }: SandboxTabProps) => {
-  const { setIntroDone, setBootState, setSimulationPaused } = useStore();
-  const { startGame } = useGameStore();
+  const setIntroDone = useStore((s) => s.setIntroDone);
+  const setBootState = useStore((s) => s.setBootState);
+  const setSimulationPaused = useStore((s) => s.setSimulationPaused);
+  const startGame = useGameStore((s) => s.startGame);
 
   const enterSandbox = () => {
       AudioSystem.init();

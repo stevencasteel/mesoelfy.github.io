@@ -41,38 +41,40 @@ const GraphicsToggle = ({ mode, setMode }: { mode: 'HIGH' | 'POTATO', setMode: (
       </motion.div>
 
       <button
+        type="button"
         onClick={() => { setMode('HIGH'); AudioSystem.playClick(); }}
         onMouseEnter={() => AudioSystem.playHover()}
         className="flex-1 relative z-10 flex items-center justify-center gap-4 group"
       >
         <Zap 
             size={20} 
-            className={clsx("transition-all duration-300", isHigh ? "text-primary-green fill-primary-green" : "text-gray-600 group-hover:text-gray-400")} 
+            className={clsx("transition-all duration-300", isHigh ? "text-primary-green fill-primary-green" : "text-gray-400 group-hover:text-gray-200")} 
         />
         <div className="flex flex-col items-start text-left">
-            <span className={clsx("font-header font-black tracking-widest text-xs transition-colors duration-300", isHigh ? "text-white" : "text-gray-500 group-hover:text-gray-300")}>
+            <span className={clsx("font-header font-black tracking-widest text-xs transition-colors duration-300", isHigh ? "text-white" : "text-gray-400 group-hover:text-gray-200")}>
                 HIGH_VOLTAGE
             </span>
-            <span className={clsx("font-mono text-[9px] tracking-wider transition-colors duration-300", isHigh ? "text-primary-green" : "text-gray-600")}>
+            <span className={clsx("font-mono text-[9px] tracking-wider transition-colors duration-300", isHigh ? "text-primary-green" : "text-gray-400")}>
                 FULL_FIDELITY
             </span>
         </div>
       </button>
 
       <button
+        type="button"
         onClick={() => { setMode('POTATO'); AudioSystem.playClick(); }}
         onMouseEnter={() => AudioSystem.playHover()}
         className="flex-1 relative z-10 flex items-center justify-center gap-4 group"
       >
         <ZapOff 
             size={20} 
-            className={clsx("transition-all duration-300", !isHigh ? "text-alert-yellow fill-alert-yellow" : "text-gray-600 group-hover:text-gray-400")} 
+            className={clsx("transition-all duration-300", !isHigh ? "text-alert-yellow fill-alert-yellow" : "text-gray-400 group-hover:text-gray-200")} 
         />
         <div className="flex flex-col items-start text-left">
-            <span className={clsx("font-header font-black tracking-widest text-xs transition-colors duration-300", !isHigh ? "text-white" : "text-gray-500 group-hover:text-gray-300")}>
+            <span className={clsx("font-header font-black tracking-widest text-xs transition-colors duration-300", !isHigh ? "text-white" : "text-gray-400 group-hover:text-gray-200")}>
                 POTATO_MODE
             </span>
-            <span className={clsx("font-mono text-[9px] tracking-wider transition-colors duration-300", !isHigh ? "text-alert-yellow" : "text-gray-600")}>
+            <span className={clsx("font-mono text-[9px] tracking-wider transition-colors duration-300", !isHigh ? "text-alert-yellow" : "text-gray-400")}>
                 PERFORMANCE
             </span>
         </div>
@@ -85,9 +87,10 @@ const GraphicsToggle = ({ mode, setMode }: { mode: 'HIGH' | 'POTATO', setMode: (
 const InitializeButton = ({ onClick }: { onClick: () => void }) => {
     return (
         <button 
+            type="button"
             onClick={onClick}
             onMouseEnter={() => AudioSystem.playHover()}
-            className="group relative w-full h-16 overflow-hidden bg-black border border-primary-green transition-all duration-300 hover:shadow-[0_0_30px_rgba(120,246,84,0.3)]"
+            className="group relative w-full h-16 overflow-hidden bg-black border border-primary-green transition-all duration-300 hover:shadow-[0_0_30px_rgba(120,246,84,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-green"
         >
             <div className="absolute inset-0 bg-primary-green translate-y-full group-hover:translate-y-0 transition-transform duration-500 ease-out" />
             <div className="absolute inset-0 opacity-0 group-hover:opacity-10 pointer-events-none bg-[repeating-linear-gradient(45deg,transparent,transparent_10px,#000_10px,#000_20px)] transition-opacity duration-500" />
@@ -152,8 +155,11 @@ const DangerTriangle = () => (
 );
 
 export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: () => void, onBreachStart: () => void }) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const { graphicsMode, setGraphicsMode, openModal } = useStore();
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const graphicsMode = useStore((s) => s.graphicsMode);
+  const setGraphicsMode = useStore((s) => s.setGraphicsMode);
+  const openModal = useStore((s) => s.openModal);
+  const activeModal = useStore((s) => s.activeModal);
   const [uiScale, setUiScale] = useState(1.0);
   const { step, isBreaching, handleInitialize, logsToShow, showMatrix, showPayloadWindow, showButton } = useBootSequence({ onComplete, onBreachStart });
   
@@ -167,25 +173,42 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
     return () => window.removeEventListener('resize', res);
   }, []);
 
-  // --- NEW: Hotkey Listener for Donation Modal ---
+  // Hotkeys: Enter to skip boot & launch, 4 to open donation modal
   useEffect(() => {
       const handleKey = (e: KeyboardEvent) => {
-          if (e.key === '4') {
+          if (activeModal !== 'none') return;
+          if (e.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+          if (e.key === 'Enter' && !isBreaching) {
+              e.preventDefault();
+              handleInitialize();
+          } else if (e.key === '4') {
               AudioSystem.playSound('ui_menu_open');
               openModal('donate');
           }
       };
       window.addEventListener('keydown', handleKey);
       return () => window.removeEventListener('keydown', handleKey);
-  }, [openModal]);
+  }, [openModal, activeModal, isBreaching, handleInitialize]);
 
   return (
-    <motion.div animate={{ backgroundColor: isBreaching ? "rgba(0,0,0,0)" : "rgba(0,0,0,1)" }} className="fixed inset-0 z-boot font-mono outline-none bg-black cursor-none overflow-hidden">
+    <motion.div animate={{ backgroundColor: isBreaching ? "rgba(0,0,0,0)" : "rgba(0,0,0,1)" }} className="fixed inset-0 z-boot font-mono outline-none bg-black overflow-hidden">
       <canvas 
         ref={canvasRef} 
         className={`fixed inset-0 z-0 pointer-events-none transition-opacity duration-300 ${showMatrix && !isBreaching ? 'opacity-30' : 'opacity-0'}`} 
         style={{ background: 'transparent' }} 
       />
+
+      {!isBreaching && (
+        <button
+          type="button"
+          onClick={handleInitialize}
+          onMouseEnter={() => AudioSystem.playHover()}
+          aria-label="Skip boot sequence and launch system"
+          className="fixed top-4 right-4 z-30 px-4 py-2 bg-black/90 border border-primary-green/60 text-primary-green hover:bg-primary-green hover:text-black font-mono text-xs font-bold tracking-widest uppercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-green"
+        >
+          SKIP BOOT [ENTER]
+        </button>
+      )}
       
       <div className="w-full h-full flex flex-col items-center justify-center relative z-10">
         <motion.div 
@@ -237,16 +260,26 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
                                     >
                                         <div className="flex flex-col gap-3">
                                             <div className="flex items-center justify-between">
-                                                <div className="flex items-center gap-2 text-[10px] font-mono text-gray-500 uppercase tracking-widest px-1">
+                                                <div className="flex items-center gap-2 text-[10px] font-mono text-gray-400 uppercase tracking-widest px-1">
                                                     <Cpu size={12} /> 
                                                     <span>Graphics_Kernel_Config</span>
                                                 </div>
                                                 
-                                                {/* --- SECRET TIP JAR HINT --- */}
-                                                <div className="flex items-center gap-2 text-[9px] text-gray-600 font-mono opacity-50 hover:opacity-100 transition-opacity cursor-help" title="Press 4 to Support">
+                                                {/* --- TIP JAR BUTTON --- */}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        AudioSystem.playSound('ui_menu_open');
+                                                        openModal('donate');
+                                                    }}
+                                                    onMouseEnter={() => AudioSystem.playHover()}
+                                                    className="flex items-center gap-2 text-[10px] text-gray-400 hover:text-primary-green font-mono transition-colors px-2 py-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-green"
+                                                    title="Open Support / Tip Jar (Press 4)"
+                                                    aria-label="Open support and tip jar modal"
+                                                >
                                                     <Heart size={10} className="fill-current" />
                                                     <span>CMD_4: SUPPORT</span>
-                                                </div>
+                                                </button>
                                             </div>
                                             <GraphicsToggle mode={graphicsMode} setMode={setGraphicsMode} />
                                         </div>

@@ -30,8 +30,23 @@ export class RenderSystem implements IGameSystem {
   private renderQuery = new Query({ 
       all: [ComponentType.Transform, ComponentType.RenderModel] 
   });
+  private compositeKeyCache = new Map<string, Map<string, string>>();
 
   constructor(private registry: IEntityRegistry) {}
+
+  private getCompositeKey(geometryId: string, materialId: string): string {
+    let byMat = this.compositeKeyCache.get(geometryId);
+    if (!byMat) {
+      byMat = new Map<string, string>();
+      this.compositeKeyCache.set(geometryId, byMat);
+    }
+    let key = byMat.get(materialId);
+    if (key === undefined) {
+      key = `${geometryId}|${materialId}`;
+      byMat.set(materialId, key);
+    }
+    return key;
+  }
 
   update(delta: number, time: number, alpha: number = 1.0): void {
     MaterialFactory.updateUniforms(time);
@@ -50,7 +65,7 @@ export class RenderSystem implements IGameSystem {
 
       if (!transform || !model) continue;
 
-      const key = `${model.geometryId}|${model.materialId}`;
+      const key = this.getCompositeKey(model.geometryId, model.materialId);
       const group = RenderBuffer.getGroup(key);
       const idx = group.count * RENDER_STRIDE;
       

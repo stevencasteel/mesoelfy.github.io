@@ -29,27 +29,27 @@ export const GameDirector = memo(() => {
     // 3. Pre-Warm Audio
     AudioSystem.init();
 
-    // 4. Panel Sync Loop
-    const refreshInterval = setInterval(() => {
+    // 4. Event-driven Panel Sync (single post-mount refresh + resize observer / resize listener)
+    const refreshPanels = () => {
         try {
             const panelSys = ServiceLocator.getSystem<IPanelSystem>('PanelRegistrySystem');
             panelSys.refreshAll();
         } catch {}
-    }, 500);
+    };
 
-    let initialPolls = 0;
-    const fastPoll = setInterval(() => {
-        try {
-            const panelSys = ServiceLocator.getSystem<IPanelSystem>('PanelRegistrySystem');
-            panelSys.refreshAll();
-        } catch {}
-        initialPolls++;
-        if (initialPolls > 20) clearInterval(fastPoll); 
-    }, 100);
+    const rafId = requestAnimationFrame(refreshPanels);
+    window.addEventListener('resize', refreshPanels);
+
+    let bodyObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && document.body) {
+        bodyObserver = new ResizeObserver(refreshPanels);
+        bodyObserver.observe(document.body);
+    }
 
     return () => {
-      clearInterval(refreshInterval);
-      clearInterval(fastPoll);
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', refreshPanels);
+      bodyObserver?.disconnect();
       engine.teardown();
       engineRef.current = null;
     };

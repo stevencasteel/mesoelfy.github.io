@@ -1,6 +1,26 @@
 import { AudioContextManager } from './AudioContextManager';
 import { getAmbienceFilterHz, getAmbiencePanFreq, getAmbienceModFreq, getAmbienceModDepth, getAmbienceStereoGain, generateImpulseResponse } from '../AudioMath';
 
+export interface MixerAudioSettings {
+  master: boolean;
+  music: boolean;
+  sfx: boolean;
+  ambience: boolean;
+  volumeMaster: number;
+  volumeMusic: number;
+  volumeSfx: number;
+  volumeAmbience: number;
+  ambFilter?: number;
+  ambSpeed?: number;
+  ambWidth?: number;
+  ambModSpeed?: number;
+  ambModDepth?: number;
+  fxReverbMix?: number;
+  fxDelayMix?: number;
+  fxDelayTime?: number;
+  fxDelayFeedback?: number;
+}
+
 export class AudioMixer {
   public masterGain!: GainNode;
   public sfxGain!: GainNode;
@@ -24,12 +44,14 @@ export class AudioMixer {
   private ctxManager: AudioContextManager;
   private _targetMusicVol: number = 0;
   private _isMusicMuted: boolean = true;
+  private _lastMasterFilterFreq: number = 20000;
   private readonly MAX_FREQ = 20000;
   private readonly MIN_FREQ = 350;
 
   constructor(manager: AudioContextManager) { this.ctxManager = manager; }
 
   public init() {
+    if (this.masterGain) return;
     const ctx = this.ctxManager.ctx;
     if (!ctx) return;
     this.masterGain = ctx.createGain();
@@ -42,6 +64,7 @@ export class AudioMixer {
     this.masterFilter = ctx.createBiquadFilter();
     this.masterFilter.type = 'lowpass';
     this.masterFilter.frequency.value = this.MAX_FREQ;
+    this._lastMasterFilterFreq = this.MAX_FREQ;
     this.compressor = ctx.createDynamicsCompressor();
     this.analyser = ctx.createAnalyser();
     this.compressor.threshold.value = -12; 
@@ -87,7 +110,7 @@ export class AudioMixer {
     this.ambienceLFO.start(); this.ambienceDepthLFO.start();
   }
 
-  public updateVolumes(settings: any) {
+  public updateVolumes(settings: MixerAudioSettings) {
     if (!this.masterGain) return;
     this._isMusicMuted = !settings.music;
     this._targetMusicVol = this._isMusicMuted ? 0 : (settings.volumeMusic * 0.25);
@@ -122,6 +145,7 @@ export class AudioMixer {
   public updateMasterFilter(integrity: number, transitionTime: number = 0.05) {
       if (!this.masterFilter) return;
       const ctx = this.ctxManager.ctx;
+      if (!ctx) return;
       
       const YELLOW_START = 0.6; 
       const RED_START = 0.3;    
@@ -130,7 +154,7 @@ export class AudioMixer {
 
       let intensity = 0;
 
-      if (!ctx || integrity >= 1.0) {
+      if (integrity >= 1.0) {
           intensity = 0;
       } else if (integrity > YELLOW_START) {
           intensity = 0;
@@ -145,8 +169,15 @@ export class AudioMixer {
       }
 
       const targetFreq = this.MAX_FREQ * Math.pow(FLOOR_FREQ / this.MAX_FREQ, intensity);
-      this.masterFilter.frequency.setTargetAtTime(targetFreq, ctx ? ctx.currentTime : 0, transitionTime);
+      if (Math.abs(targetFreq - this._lastMasterFilterFreq) < 0.5) return;
+
+      this._lastMasterFilterFreq = targetFreq;
+      this.masterFilter.frequency.setTargetAtTime(targetFreq, ctx.currentTime, transitionTime);
   }
 
-  public getByteFrequencyData(array: Uint8Array) { if (this.analyser) this.analyser.getByteFrequencyData(array); }
+  public getByteFrequencyData(array: Uint8Array) {
+    if (this.analyser) {
+      this.analyser.getByteFrequencyData(array as Uint8Array<ArrayBuffer>);
+    }
+  }
 }

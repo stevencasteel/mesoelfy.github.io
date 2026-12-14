@@ -1,4 +1,4 @@
-import { useRef, useLayoutEffect } from 'react';
+import { useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RenderBuffer } from '@/engine/graphics/RenderBuffer';
@@ -22,27 +22,34 @@ export const InstancedActor = ({
     renderKey 
 }: InstancedActorProps) => {
   const meshRef = useRef<THREE.InstancedMesh>(null);
+
+  // Clone geometry so attaching per-actor instanced attributes never mutates shared AssetService geometry
+  const localGeometry = useMemo(() => {
+    const cloned = geometry.clone();
+    cloned.setAttribute(
+      'spawnProgress',
+      new THREE.InstancedBufferAttribute(new Float32Array(maxCount), 1)
+    );
+    return cloned;
+  }, [geometry, maxCount]);
+
+  useEffect(() => {
+    return () => {
+      localGeometry.dispose();
+    };
+  }, [localGeometry]);
   
   useLayoutEffect(() => {
-    if (meshRef.current) {
-        // Ensure instanceColor exists on the mesh
-        if (!meshRef.current.instanceColor) {
-             meshRef.current.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(maxCount * 3), 3);
-        }
-        
-        // Attach custom attributes to the CURRENT geometry
-        meshRef.current.geometry.setAttribute(
-            'spawnProgress', 
-            new THREE.InstancedBufferAttribute(new Float32Array(maxCount), 1)
-        );
+    if (meshRef.current && !meshRef.current.instanceColor) {
+      meshRef.current.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(maxCount * 3), 3);
     }
-  }, [maxCount, geometry]);
+  }, [maxCount, localGeometry]);
 
   useFrame(() => {
     if (!meshRef.current || !renderKey) return;
 
     const group = RenderBuffer.getGroup(renderKey);
-    const count = group.count;
+    const count = Math.min(group.count, maxCount);
     const buffer = group.buffer;
 
     if (count === 0) {
@@ -115,19 +122,29 @@ export const InstancedActor = ({
         spawnArray[i] = buffer[offset + RenderOffset.SPAWN_PROGRESS];
     }
 
-    // Flag WebGL to upload the arrays to the GPU
+    // Flag WebGL to upload only the active slice of each instanced attribute
     meshRef.current.count = count;
+
+    meshRef.current.instanceMatrix.clearUpdateRanges();
+    meshRef.current.instanceMatrix.addUpdateRange(0, count * 16);
     meshRef.current.instanceMatrix.needsUpdate = true;
-    if (meshRef.current.instanceColor) meshRef.current.instanceColor.needsUpdate = true;
+
+    if (meshRef.current.instanceColor) {
+        meshRef.current.instanceColor.clearUpdateRanges();
+        meshRef.current.instanceColor.addUpdateRange(0, count * 3);
+        meshRef.current.instanceColor.needsUpdate = true;
+    }
+
+    spawnAttr.clearUpdateRanges();
+    spawnAttr.addUpdateRange(0, count);
     spawnAttr.needsUpdate = true;
   });
 
   return (
     <instancedMesh 
       ref={meshRef} 
-      args={[geometry, material, maxCount]} 
+      args={[localGeometry, material, maxCount]} 
       frustumCulled={false}
-      pointerEvents="none" 
     />
   );
 };

@@ -11,6 +11,8 @@ export class TimeSystem implements IGameSystem {
   private frames: number = 0;
   private lastFpsTime: number = 0;
 
+  private scaleTimeout: ReturnType<typeof setTimeout> | null = null;
+
   constructor() {
     this.reset();
   }
@@ -40,10 +42,19 @@ export class TimeSystem implements IGameSystem {
   }
 
   teardown(): void {
+    this.clearScaleTimeout();
     this.reset();
   }
 
+  private clearScaleTimeout() {
+    if (this.scaleTimeout !== null) {
+      clearTimeout(this.scaleTimeout);
+      this.scaleTimeout = null;
+    }
+  }
+
   private reset() {
+    this.clearScaleTimeout();
     this.timeScale = 1.0;
     this.elapsedTime = 0;
     this.freezeTimer = 0;
@@ -53,9 +64,11 @@ export class TimeSystem implements IGameSystem {
   }
   
   public setScale(scale: number, duration?: number) {
+    this.clearScaleTimeout();
     this.timeScale = scale;
     if (duration) {
-      setTimeout(() => {
+      this.scaleTimeout = setTimeout(() => {
+        this.scaleTimeout = null;
         this.timeScale = 1.0;
       }, duration * 1000);
     }

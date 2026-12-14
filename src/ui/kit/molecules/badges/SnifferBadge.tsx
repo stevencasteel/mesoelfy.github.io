@@ -11,7 +11,7 @@ interface SnifferBadgeProps {
   onHoverCost: (cost: number | null) => void;
 }
 
-const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, onHoverCost, color = "bg-latent-purple", text = "text-latent-purple" }: any) => (
+const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, onHoverCost, color = "bg-latent-purple", text = "text-latent-purple-light" }: any) => (
     <div className="flex h-10 w-full bg-black/40 border border-white/5 relative group overflow-hidden">
         <UpgradeButton 
             path={path}
@@ -47,11 +47,9 @@ const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, on
 );
 
 export const SnifferBadge = memo(({ isPanelDead, onHoverCost }: SnifferBadgeProps) => {
-  const { sniffer, upgradePoints, selectUpgrade } = useGameStore(state => ({
-    sniffer: state.sniffer,
-    upgradePoints: state.upgradePoints,
-    selectUpgrade: state.selectUpgrade
-  }));
+  const sniffer = useGameStore((s) => s.sniffer);
+  const upgradePoints = useGameStore((s) => s.upgradePoints);
+  const selectUpgrade = useGameStore((s) => s.selectUpgrade);
 
   const handleUpgrade = useCallback((path: any, e: React.MouseEvent) => {
     if (isPanelDead || upgradePoints <= 0) return;
@@ -68,10 +66,10 @@ export const SnifferBadge = memo(({ isPanelDead, onHoverCost }: SnifferBadgeProp
         
         {/* Header */}
         <div className="flex items-center justify-between pl-1 border-l-2 border-latent-purple">
-            <h3 className="text-sm font-header font-black text-latent-purple tracking-widest uppercase ml-2">
+            <h3 className="text-sm font-header font-black text-latent-purple-light tracking-widest uppercase ml-2">
                 SNIFFER
             </h3>
-            <Radar size={14} className="text-latent-purple opacity-50" />
+            <Radar size={14} className="text-latent-purple-light opacity-70" />
         </div>
 
         {/* Capacity Row */}

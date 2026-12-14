@@ -1,5 +1,5 @@
 import { useStore } from '@/engine/state/global/useStore';
-import { AUDIO_MANIFEST } from '@/engine/config/assets/AudioManifest';
+import { AUDIO_MANIFEST, CORE_AUDIO_KEYS, LAB_AUDIO_KEYS } from '@/engine/config/assets/AudioManifest';
 import { IAudioService } from '@/engine/interfaces';
 import { AudioContextManager } from './modules/AudioContextManager';
 import { AudioSynthesizer } from './modules/AudioSynthesizer';
@@ -17,22 +17,44 @@ export class AudioServiceImpl implements IAudioService {
   private voices = new VoiceManager(this.ctxManager, this.bank, this.mixer);
   
   public isReady = false;
+  private initPromise: Promise<void> | null = null;
+  private labSoundsPromise: Promise<void> | null = null;
+  private interactionListenersAttached = false;
   private hasInteracted = false; 
   private _autoStartAmbience = false; 
   private genQueue: AudioKey[] = [];
   private isGenerating = false;
+  private generatingPromises = new Map<AudioKey, Promise<void>>();
   private pendingSounds: { key: AudioKey, pan: number }[] = [];
 
-  public async init() {
-    if (this.isReady) { this.ctxManager.resume(); return; }
+  public init(): Promise<void> {
+    if (this.isReady) {
+      this.ctxManager.resume();
+      return Promise.resolve();
+    }
+    if (this.initPromise) {
+      return this.initPromise;
+    }
+
+    this.initPromise = this.performInit().catch((err) => {
+      this.initPromise = null;
+      throw err;
+    });
+    return this.initPromise;
+  }
+
+  private async performInit(): Promise<void> {
     const ctx = this.ctxManager.init();
-    if (!ctx) return;
+    if (!ctx) {
+      this.initPromise = null;
+      return;
+    }
     this.mixer.init();
     this.updateVolumes();
     
     await this.generateList(CRITICAL_SOUNDS);
-    const allKeys = Object.keys(AUDIO_MANIFEST) as AudioKey[];
-    this.genQueue = allKeys.filter(k => !this.bank.has(k));
+    // Only pre-generate core sounds at boot; LAB_RESOURCES are deferred until requested
+    this.genQueue = (CORE_AUDIO_KEYS as AudioKey[]).filter(k => !this.bank.has(k));
     this.processQueue();
     this.setupGlobalInteraction();
     this.isReady = true;
@@ -43,16 +65,39 @@ export class AudioServiceImpl implements IAudioService {
     if (this._autoStartAmbience) this.playAmbience('ambience_core');
   }
 
+  public ensureLabSounds(): Promise<void> {
+    if (this.labSoundsPromise) return this.labSoundsPromise;
+    const missing = (LAB_AUDIO_KEYS as AudioKey[]).filter(k => !this.bank.has(k));
+    if (missing.length === 0) return Promise.resolve();
+
+    this.labSoundsPromise = this.generateList(missing).catch((err) => {
+      this.labSoundsPromise = null;
+      throw err;
+    });
+    return this.labSoundsPromise;
+  }
+
   private async generateList(keys: AudioKey[]) {
       await Promise.all(keys.map(key => this.generateSingle(key)));
   }
 
-  private async generateSingle(key: AudioKey) {
-      if (this.bank.has(key)) return;
+  private generateSingle(key: AudioKey): Promise<void> {
+      if (this.bank.has(key)) return Promise.resolve();
+      const existing = this.generatingPromises.get(key);
+      if (existing) return existing;
+
       const recipe = AUDIO_MANIFEST[key];
-      if (!recipe) return;
-      const buffer = await AudioSynthesizer.generate(recipe);
-      if (buffer) this.bank.add(key, buffer);
+      if (!recipe) return Promise.resolve();
+
+      const promise = AudioSynthesizer.generate(recipe)
+        .then((buffer) => {
+          if (buffer) this.bank.add(key, buffer);
+        })
+        .finally(() => {
+          this.generatingPromises.delete(key);
+        });
+      this.generatingPromises.set(key, promise);
+      return promise;
   }
 
   private processQueue() {
@@ -68,6 +113,9 @@ export class AudioServiceImpl implements IAudioService {
   }
 
   private setupGlobalInteraction() {
+      if (this.interactionListenersAttached || typeof window === 'undefined') return;
+      this.interactionListenersAttached = true;
+
       const wakeUp = () => {
           if (this.hasInteracted) return;
           this.hasInteracted = true; 
@@ -78,6 +126,16 @@ export class AudioServiceImpl implements IAudioService {
       };
       window.addEventListener('pointerdown', wakeUp);
       window.addEventListener('keydown', wakeUp);
+  }
+
+  public async suspend(): Promise<void> {
+      this.voices.pauseMusic();
+      await this.ctxManager.suspend();
+  }
+
+  public async resume(): Promise<void> {
+      await this.ctxManager.resume();
+      this.voices.resumeMusic();
   }
 
   public updateVolumes() {

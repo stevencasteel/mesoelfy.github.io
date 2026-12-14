@@ -1,19 +1,24 @@
-import { MiniCrystalCanvas } from '@/ui/sim/props/MiniCrystalCanvas';
+import dynamic from 'next/dynamic';
 import { Unplug } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useGameStream } from '@/ui/hooks/useGameStream';
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { UI_METRICS, UI_COLORS } from '@/engine/config/constants/UIConstants';
 import { useInteractionZone } from '@/ui/sim/hooks/useInteractionZone';
 
-interface VitalsRingProps {
-  health: number;
-  maxHealth: number;
-  isDead: boolean;
-  level: number;
+const MiniCrystalCanvas = dynamic(
+  () => import('@/ui/sim/props/MiniCrystalCanvas').then((m) => m.MiniCrystalCanvas),
+  { ssr: false }
+);
+
+export interface VitalsRingProps {
+  health?: number;
+  maxHealth?: number;
+  isDead?: boolean;
+  level?: number;
 }
 
-export const VitalsRing = ({ health, maxHealth, isDead, level }: VitalsRingProps) => {
+export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false, level = 1 }: VitalsRingProps) => {
   const containerRef = useInteractionZone('crystal');
   const levelRef = useRef<SVGTSpanElement>(null);
   
@@ -27,10 +32,10 @@ export const VitalsRing = ({ health, maxHealth, isDead, level }: VitalsRingProps
 
   const updateHPUI = () => {
     if (!containerRef.current) return;
-    const ratio = Math.max(0, Math.min(1, hpRef.current / maxHpRef.current));
+    const ratio = maxHpRef.current > 0 ? Math.max(0, Math.min(1, hpRef.current / maxHpRef.current)) : 0;
     containerRef.current.style.setProperty('--hp-progress', ratio.toString());
     
-    let color = UI_COLORS.HP_SAFE; 
+    let color: string = UI_COLORS.HP_SAFE; 
     if (ratio < UI_METRICS.VITALS.THRESHOLD_CRITICAL) color = UI_COLORS.HP_CRIT;      
     else if (ratio < UI_METRICS.VITALS.THRESHOLD_WARNING) color = UI_COLORS.HP_WARN; 
     
@@ -74,7 +79,7 @@ export const VitalsRing = ({ health, maxHealth, isDead, level }: VitalsRingProps
         style={{
             '--hp-max': circHp,
             '--xp-max': circXp,
-            '--hp-progress': health / maxHealth,
+            '--hp-progress': maxHealth > 0 ? health / maxHealth : 1,
             '--xp-progress': 0,
             '--hp-color': UI_COLORS.HP_SAFE
         } as React.CSSProperties}
@@ -131,11 +136,13 @@ export const VitalsRing = ({ health, maxHealth, isDead, level }: VitalsRingProps
           
           <defs><path id="levelCurve" d="M 25,80 A 55,55 0 0,0 135,80" /></defs>
           <text fontSize="10" fontFamily="monospace" fontWeight="bold" letterSpacing="3" fill={UI_COLORS.XP_BAR} style={{ filter: `drop-shadow(0 0 2px ${UI_COLORS.XP_BAR})` }}>
-              <textPath href="#levelCurve" startOffset="50%" textAnchor="middle" side="right">
+              <textPath href="#levelCurve" startOffset="50%" textAnchor="middle">
                   <tspan ref={levelRef}>LVL_{level.toString().padStart(2, '0')}</tspan>
               </textPath>
           </text>
         </svg>
     </div>
   );
-};
+});
+
+VitalsRing.displayName = 'VitalsRing';

@@ -89,24 +89,27 @@ export class CollisionSystem implements IGameSystem {
           );
       }
 
-      const circle = cA.shape === 'CIRCLE' ? { t: tA, c: cA } : { t: tB, c: cB };
-      const box = cA.shape === 'BOX' ? { t: tA, c: cA } : { t: tB, c: cB };
+      const isACircle = cA.shape === 'CIRCLE';
+      const circleT = isACircle ? tA : tB;
+      const circleC = isACircle ? cA : cB;
+      const boxT = isACircle ? tB : tA;
+      const boxC = isACircle ? cB : cA;
 
-      const boxHalfW = box.c.width / 2;
-      const boxHalfH = box.c.height / 2;
+      const boxHalfW = boxC.width / 2;
+      const boxHalfH = boxC.height / 2;
 
-      const distX = Math.abs(circle.t.x - box.t.x);
-      const distY = Math.abs(circle.t.y - box.t.y);
+      const distX = Math.abs(circleT.x - boxT.x);
+      const distY = Math.abs(circleT.y - boxT.y);
 
-      if (distX > (boxHalfW + circle.c.radius)) return false;
-      if (distY > (boxHalfH + circle.c.radius)) return false;
+      if (distX > (boxHalfW + circleC.radius)) return false;
+      if (distY > (boxHalfH + circleC.radius)) return false;
 
       if (distX <= boxHalfW) return true; 
       if (distY <= boxHalfH) return true;
 
       const dx = distX - boxHalfW;
       const dy = distY - boxHalfH;
-      return (dx*dx + dy*dy <= (circle.c.radius * circle.c.radius));
+      return (dx*dx + dy*dy <= (circleC.radius * circleC.radius));
   }
 
   teardown(): void {}

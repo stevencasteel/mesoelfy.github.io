@@ -9,12 +9,18 @@ import { GameStream, StreamKey } from '@/engine/state/GameStream';
 
 const MAX_PANEL_HEALTH = 100;
 
+export interface PanelStateRecord {
+  id: PanelId;
+  health: number;
+  isDestroyed: boolean;
+}
+
 export interface UISlice {
-  panels: Record<string, { id: PanelId, health: number, isDestroyed: boolean, element?: HTMLElement }>;
+  panels: Record<string, PanelStateRecord>;
   interactionTarget: PanelId | null;
   availableUpgrades: UpgradeOption[];
 
-  registerPanel: (id: PanelId, element: HTMLElement) => void;
+  registerPanel: (id: PanelId, element?: HTMLElement) => void;
   unregisterPanel: (id: PanelId) => void;
   setInteractionTarget: (id: PanelId | null) => void;
   
@@ -29,7 +35,7 @@ export interface UISlice {
 const getStreamKey = (id: PanelId): StreamKey => `PANEL_HEALTH_${id.toUpperCase()}` as StreamKey;
 const getDeadKey = (id: PanelId): StreamKey => `PANEL_DEAD_${id.toUpperCase()}` as StreamKey;
 
-const calculateIntegrity = (panels: Record<string, { health: number, isDestroyed: boolean }>) => {
+const calculateIntegrity = (panels: Record<string, { health: number; isDestroyed: boolean }>) => {
     let current = 0;
     let max = 0;
     const values = Object.values(panels);
@@ -42,7 +48,7 @@ const calculateIntegrity = (panels: Record<string, { health: number, isDestroyed
     return max > 0 ? (current / max) * 100 : 100;
 };
 
-const updateIntegrity = (state: GameState, panels: any) => {
+const updateIntegrity = (state: GameState, panels: Record<string, PanelStateRecord>) => {
     const integrity = calculateIntegrity(panels);
     GameStream.set('SYSTEM_INTEGRITY', integrity);
     state.setSystemIntegrity(integrity);
@@ -53,7 +59,8 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
   interactionTarget: null,
   availableUpgrades: [],
 
-  registerPanel: (id, element) => {
+  registerPanel: (id, _element) => {
+      void _element;
       set((state) => {
           const existing = state.panels[id];
           const isDead = existing ? existing.isDestroyed : false;
@@ -62,9 +69,9 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
           GameStream.set(getStreamKey(id), hp);
           GameStream.set(getDeadKey(id), isDead ? 1 : 0);
 
-          const panels = { 
+          const panels: Record<string, PanelStateRecord> = { 
               ...state.panels, 
-              [id]: { id, element, health: hp, isDestroyed: isDead } 
+              [id]: { id, health: hp, isDestroyed: isDead } 
           };
           updateIntegrity(state as GameState, panels);
           return { panels };
@@ -87,7 +94,7 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
 
       const wasDestroyed = panel.isDestroyed;
       let newHealth = panel.health;
-      let newDestroyed = panel.isDestroyed;
+      let newDestroyed: boolean = panel.isDestroyed;
 
       newHealth = Math.min(MAX_PANEL_HEALTH, newHealth + amount);
       GameStream.set(getStreamKey(id), newHealth);
@@ -122,7 +129,7 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
       const source = options?.source;
 
       let newHealth = Math.max(0, panel.health - amount);
-      let newDestroyed = panel.isDestroyed;
+      let newDestroyed: boolean = panel.isDestroyed;
 
       GameStream.set(getStreamKey(id), newHealth);
 

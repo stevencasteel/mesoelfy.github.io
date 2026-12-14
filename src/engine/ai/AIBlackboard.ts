@@ -17,4 +17,5 @@ export interface AIBlackboard {
   roamTargetX?: number;
   roamTargetY?: number;
   chargingProjectileId?: number; // New field for Hunter charge
+  treeState?: Record<string, number>;
 }

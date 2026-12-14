@@ -12,6 +12,7 @@ export interface SoundDef {
   attack?: number; 
   fm?: { modFreq: number; modIndex: number; modType: OscillatorType; };
   tremolo?: { rate: number; depth: number; wave?: OscillatorType; };
+  loop?: boolean;
   label: string;
   category: 'UI' | 'COMBAT' | 'AMBIENCE' | 'LAB_RESOURCES';
 }
@@ -44,7 +45,7 @@ export const AUDIO_MANIFEST: Record<string, SoundDef> = {
   'loop_reboot': { type: 'oscillator', wave: 'sine', frequency: [100, 200], duration: 0.2, volume: 0.6, pitchVariance: 0, label: 'Reboot Loop', category: 'AMBIENCE' },
   'loop_warning': { type: 'oscillator', wave: 'sine', frequency: [55, 55], duration: 0.8, volume: 0.7, pitchVariance: 0, attack: 0.03, fm: { modType: 'sine', modFreq: 10, modIndex: 25 }, label: 'Low Health', category: 'AMBIENCE' },
   'loop_drill': { type: 'noise', frequency: [0,0], filter: [300, 50], duration: 0.25, volume: 0.5, pitchVariance: 50, distortion: 60, label: 'Drill Grind', category: 'COMBAT' },
-  'ambience_core': { type: 'noise', frequency: [0,0], filter: [800, 800], duration: 40.0, volume: 0.24, pitchVariance: 0, label: 'Core Hum', category: 'AMBIENCE' },
+  'ambience_core': { type: 'noise', frequency: [0,0], filter: [800, 800], duration: 5.0, volume: 0.24, pitchVariance: 0, loop: true, label: 'Core Hum', category: 'AMBIENCE' },
   'fx_boot_sequence': { type: 'noise', frequency: [0, 0], filter: [1500, 50], duration: 2.0, volume: 0.6, pitchVariance: 0, distortion: 30, label: 'Boot Up', category: 'AMBIENCE' },
 
   // --- LAB RESOURCES: SYNTHETIC RISERS ---
@@ -73,3 +74,11 @@ export const AUDIO_MANIFEST: Record<string, SoundDef> = {
   'syn_alarm_chirp': { type: 'oscillator', wave: 'sawtooth', frequency: [400, 50], duration: 0.3, volume: 0.3, pitchVariance: 50, distortion: 100, label: 'Alarm Chirp', category: 'LAB_RESOURCES' },
   'syn_alert_pulse': { type: 'oscillator', wave: 'square', frequency: [400, 350], duration: 1.0, volume: 0.3, pitchVariance: 0, fm: { modType: 'square', modFreq: 8, modIndex: 50 }, label: 'Alert Pulse', category: 'LAB_RESOURCES' }
 };
+
+export const CORE_AUDIO_KEYS = Object.keys(AUDIO_MANIFEST).filter(
+  (key) => AUDIO_MANIFEST[key].category !== 'LAB_RESOURCES'
+);
+
+export const LAB_AUDIO_KEYS = Object.keys(AUDIO_MANIFEST).filter(
+  (key) => AUDIO_MANIFEST[key].category === 'LAB_RESOURCES'
+);

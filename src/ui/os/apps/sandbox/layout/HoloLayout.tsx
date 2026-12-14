@@ -4,14 +4,13 @@ import { HoloHeader } from './HoloHeader';
 import { useStore } from '@/engine/state/global/useStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { Power } from 'lucide-react';
-import { clsx } from 'clsx';
 
 interface HoloLayoutProps {
   children: ReactNode;
 }
 
 export const HoloLayout = ({ children }: HoloLayoutProps) => {
-  const { resetApplication } = useStore();
+  const resetApplication = useStore((s) => s.resetApplication);
 
   const handleExit = () => {
       AudioSystem.playSound('ui_menu_close');
@@ -27,6 +26,7 @@ export const HoloLayout = ({ children }: HoloLayoutProps) => {
             <div className="flex justify-between items-end px-4 pb-0 bg-gradient-to-r from-service-cyan/5 to-transparent">
                 <HoloNav />
                 <button 
+                    type="button"
                     onClick={handleExit}
                     onMouseEnter={() => AudioSystem.playHover()}
                     className="group relative flex items-center gap-3 px-6 py-3 text-[10px] font-bold tracking-widest text-critical-red hover:text-black transition-all overflow-hidden border-t border-x border-critical-red/20 hover:border-critical-red rounded-t-sm mb-[-1px]"
@@ -46,10 +46,10 @@ export const HoloLayout = ({ children }: HoloLayoutProps) => {
         </div>
         
         {/* --- DECORATIVE HUD ELEMENTS --- */}
-        <div className="absolute bottom-4 left-4 text-[9px] text-service-cyan/40 font-mono pointer-events-none">
-            COORD: {Math.random().toFixed(4)} // {Math.random().toFixed(4)}
+        <div className="absolute bottom-4 left-4 text-[9px] text-service-cyan/60 font-mono pointer-events-none">
+            COORD: 0.4096 // 0.8192
         </div>
-        <div className="absolute bottom-4 right-4 text-[9px] text-service-cyan/40 font-mono pointer-events-none flex items-center gap-2">
+        <div className="absolute bottom-4 right-4 text-[9px] text-service-cyan/60 font-mono pointer-events-none flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-service-cyan/50 animate-pulse" />
             LIVE_FEED
         </div>

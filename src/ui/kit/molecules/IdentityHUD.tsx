@@ -1,5 +1,5 @@
 import { useGameStore } from '@/engine/state/game/useGameStore';
-import { useStreamValue } from '@/ui/hooks/useStreamValue';
+import { useGameStream } from '@/ui/hooks/useGameStream';
 import { clsx } from 'clsx';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { VitalsRing } from '@/ui/kit/atoms/VitalsRing';
@@ -29,7 +29,7 @@ const PointCounter = ({ value, isActive }: { value: number, isActive: boolean })
     }, [value, count]);
 
     const colors = {
-        none: isActive ? PALETTE.GREEN.PRIMARY : '#555', // Dim grey when inactive
+        none: isActive ? PALETTE.GREEN.PRIMARY : '#9CA3AF',
         up: '#7FF65F', 
         down: PALETTE.RED.CRITICAL
     };
@@ -50,16 +50,15 @@ const PointCounter = ({ value, isActive }: { value: number, isActive: boolean })
 };
 
 export const IdentityHUD = () => {
-  const hp = useStreamValue('PLAYER_HEALTH');
-  const maxHp = useStreamValue('PLAYER_MAX_HEALTH');
-  const xp = useStreamValue('XP');
-  const nextXp = useStreamValue('XP_NEXT');
-  const level = useStreamValue('LEVEL');
-  const rebootProgress = useStreamValue('PLAYER_REBOOT');
+  const [isPlayerDead, setIsPlayerDead] = useState(false);
+
+  useGameStream('PLAYER_HEALTH', (hp) => {
+    const dead = hp <= 0;
+    setIsPlayerDead((prev) => (prev === dead ? prev : dead));
+  });
 
   const panel = useGameStore(s => s.panels[PanelId.IDENTITY]);
   const isPanelDead = panel ? panel.isDestroyed : false;
-  const isPlayerDead = hp <= 0;
   
   const upgradePoints = useGameStore(s => s.upgradePoints);
   const hasPoints = upgradePoints > 0;
@@ -77,10 +76,10 @@ export const IdentityHUD = () => {
           <div className="flex flex-col gap-2 w-full">
                 {/* Badge Header */}
                 <div className={clsx("flex items-center justify-between pl-1 border-l-2 transition-colors duration-300", hasPoints ? "border-primary-green" : "border-white/20")}>
-                    <h3 className={clsx("text-xs font-header font-black tracking-widest uppercase ml-2 transition-colors duration-300", hasPoints ? "text-primary-green" : "text-gray-600")}>
+                    <h3 className={clsx("text-xs font-header font-black tracking-widest uppercase ml-2 transition-colors duration-300", hasPoints ? "text-primary-green" : "text-gray-400")}>
                         SYSTEM_RESOURCES
                     </h3>
-                    <Cpu size={14} className={clsx("transition-colors duration-300", hasPoints ? "text-primary-green opacity-50" : "text-gray-700")} />
+                    <Cpu size={14} className={clsx("transition-colors duration-300", hasPoints ? "text-primary-green opacity-50" : "text-gray-400")} />
                 </div>
 
                 {/* Data Row */}
@@ -92,7 +91,7 @@ export const IdentityHUD = () => {
 
                     {/* Right Content */}
                     <div className="flex-1 flex items-center justify-between px-3 relative">
-                        <span className={clsx("text-[9px] font-mono font-bold tracking-widest transition-colors duration-300", hasPoints ? "text-primary-green-dim group-hover:text-primary-green" : "text-gray-700")}>
+                        <span className={clsx("text-[9px] font-mono font-bold tracking-widest transition-colors duration-300", hasPoints ? "text-primary-green-dim group-hover:text-primary-green" : "text-gray-400")}>
                             AVAILABLE_PTS
                         </span>
                         
@@ -111,7 +110,7 @@ export const IdentityHUD = () => {
                                 )}
                             </AnimatePresence>
                             
-                            <div className={clsx("transition-all duration-500", hasPoints ? "opacity-100" : "opacity-30")}>
+                            <div className={clsx("transition-all duration-500", hasPoints ? "opacity-100" : "opacity-60")}>
                                 <PointCounter value={upgradePoints} isActive={hasPoints} />
                             </div>
                         </div>
@@ -129,7 +128,7 @@ export const IdentityHUD = () => {
       {/* RESTORED: justify-center and gap-8 for original layout feel, adapting only when space runs out */}
       <div className="flex-none flex items-center justify-center gap-2 md:gap-8 px-4 md:px-6 py-4 border-b border-primary-green/10 w-full overflow-visible">
           <RepairButton isPanelDead={isPanelDead} onHoverCost={handleCostHover} />
-          <VitalsRing health={hp} maxHealth={maxHp} xp={xp} xpToNext={nextXp} level={level} isDead={isPlayerDead} rebootProgress={rebootProgress} />
+          <VitalsRing isDead={isPlayerDead} />
           <PurgeButton isPanelDead={isPanelDead} onHoverCost={handleCostHover} />
       </div>
 

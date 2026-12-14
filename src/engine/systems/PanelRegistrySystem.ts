@@ -35,7 +35,7 @@ export class PanelRegistrySystem implements IPanelSystem {
             for (const entry of entries) {
                 for (const [id, el] of this.elements) {
                     if (el === entry.target) {
-                        this.syncEntity(id as PanelId, entry.contentRect);
+                        this.syncEntity(id as PanelId);
                         break;
                     }
                 }
@@ -104,7 +104,7 @@ export class PanelRegistrySystem implements IPanelSystem {
 
       this.entityMap.set(id, entity);
       this.registry.updateCache(entity);
-      this.syncEntity(id, element.getBoundingClientRect());
+      this.syncEntity(id);
   }
 
   public unregister(id: PanelId) {
@@ -123,12 +123,12 @@ export class PanelRegistrySystem implements IPanelSystem {
       }
   }
 
-  private syncEntity(id: PanelId, rect: DOMRect | { width: number, height: number }) {
+  private syncEntity(id: PanelId, rect?: DOMRect) {
       const entity = this.entityMap.get(id);
       const el = this.elements.get(id);
       if (!el) return;
 
-      const fullRect = el.getBoundingClientRect();
+      const fullRect = rect ?? el.getBoundingClientRect();
       const worldRect = ViewportHelper.domToWorld(id, fullRect);
       this.rectCache.set(id, worldRect);
 
@@ -146,12 +146,11 @@ export class PanelRegistrySystem implements IPanelSystem {
   }
 
   public refreshAll() { 
-      for (const [id, el] of this.elements) this.syncEntity(id as PanelId, el.getBoundingClientRect());
+      for (const id of this.elements.keys()) this.syncEntity(id as PanelId);
   }
   
   public refreshSingle(id: PanelId) { 
-      const el = this.elements.get(id);
-      if (el) this.syncEntity(id, el.getBoundingClientRect());
+      if (this.elements.has(id)) this.syncEntity(id);
   }
 
   public damagePanel(id: PanelId, amount: number, options?: DamageOptions) {
