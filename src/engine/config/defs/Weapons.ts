@@ -3,21 +3,21 @@ import { Tag } from '@/engine/ecs/types';
 import { PALETTE } from '@/engine/config/Palette';
 import { WeaponIDs } from '@/engine/config/Identifiers';
 
-const SPITTER_SCALE: [number, number, number] = [0.36, 0.36, 0.36];
-const SNIFFER_SCALE: [number, number, number] = [0.44, 0.44, 0.44];
+const SPITTER_SCALE: [number, number, number] = [0.30, 1.05, 0.30];
+const SNIFFER_SCALE: [number, number, number] = [0.38, 0.92, 0.38];
 
 export const WEAPONS: Record<string, WeaponDef> = {
   [WeaponIDs.PLAYER_SPITTER]: {
     id: WeaponIDs.PLAYER_SPITTER,
     damage: 1, speed: 50, life: 1.5,
-    visual: { model: 'SPHERE', color: '#9EFF66', scale: SPITTER_SCALE, material: 'PROJECTILE_PLAYER' },
+    visual: { model: 'SPHERE', color: '#5EFF9E', scale: SPITTER_SCALE, material: 'PROJECTILE_PLAYER' },
     behavior: { faceVelocity: true },
     tags: [Tag.PROJECTILE, Tag.PLAYER]
   },
   [WeaponIDs.PLAYER_SNIFFER]: {
     id: WeaponIDs.PLAYER_SNIFFER,
     damage: 1, speed: 24, life: 3.0,
-    visual: { model: 'SPHERE', color: '#00F0FF', scale: SNIFFER_SCALE, material: 'PROJECTILE_PLAYER' },
+    visual: { model: 'SPHERE', color: '#00F5FF', scale: SNIFFER_SCALE, material: 'PROJECTILE_PLAYER' },
     behavior: { faceVelocity: true, homing: true },
     tags: [Tag.PROJECTILE, Tag.PLAYER]
   },

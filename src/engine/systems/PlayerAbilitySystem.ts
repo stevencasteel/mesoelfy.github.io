@@ -17,6 +17,7 @@ import { EnemyTypes, WeaponIDs } from '@/engine/config/Identifiers';
 import { IdentityData } from '@/engine/ecs/components/IdentityData';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { FXCode } from '@/engine/signals/FastEventBus';
+import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
 import { InputSystem } from './InputSystem';
 import * as THREE from 'three';
 
@@ -25,12 +26,23 @@ const OVERDRIVE_DURATION = 5.5;
 const OVERDRIVE_HITSTOP_MS = 70;
 const OVERDRIVE_GHOST_DAEMONS = 2;
 const MAX_CLEAR_FX_BURSTS = 12;
+const DASH_SLIPSTREAM_DURATION = 0.35;
 
 interface PurgeState {
   active: boolean;
   shotsRemaining: number;
   currentAngle: number;
   accumulator: number;
+}
+
+interface DashSlipstreamState {
+  active: boolean;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  remaining: number;
+  duration: number;
 }
 
 export class PlayerAbilitySystem implements IGameSystem {
@@ -40,6 +52,15 @@ export class PlayerAbilitySystem implements IGameSystem {
     shotsRemaining: 0,
     currentAngle: 0,
     accumulator: 0,
+  };
+  private dashSlipstream: DashSlipstreamState = {
+    active: false,
+    fromX: 0,
+    fromY: 0,
+    toX: 0,
+    toY: 0,
+    remaining: 0,
+    duration: DASH_SLIPSTREAM_DURATION,
   };
   private tempColor = new THREE.Color();
 
@@ -83,6 +104,15 @@ export class PlayerAbilitySystem implements IGameSystem {
         const dashAngle = Math.hypot(dx, dy) > 0.001 ? Math.atan2(dy, dx) : 0;
         const midX = (p.fromX + p.toX) * 0.5;
         const midY = (p.fromY + p.toY) * 0.5;
+
+        // Store 0.35s electric cyan Phase Dash slipstream corridor for TelegraphBuffer
+        this.dashSlipstream.active = true;
+        this.dashSlipstream.fromX = p.fromX;
+        this.dashSlipstream.fromY = p.fromY;
+        this.dashSlipstream.toX = p.toX;
+        this.dashSlipstream.toY = p.toY;
+        this.dashSlipstream.remaining = DASH_SLIPSTREAM_DURATION;
+        this.dashSlipstream.duration = DASH_SLIPSTREAM_DURATION;
 
         this.events.emit(GameEvents.SHOCKWAVE, {
           x: p.toX,
@@ -129,6 +159,37 @@ export class PlayerAbilitySystem implements IGameSystem {
   update(delta: number, _time: number): void {
     if (!this.input) this.input = this.tryGetInput();
     if (!this.fastBus) this.fastBus = this.tryGetFastBus();
+
+    // Emit active Phase Dash slipstream corridor via TelegraphBuffer (after BehaviorSystem clears frame)
+    if (this.dashSlipstream.active) {
+      const s = this.dashSlipstream;
+      const t = Math.max(0, Math.min(1, s.remaining / s.duration));
+      const fade = Math.pow(t, 1.15);
+      if (Math.hypot(s.toX - s.fromX, s.toY - s.fromY) > 0.05) {
+        TelegraphBuffer.pushLane({
+          x1: s.fromX,
+          y1: s.fromY,
+          x2: s.toX,
+          y2: s.toY,
+          width: 1.35 * (0.55 + 0.45 * fade),
+          color: '#00F0FF',
+          opacity: 0.88 * fade,
+        });
+        TelegraphBuffer.pushTether({
+          x1: s.fromX,
+          y1: s.fromY,
+          x2: s.toX,
+          y2: s.toY,
+          color: '#00F0FF',
+          opacity: 1.0 * fade,
+        });
+      }
+      s.remaining -= delta;
+      if (s.remaining <= 0) {
+        s.active = false;
+        s.remaining = 0;
+      }
+    }
 
     // Poll Overdrive input (KeyQ or Middle-Click)
     const inputSys = this.input as Partial<InputSystem> | null;
@@ -449,6 +510,8 @@ export class PlayerAbilitySystem implements IGameSystem {
     this.purgeState.active = false;
     this.purgeState.shotsRemaining = 0;
     this.purgeState.accumulator = 0;
+    this.dashSlipstream.active = false;
+    this.dashSlipstream.remaining = 0;
     GameStream.set('OVERDRIVE_ACTIVE', 0);
     GameStream.set('PLAYER_PURGE_ACTIVE', 0);
   }

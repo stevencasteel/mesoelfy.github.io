@@ -22,10 +22,53 @@ interface ShockwaveSlot {
 }
 
 const RIPPLE_VERTEX_SHADER = /* glsl */ `
-  varying vec3 vWorldPos;
+  uniform float uScrollZ;
+  uniform float uTime;
+  uniform float uOverdrive;
+  uniform vec4 uOrigins[${MAX_RIPPLES}];   // xy = (worldX, worldZ), z = currentRadius, w = intensity * fade
+  uniform vec4 uParams[${MAX_RIPPLES}];    // x = ringWidth, y = progress (0..1), z = active (0/1), w = unused
+
+  varying vec3 vDisplacedPos;
+  varying vec2 vBaseFloorCoord;
+  varying float vWaveLift;
+
   void main() {
     vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-    vWorldPos = worldPosition.xyz;
+    vec2 origXZ = worldPosition.xz;
+
+    // Pass UN-displaced floor grid coordinates so lines visibly bend & curve in 3D space
+    vBaseFloorCoord = vec2(origXZ.x, origXZ.y - uScrollZ);
+
+    float dispY = 0.0;
+    vec2 dispXZ = vec2(0.0);
+
+    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+      if (uParams[i].z > 0.5) {
+        vec2 origin = uOrigins[i].xy;
+        float radius = uOrigins[i].z;
+        float energy = uOrigins[i].w;
+        float ringWidth = uParams[i].x;
+
+        vec2 diff = origXZ - origin;
+        float d = length(diff);
+        float delta = d - radius;
+        float wave = exp(-(delta * delta) / max(0.35, ringWidth * ringWidth * 1.15));
+
+        dispY += wave * energy * 1.25;
+        vec2 dir = d > 0.001 ? diff / d : vec2(0.0);
+        dispXZ += dir * delta * wave * energy * 0.36;
+      }
+    }
+
+    if (uOverdrive > 0.01) {
+      dispY += sin((origXZ.y - uScrollZ) * 0.55 - uTime * 6.5) * 0.16 * uOverdrive;
+    }
+
+    worldPosition.y += dispY;
+    worldPosition.xz += dispXZ;
+
+    vDisplacedPos = worldPosition.xyz;
+    vWaveLift = dispY;
     gl_Position = projectionMatrix * viewMatrix * worldPosition;
   }
 `;
@@ -37,23 +80,29 @@ const RIPPLE_FRAGMENT_SHADER = /* glsl */ `
   uniform vec4 uOrigins[${MAX_RIPPLES}];   // xy = (worldX, worldZ), z = currentRadius, w = intensity * fade
   uniform vec4 uParams[${MAX_RIPPLES}];    // x = ringWidth, y = progress (0..1), z = active (0/1), w = unused
   uniform vec3 uColors[${MAX_RIPPLES}];
-  varying vec3 vWorldPos;
 
-  float gridLine(vec2 coord, float size, float width) {
-    vec2 g = abs(fract(coord / size - 0.5) - 0.5) / (fwidth(coord / size) + 0.0001);
-    float line = min(g.x, g.y);
-    return 1.0 - min(line / width, 1.0);
-  }
+  varying vec3 vDisplacedPos;
+  varying vec2 vBaseFloorCoord;
+  varying float vWaveLift;
 
   void main() {
-    vec2 floorCoord = vec2(vWorldPos.x, vWorldPos.z - uScrollZ);
-    float cellMask = gridLine(floorCoord, 1.0, 1.45);
-    float sectionMask = gridLine(floorCoord, 5.0, 2.0);
-    float gridMask = clamp(cellMask * 0.65 + sectionMask * 1.15, 0.0, 1.25);
+    // Evaluate grid lines & intersection nodes in UN-displaced space so lines warp physically with 3D vertices
+    vec2 cellG = abs(fract(vBaseFloorCoord - 0.5) - 0.5) / (fwidth(vBaseFloorCoord) + 0.0001);
+    float cellMask = 1.0 - min(min(cellG.x, cellG.y) / 1.5, 1.0);
+    float cellNode = (1.0 - min(cellG.x / 1.85, 1.0)) * (1.0 - min(cellG.y / 1.85, 1.0));
+
+    vec2 secCoord = vBaseFloorCoord / 5.0;
+    vec2 secG = abs(fract(secCoord - 0.5) - 0.5) / (fwidth(secCoord) + 0.0001);
+    float sectionMask = 1.0 - min(min(secG.x, secG.y) / 2.2, 1.0);
+    float sectionNode = (1.0 - min(secG.x / 2.5, 1.0)) * (1.0 - min(secG.y / 2.5, 1.0));
+
+    float gridMask = clamp(cellMask * 0.78 + sectionMask * 1.28, 0.0, 1.45);
+    float nodeMask = clamp(cellNode * 0.90 + sectionNode * 1.40, 0.0, 1.55);
 
     // Distance fade matching the floor horizon
-    float camDist = length(vWorldPos.xz - vec2(0.0, 6.0));
+    float camDist = length(vDisplacedPos.xz - vec2(0.0, 6.0));
     float horizonFade = pow(clamp(1.0 - camDist / 48.0, 0.0, 1.0), 1.35);
+    float crestLiftBoost = 1.0 + clamp(vWaveLift * 0.35, 0.0, 0.85);
 
     vec3 accumColor = vec3(0.0);
     float accumAlpha = 0.0;
@@ -65,36 +114,38 @@ const RIPPLE_FRAGMENT_SHADER = /* glsl */ `
         float energy = uOrigins[i].w;
         float ringWidth = uParams[i].x;
 
-        float d = length(vWorldPos.xz - origin);
+        float d = length(vDisplacedPos.xz - origin);
         float delta = d - radius;
 
         // Crisp expanding wavefront + razor-sharp leading crest + inner echo ring
-        float wave = exp(-(delta * delta) / max(0.18, ringWidth * ringWidth * 0.65));
-        float sharpRing = exp(-(delta * delta) / max(0.06, ringWidth * ringWidth * 0.16)) * 0.75;
+        float wave = exp(-(delta * delta) / max(0.20, ringWidth * ringWidth * 0.72));
+        float sharpRing = exp(-(delta * delta) / max(0.06, ringWidth * ringWidth * 0.16)) * 0.88;
         float echoDelta = d - radius * 0.72;
-        float echo = exp(-(echoDelta * echoDelta) / max(0.25, ringWidth * ringWidth * 0.5)) * 0.48;
+        float echo = exp(-(echoDelta * echoDelta) / max(0.25, ringWidth * ringWidth * 0.52)) * 0.50;
 
         float signal = (wave + sharpRing + echo) * energy * horizonFade;
-        // Illuminate grid lines strongly + vivid translucent floor glow
-        float floorPresence = signal * (0.26 + gridMask * 1.35);
+        // Razor-crisp warped grid lines + vivid translucent energy sheet
+        float floorPresence = signal * (0.24 + gridMask * 1.48);
 
-        accumColor += uColors[i] * floorPresence * 2.1;
-        accumColor += vec3(1.0) * sharpRing * gridMask * energy * horizonFade * 0.65;
-        accumAlpha += floorPresence * 1.35;
+        accumColor += uColors[i] * floorPresence * 2.4 * crestLiftBoost;
+        // White-hot neon crest along warped grid lines & intersections
+        accumColor += vec3(1.0) * sharpRing * (gridMask * 0.72 + nodeMask * 1.15) * energy * horizonFade;
+        accumAlpha += floorPresence * 1.42;
       }
     }
 
     // Electric golden-cyan floor pulse whenever OVERDRIVE_ACTIVE > 0
     if (uOverdrive > 0.01) {
-      float waveZ = sin((vWorldPos.z - uScrollZ) * 0.65 - uTime * 7.5) * 0.5 + 0.5;
+      float waveZ = sin(vBaseFloorCoord.y * 0.65 - uTime * 7.5) * 0.5 + 0.5;
       float radialPulse = sin(camDist * 0.85 - uTime * 9.0) * 0.5 + 0.5;
       vec3 odCyan = vec3(0.0, 0.96, 1.0);
       vec3 odGold = vec3(1.0, 0.84, 0.15);
       vec3 odCol = mix(odCyan, odGold, radialPulse * 0.55);
-      float odSignal = uOverdrive * horizonFade * (0.28 + 0.48 * waveZ) * (0.14 + gridMask * 1.15);
+      float odSignal = uOverdrive * horizonFade * (0.28 + 0.48 * waveZ) * (0.14 + gridMask * 1.25);
 
-      accumColor += odCol * odSignal * 1.45;
-      accumAlpha += odSignal * 0.85;
+      accumColor += odCol * odSignal * 1.65;
+      accumColor += vec3(1.0) * nodeMask * uOverdrive * waveZ * horizonFade * 0.45;
+      accumAlpha += odSignal * 0.88;
     }
 
     if (accumAlpha < 0.004) discard;
@@ -358,7 +409,7 @@ export const WireframeFloor = () => {
         material={rippleMaterial}
         frustumCulled={false}
       >
-        <planeGeometry args={[84, 84]} />
+        <planeGeometry args={[84, 62, 112, 84]} />
       </mesh>
     </>
   );

@@ -15,12 +15,54 @@ import { ShaderLib } from '@/engine/graphics/ShaderLib';
 import { MATERIAL_IDS, GEOMETRY_IDS } from '@/engine/config/AssetKeys';
 import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { WEAPONS } from '@/engine/config/defs/Weapons';
-import { EnemyTypes } from '@/engine/config/Identifiers';
+import { EnemyTypes, WeaponIDs } from '@/engine/config/Identifiers';
 import { Uniforms } from '@/engine/graphics/Uniforms';
 import { PALETTE } from '@/engine/config/Palette';
 import { Tag } from '@/engine/ecs/types';
 
 let isRegistered = false;
+
+/**
+ * Sharp 8-triangle elongated tapered diamond prism laser bolt pointing along +Y.
+ * Uses smooth shared-vertex normals so the central spine burns white-hot while
+ * the beveled outer diamond blades blaze with saturated additive neon plasma.
+ */
+const createLaserBoltGeo = (): THREE.BufferGeometry => {
+  const geo = new THREE.BufferGeometry();
+  const positions = new Float32Array([
+    0.0,  0.65,  0.0,  // 0: razor forward nose
+    0.0, -0.65,  0.0,  // 1: long tapered tail tip
+    0.32, 0.12,  0.0,  // 2: right shoulder blade
+   -0.32, 0.12,  0.0,  // 3: left shoulder blade
+    0.0,  0.12,  0.14, // 4: front spine ridge
+    0.0,  0.12, -0.14, // 5: back spine ridge
+  ]);
+  const uvs = new Float32Array([
+    0.5, 1.0,
+    0.5, 0.0,
+    1.0, 0.6,
+    0.0, 0.6,
+    0.5, 0.6,
+    0.5, 0.6,
+  ]);
+  const indices = [
+    // Upper 4 forward nose facets (CCW outward)
+    0, 4, 2,
+    0, 3, 4,
+    0, 5, 3,
+    0, 2, 5,
+    // Lower 4 tapering tail facets (CCW outward)
+    1, 2, 4,
+    1, 4, 3,
+    1, 3, 5,
+    1, 5, 2,
+  ];
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+};
 
 export const registerAllAssets = () => {
   if (isRegistered) return;
@@ -61,17 +103,21 @@ export const registerAllAssets = () => {
   
   // Projectile Materials
   
-  // Player: 25% Distortion (opaque FrontSide)
+  // Player: blazing additive neon laser bolts (Geometry Wars style)
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_PLAYER, () => {
-      return MaterialFactory.create('MAT_SPITTER_PLAYER', {
+      const mat = MaterialFactory.create('MAT_SPITTER_PLAYER', {
           ...ShaderLib.presets.spitter_proto,
-          transparent: false,
+          transparent: true,
+          depthWrite: false,
           side: THREE.FrontSide,
           uniforms: {
-              [Uniforms.INTENSITY]: { value: 0.25 }, 
-              [Uniforms.SPEED]: { value: 2.0 }
+              [Uniforms.INTENSITY]: { value: 0.08 },
+              [Uniforms.SPEED]: { value: 2.5 }
           }
       });
+      mat.blending = THREE.AdditiveBlending;
+      mat.toneMapped = false;
+      return mat;
   });
 
   // Enemy Generic: 60% Distortion (opaque FrontSide)
@@ -157,6 +203,15 @@ export const registerAllAssets = () => {
   // Hunter high detail reduced from 12 (3,380 tris/bullet) to 2 (80 tris/bullet) for ~40x less vertex work.
   Object.values(WEAPONS).forEach(def => {
       const isEnemy = def.tags.includes(Tag.ENEMY);
+      const isLaserBolt =
+          def.id === WeaponIDs.PLAYER_SPITTER || def.id === WeaponIDs.PLAYER_SNIFFER;
+
+      if (isLaserBolt) {
+          AssetService.registerGenerator(`GEO_${def.id}_HIGH`, () => createLaserBoltGeo());
+          AssetService.registerGenerator(`GEO_${def.id}_LOW`, () => createLaserBoltGeo());
+          AssetService.registerGenerator(`GEO_${def.id}`, () => createLaserBoltGeo());
+          return;
+      }
       
       AssetService.registerGenerator(`GEO_${def.id}_HIGH`, () =>
           isEnemy ? new THREE.IcosahedronGeometry(0.5, 2) : new THREE.IcosahedronGeometry(0.5, 1)

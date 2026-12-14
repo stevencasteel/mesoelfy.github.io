@@ -63,7 +63,7 @@ export const VICTORY_BREATHER_SECONDS = 4.5;
 export const SPAWN_TELEGRAPH_SECONDS = 0.45;
 export const BOSS_TELEGRAPH_SECONDS = 0.85;
 export const CAP_DEFER_SECONDS = 0.5;
-export const BOSS_SPAWN_POS = { x: 0, y: 2.8 } as const;
+export const BOSS_SPAWN_POS = { x: 0, y: 2.6 } as const;
 
 export const DEFAULT_SCENARIO_MODIFIERS: Readonly<ScenarioModifiers> = {
   xpMult: 1.0,
@@ -191,8 +191,8 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
       {
         at: 0.0,
         type: EnemyTypes.SPLICER,
-        count: 3,
-        interval: 0.12,
+        count: 4,
+        interval: 0.08,
         formation: 'crossfire',
         telegraph: false,
       },
@@ -287,6 +287,14 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
         telegraph: false,
       },
       {
+        at: 0.0,
+        type: EnemyTypes.LEECH,
+        count: 2,
+        interval: 0.1,
+        formation: 'panel_raid',
+        telegraph: false,
+      },
+      {
         at: 0.05,
         type: EnemyTypes.DRILLER,
         count: 8,
@@ -295,15 +303,7 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
         telegraph: false,
       },
       {
-        at: 0.1,
-        type: EnemyTypes.LEECH,
-        count: 2,
-        interval: 0.15,
-        formation: 'panel_raid',
-        telegraph: false,
-      },
-      {
-        at: 0.3,
+        at: 0.2,
         type: EnemyTypes.MITOSIS,
         count: 3,
         interval: 0.15,

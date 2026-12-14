@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { clsx } from 'clsx';
 
@@ -9,6 +9,10 @@ const IDLE_MESSAGES = [
   "SYSTEM_MONITORING...", "SCANNING_LATENT_SECTORS...", "ENCRYPTION_ACTIVE...",
   "PACKET_STREAM_STABLE...", "PINGING_NEURAL_NET...", "RENDERING_CONTEXT...",
 ];
+
+const FALLBACK_LOG_TEXT = "SYSTEM_MONITORING...";
+
+type FooterLogType = 'info' | 'warn' | 'crit' | 'zen' | 'overdrive';
 
 export const Footer = () => {
   const commitHash = process.env.NEXT_PUBLIC_COMMIT_HASH || 'UNKNOWN';
@@ -26,7 +30,7 @@ export const Footer = () => {
   else if (isCritical) globalColor = "text-critical-red border-critical-red/30";
   else if (isWarning) globalColor = "text-alert-yellow border-alert-yellow/30";
 
-  const [log, setLog] = useState<{ text: string, type: 'info' | 'warn' | 'crit' | 'zen' }>({ text: "SYSTEM_ONLINE", type: 'info' });
+  const [log, setLog] = useState<{ text: string; type: FooterLogType }>({ text: "SYSTEM_ONLINE", type: 'info' });
   const lockUntilRef = useRef(0);
 
   useEffect(() => {
@@ -34,6 +38,11 @@ export const Footer = () => {
         const state = useGameStore.getState();
         if (state.systemIntegrity <= 0 && !state.isZenMode) return false;
         return Date.now() > lockUntilRef.current;
+    };
+
+    const isCombatActive = () => {
+        const state = useGameStore.getState();
+        return !state.isZenMode && state.systemIntegrity > 0;
     };
 
     const unsubHit = GameEventBus.subscribe(GameEvents.PLAYER_HIT, () => {
@@ -47,10 +56,46 @@ export const Footer = () => {
         lockUntilRef.current = Date.now() + 1500;
     });
     const unsubDestroy = GameEventBus.subscribe(GameEvents.PANEL_DESTROYED, (p) => {
-        if (useGameStore.getState().isZenMode) return;
-        if (useGameStore.getState().systemIntegrity <= 0) return;
+        if (!isCombatActive()) return;
         setLog({ text: `⚠ CRITICAL: SECTOR [${p.id.toUpperCase()}] OFFLINE ⚠`, type: 'crit' });
         lockUntilRef.current = Date.now() + 3000;
+    });
+    const unsubScenario = GameEventBus.subscribe(GameEvents.SCENARIO_CHANGED, (p) => {
+        if (!isCombatActive()) return;
+        const sectorTag = `SEC-${String(Math.max(1, Math.floor(p.sector || 1))).padStart(2, '0')}`;
+        const label = p.label.trim().toUpperCase();
+        const modifier = p.modifierLabel.trim().toUpperCase();
+        setLog({
+            text: `>> ${sectorTag} BREACH: ${label}${modifier ? ` // ${modifier}` : ''}`,
+            type: p.id === 'BOSS_OVERLORD' ? 'crit' : 'info',
+        });
+        lockUntilRef.current = Date.now() + 2000;
+    });
+    const unsubBossSpawn = GameEventBus.subscribe(GameEvents.BOSS_SPAWNED, (p) => {
+        if (!isCombatActive()) return;
+        const sectorTag = `SEC-${String(Math.max(1, Math.floor(p.sector || 1))).padStart(2, '0')}`;
+        setLog({
+            text: `>> KERNEL BREACH: DAEMON_OVERLORD DETECTED [${sectorTag} // HP:${Math.round(p.maxHp)}]`,
+            type: 'crit',
+        });
+        lockUntilRef.current = Date.now() + 2500;
+    });
+    const unsubBossPhase = GameEventBus.subscribe(GameEvents.BOSS_PHASE_CHANGED, (p) => {
+        if (!isCombatActive()) return;
+        const label = (p.label || `PHASE ${p.phase}`).trim().toUpperCase();
+        setLog({
+            text: `>> OVERLORD ESCALATION: ${label}`,
+            type: p.phase >= 3 ? 'crit' : 'warn',
+        });
+        lockUntilRef.current = Date.now() + 2200;
+    });
+    const unsubOverdrive = GameEventBus.subscribe(GameEvents.OVERDRIVE_ACTIVATED, (p) => {
+        if (!isCombatActive()) return;
+        setLog({
+            text: `>> OVERDRIVE SURGE ENGAGED // ${p.duration}S HYPER-CYCLE`,
+            type: 'overdrive',
+        });
+        lockUntilRef.current = Date.now() + 2000;
     });
     const unsubGameOver = GameEventBus.subscribe(GameEvents.GAME_OVER, () => {
         setLog({ text: "⚠ SYSTEM FAILURE // CONNECTION LOST ⚠", type: 'crit' });
@@ -63,38 +108,46 @@ export const Footer = () => {
     
     const interval = setInterval(() => {
         if (canUpdate() && !useGameStore.getState().isZenMode) {
-            setLog({ text: IDLE_MESSAGES[Math.floor(Math.random() * IDLE_MESSAGES.length)], type: 'info' });
+            setLog({ text: IDLE_MESSAGES[Math.floor(Math.random() * IDLE_MESSAGES.length)] || FALLBACK_LOG_TEXT, type: 'info' });
         }
     }, 4000);
 
     return () => {
-        unsubHit(); unsubDamage(); unsubDestroy(); unsubGameOver(); unsubZen();
+        unsubHit();
+        unsubDamage();
+        unsubDestroy();
+        unsubScenario();
+        unsubBossSpawn();
+        unsubBossPhase();
+        unsubOverdrive();
+        unsubGameOver();
+        unsubZen();
         clearInterval(interval);
     };
   }, []);
+
+  const displayText = log.text.trim() || FALLBACK_LOG_TEXT;
 
   return (
     <footer className={clsx("w-full h-8 border-t bg-black flex items-center justify-between px-4 z-40 shrink-0 text-[10px] font-mono overflow-hidden transition-colors duration-[2000ms]", globalColor)}>
       <div className="flex-1 flex items-center gap-2 overflow-hidden mr-4">
         <span className="shrink-0 font-bold">LOG:</span>
-        <AnimatePresence mode="wait">
-            <motion.span 
-                key={log.text} 
-                initial={{ opacity: 0, y: 5 }} 
-                animate={{ opacity: 1, y: 0 }} 
-                exit={{ opacity: 0, y: -5 }} 
-                transition={{ duration: 0.2 }} 
-                className={clsx(
-                    "whitespace-nowrap font-bold tracking-wider truncate", 
-                    isZenMode ? "text-purple-300 animate-pulse" :
-                    isGameOver || log.type === 'crit' ? "text-critical-red animate-pulse" : 
-                    log.type === 'warn' ? "text-alert-yellow" : 
-                    "text-primary-green"
-                )}
-            >
-                {log.text}
-            </motion.span>
-        </AnimatePresence>
+        <motion.span
+          key={displayText}
+          initial={{ opacity: 0.45, y: 2 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16 }}
+          className={clsx(
+            "whitespace-nowrap font-bold tracking-wider truncate",
+            isZenMode ? "text-purple-300 animate-pulse" :
+            isGameOver || log.type === 'crit' ? "text-critical-red animate-pulse" :
+            log.type === 'overdrive' ? "text-[#00F0FF]" :
+            log.type === 'warn' ? "text-alert-yellow" :
+            "text-primary-green"
+          )}
+        >
+          {displayText}
+        </motion.span>
       </div>
       <div className="flex items-center gap-2 shrink-0 opacity-50 hover:opacity-100 transition-opacity">
         <span>VER:</span>

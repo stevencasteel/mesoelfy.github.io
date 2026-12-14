@@ -104,21 +104,21 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   [EnemyTypes.SPLICER]: {
     id: EnemyTypes.SPLICER,
-    health: 5, damage: 6, score: 500, xp: 45,
+    health: 11, damage: 6, score: 500, xp: 45,
     ai: EnemyTypes.SPLICER,
     physics: { radius: 0.75, mass: 1.5, friction: 0.0 },
     visual: {
       model: 'CONE', color: PALETTE.MAGENTA.PRIMARY, scale: [1.35, 1.35, 1.35], material: 'ENEMY_BASE'
     },
     params: {
-      spawnDuration: 0.45,
+      spawnDuration: 0.25,
       anchorMinDist: 10.0,
       anchorMaxDist: 13.0,
       moveSpeed: 7.5,
-      lockDuration: 0.75,
-      lockedDuration: 0.45,
-      beamDuration: 0.28,
-      cooldownDuration: 1.1,
+      lockDuration: 0.55,
+      lockedDuration: 0.50,
+      beamDuration: 0.36,
+      cooldownDuration: 0.72,
       beamLength: 42.0,
       playerDamage: 4,
       panelDamage: 5
@@ -127,15 +127,15 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   [EnemyTypes.LEECH]: {
     id: EnemyTypes.LEECH,
-    health: 7, damage: 1.5, score: 550, xp: 50,
+    health: 11, damage: 1.5, score: 550, xp: 50,
     ai: EnemyTypes.LEECH,
     physics: { radius: 0.72, mass: 1.8, friction: 0.0 },
     visual: {
       model: 'TORUS', color: PALETTE.EMBER.PRIMARY, scale: [1.15, 1.15, 1.15], material: 'ENEMY_BASE'
     },
     params: {
-      spawnDuration: 0.4,
-      moveSpeed: 13.0,
+      spawnDuration: 0.25,
+      moveSpeed: 14.0,
       drainPerSec: 2.5,
       pulseInterval: 2.4,
       pulseSpeed: 9.5,
@@ -145,20 +145,20 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   [EnemyTypes.BOSS_OVERLORD]: {
     id: EnemyTypes.BOSS_OVERLORD,
-    health: 160, damage: 8, score: 5000, xp: 250,
+    health: 420, damage: 8, score: 5000, xp: 250,
     ai: EnemyTypes.BOSS_OVERLORD,
     physics: { radius: 2.5, mass: 20.0, friction: 0.0 },
     visual: {
-      model: 'ICOSA', color: PALETTE.RED.CRITICAL, scale: [3.4, 3.4, 3.4], material: 'ENEMY_BASE'
+      model: 'ICOSA', color: PALETTE.RED.CRITICAL, scale: [3.2, 3.2, 3.2], material: 'ENEMY_BASE'
     },
     params: {
       spawnDuration: 0.45,
-      anchorY: 2.8,
+      anchorY: 2.6,
       fig8AmpX: 6.5,
       fig8AmpY: 1.4,
-      spiralInterval: 1.1,
+      spiralInterval: 0.62,
       addInterval: 6.0,
-      dashTelegraph: 0.75,
+      dashTelegraph: 0.65,
       dashSpeed: 25.0,
       spinSpeed: 1.8
     },

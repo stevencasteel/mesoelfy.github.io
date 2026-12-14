@@ -44,40 +44,40 @@ export const BossHealthBar: React.FC = () => {
       : 'linear-gradient(90deg, #A3002B 0%, #FF003C 68%, #FFAD33 100%)';
 
   const accentBorder = isPhase3
-    ? 'border-critical-red/90 shadow-[0_8px_28px_rgba(255,0,60,0.42),inset_0_1px_0_rgba(255,215,0,0.35)]'
+    ? 'border-critical-red/90 shadow-[0_-8px_28px_rgba(255,0,60,0.42),inset_0_1px_0_rgba(255,215,0,0.35)]'
     : isPhase2
-      ? 'border-[#FF8A00]/80 shadow-[0_8px_24px_rgba(255,138,0,0.32),inset_0_1px_0_rgba(255,215,0,0.28)]'
-      : 'border-critical-red/70 shadow-[0_8px_24px_rgba(255,0,60,0.28),inset_0_1px_0_rgba(255,0,60,0.35)]';
+      ? 'border-[#FF8A00]/80 shadow-[0_-8px_24px_rgba(255,138,0,0.32),inset_0_1px_0_rgba(255,215,0,0.28)]'
+      : 'border-critical-red/70 shadow-[0_-8px_24px_rgba(255,0,60,0.28),inset_0_1px_0_rgba(255,0,60,0.35)]';
 
   const topHairline = isPhase3
-    ? 'linear-gradient(90deg, transparent 0%, #FF003C 25%, #FFD700 50%, #FF003C 75%, transparent 100%)'
-    : 'linear-gradient(90deg, transparent 0%, #FF003C 35%, #FFD700 65%, transparent 100%)';
+    ? 'linear-gradient(90deg, transparent 0%, #FF003C 20%, #FFD700 50%, #FF003C 80%, transparent 100%)'
+    : 'linear-gradient(90deg, transparent 0%, #FF003C 30%, #FFD700 70%, transparent 100%)';
 
   const sectorTag = `SEC-${String(Math.max(1, Math.round(sector))).padStart(2, '0')}`;
 
   return (
     <div
-      className="fixed top-[48px] left-1/2 -translate-x-1/2 z-[80] pointer-events-none w-[min(600px,88vw)] select-none"
+      className="fixed bottom-[38px] left-1/2 -translate-x-1/2 z-[80] pointer-events-none w-[min(600px,84vw)] select-none"
       role="status"
       aria-live="polite"
       aria-label={`Overlord boss health ${Math.ceil(hp)} of ${Math.ceil(maxHp)}`}
       data-testid="boss-health-bar"
     >
       <div
-        className={`relative bg-[#07070B]/92 backdrop-blur-md border border-t-0 px-3.5 py-1.5 overflow-hidden ${accentBorder}`}
+        className={`relative bg-[#060308]/92 backdrop-blur-md border px-4 py-1.5 overflow-hidden ${accentBorder}`}
         style={{
-          clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px))',
+          clipPath: 'polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%, 0 10px)',
         }}
       >
         {/* Top Crimson-Gold Hairline */}
         <div
-          className="absolute inset-x-0 top-0 h-[1.5px] pointer-events-none"
+          className="absolute inset-x-[10px] top-0 h-[1.5px] pointer-events-none"
           style={{ background: topHairline }}
         />
 
-        {/* Subtle Corner Tactical Notches */}
-        <span className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[#FFD700]/70 pointer-events-none" />
-        <span className="absolute top-0 right-0 w-2 h-2 border-t border-r border-[#FFD700]/70 pointer-events-none" />
+        {/* Subtle Bottom Corner Tactical Notches */}
+        <span className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-[#FFD700]/75 pointer-events-none" />
+        <span className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#FFD700]/75 pointer-events-none" />
 
         {/* Compact Top Metadata + Live HP Row */}
         <div className="relative z-10 flex items-center justify-between gap-2 mb-1.5 font-mono text-[10px] leading-none tracking-wider uppercase">
@@ -108,7 +108,7 @@ export const BossHealthBar: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-            <span className="hidden md:inline text-[9px] text-white/55 tracking-widest">
+            <span className="text-[9px] text-white/65 tracking-widest">
               {Math.round(pct)}%
             </span>
             <span className="px-1.5 py-0.5 bg-black/75 border border-critical-red/45 text-[10px] font-bold text-white tracking-wider">
@@ -144,7 +144,7 @@ export const BossHealthBar: React.FC = () => {
             }}
           />
 
-          {/* Phase threshold notches at 33% and 66% */}
+          {/* Phase threshold notches at 33.33% and 66.66% */}
           <div
             className="absolute top-0 bottom-0 w-[2px] bg-[#FFD700] shadow-[0_0_6px_rgba(255,215,0,0.95)]"
             style={{ left: '33.33%' }}

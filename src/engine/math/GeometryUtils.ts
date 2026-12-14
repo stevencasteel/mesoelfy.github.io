@@ -306,56 +306,57 @@ export const createLeechParasite = () => {
 };
 
 /**
- * Boss Overlord: Monumental multi-part 3D warlord citadel with faceted armored core,
- * dual wide counter-canted geometric halo rings, 4 protruding turret spires, and armored dorsal fins.
+ * Boss Overlord: Monumental multi-part 3D warlord citadel with distinct dual-zone geometry:
+ * - Inner molten reactor core strictly within radius <= 0.68 (r = 0.62)
+ * - Clear visual gap (0.62..0.87) separating core from outer dark-obsidian armor rings
+ * - Outer octagonal bastion ring, dual counter-canted halos, 4 cardinal turret spires, and 4 diagonal wings strictly at radius >= 0.80
  */
 export const createBossOverlord = () => {
   const parts: THREE.BufferGeometry[] = [];
 
-  // Heavy faceted armored core
-  const core = new THREE.IcosahedronGeometry(0.76, 1);
+  // Inner faceted reactor core (all vertices at radius 0.62 <= 0.68)
+  const core = new THREE.IcosahedronGeometry(0.62, 1);
   parts.push(core);
 
-  // Armored octagonal citadel bastion ring facing the arena camera
-  const bastion = new THREE.CylinderGeometry(0.92, 0.82, 0.34, 8);
-  bastion.rotateX(Math.PI / 2);
+  // Hollow octagonal citadel bastion armor ring facing the arena camera (inner edge radius >= 0.804)
+  const bastion = new THREE.TorusGeometry(0.98, 0.11, 5, 8);
   parts.push(bastion);
 
-  // Wide counter-canted geometric halo ring A
-  const haloA = new THREE.TorusGeometry(1.16, 0.13, 5, 8);
+  // Wide counter-canted geometric halo ring A (inner radius >= 0.98)
+  const haloA = new THREE.TorusGeometry(1.18, 0.11, 5, 8);
   haloA.rotateX(0.46);
   haloA.rotateY(0.24);
   parts.push(haloA);
 
-  // Wide counter-canted geometric halo ring B
-  const haloB = new THREE.TorusGeometry(1.42, 0.11, 5, 8);
+  // Wide counter-canted geometric halo ring B (inner radius >= 1.22)
+  const haloB = new THREE.TorusGeometry(1.42, 0.10, 5, 8);
   haloB.rotateX(-0.54);
   haloB.rotateY(-0.32);
   parts.push(haloB);
 
-  // 4 sharp protruding cardinal turret spires with armored gun mounts
+  // 4 sharp protruding cardinal turret spires with armored gun mounts (inner face at r >= 0.90)
   for (let i = 0; i < 4; i++) {
     const angle = (i / 4) * Math.PI * 2;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
 
-    const mount = new THREE.BoxGeometry(0.36, 0.36, 0.34);
+    const mount = new THREE.BoxGeometry(0.32, 0.34, 0.30);
     mount.rotateZ(angle);
-    mount.translate(cos * 1.02, sin * 1.02, 0);
+    mount.translate(cos * 1.06, sin * 1.06, 0);
     parts.push(mount);
 
-    const spire = new THREE.ConeGeometry(0.26, 0.92, 4);
+    const spire = new THREE.ConeGeometry(0.24, 0.88, 4);
     spire.rotateZ(angle - Math.PI / 2);
-    spire.translate(cos * 1.48, sin * 1.48, 0);
+    spire.translate(cos * 1.54, sin * 1.54, 0);
     parts.push(spire);
   }
 
-  // 4 diagonal armored bastion wings
+  // 4 diagonal armored bastion wings (inner face at r >= 0.88)
   for (let i = 0; i < 4; i++) {
     const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const fin = new THREE.BoxGeometry(0.52, 0.22, 0.28);
+    const fin = new THREE.BoxGeometry(0.44, 0.20, 0.24);
     fin.rotateZ(angle);
-    fin.translate(Math.cos(angle) * 1.06, Math.sin(angle) * 1.06, 0);
+    fin.translate(Math.cos(angle) * 1.10, Math.sin(angle) * 1.10, 0);
     parts.push(fin);
   }
 

@@ -80,52 +80,73 @@ export const FeedAccessTerminal = () => {
   const [logs, setLogs] = useState<TacticalLogEntry[]>(INITIAL_LOGS);
   const nextIdRef = useRef<number>(INITIAL_LOGS.length + 1);
   const mountTimeRef = useRef<number>(0);
+  const lastEntryRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
 
   useEffect(() => {
     mountTimeRef.current = Date.now();
 
-    const pushLog = (tag: string, message: string, tone: LogTone) => {
-      const elapsedSec = Math.max(0, Math.floor((Date.now() - mountTimeRef.current) / 1000));
+    const pushEntry = (tag: string, message: string, tone: LogTone) => {
+      const normalizedMessage = message.trim();
+      if (!normalizedMessage) return;
+
+      const now = Date.now();
+      const text = `${tag} ${normalizedMessage}`;
+      const prevEntry = lastEntryRef.current;
+      const isDuplicateBurst = prevEntry.text === text && now - prevEntry.at < 800;
+      const isDuplicateBoss = prevEntry.text === text && tag === '[BOS]';
+      if (isDuplicateBurst || isDuplicateBoss) {
+        return;
+      }
+      lastEntryRef.current = { text, at: now };
+
+      const elapsedSec = Math.max(0, Math.floor((now - mountTimeRef.current) / 1000));
       const entry: TacticalLogEntry = {
         id: nextIdRef.current++,
         time: formatTimestamp(elapsedSec),
         tag,
-        message,
+        message: normalizedMessage,
         tone,
       };
-      setLogs((prev) => [...prev.slice(-(MAX_LOG_LINES - 1)), entry]);
+      setLogs((prev) => {
+        const latest = prev[prev.length - 1];
+        if (latest && `${latest.tag} ${latest.message}` === text && tag === '[BOS]') {
+          return prev;
+        }
+        return [...prev.slice(-(MAX_LOG_LINES - 1)), entry];
+      });
     };
 
     const unsubs = [
       GameEventBus.subscribe(GameEvents.SCENARIO_CHANGED, (p) => {
-        pushLog(
+        pushEntry(
           '[SEC]',
           `S0${p.sector} ${p.label.toUpperCase()} // ${p.modifierLabel.toUpperCase()}`,
           'cyan'
         );
       }),
       GameEventBus.subscribe(GameEvents.BOSS_SPAWNED, (p) => {
-        pushLog(
+        pushEntry(
           '[BOS]',
           `SECTOR_0${p.sector} WARDEN // HP:${Math.round(p.maxHp)}`,
           'crimson'
         );
       }),
       GameEventBus.subscribe(GameEvents.BOSS_PHASE_CHANGED, (p) => {
-        pushLog('[BOS]', `PHASE_${p.phase} // ${p.label.toUpperCase()}`, 'amber');
+        const phaseLabel = (p.label || `PHASE ${p.phase}`).trim().toUpperCase();
+        pushEntry('[BOS]', phaseLabel, 'amber');
       }),
       GameEventBus.subscribe(GameEvents.PANEL_HIJACKED, (p) => {
-        pushLog('[WRN]', `${p.id.toUpperCase()} HIJACKED // DRAIN`, 'crimson');
+        pushEntry('[WRN]', `${p.id.toUpperCase()} HIJACKED // DRAIN`, 'crimson');
       }),
       GameEventBus.subscribe(GameEvents.PANEL_OVERCLOCKED, (p) => {
-        pushLog('[OVC]', `${p.id.toUpperCase()} // ${p.buffLabel}`, 'amber');
+        pushEntry('[OVC]', `${p.id.toUpperCase()} // ${p.buffLabel}`, 'amber');
       }),
       GameEventBus.subscribe(GameEvents.OVERDRIVE_ACTIVATED, (p) => {
-        pushLog('[OVR]', `OVERDRIVE ENGAGED // ${p.duration}S`, 'amber');
+        pushEntry('[OVR]', `OVERDRIVE ENGAGED // ${p.duration}S`, 'amber');
       }),
       GameEventBus.subscribe(GameEvents.PLAYER_DASH, (p) => {
         const suffix = p.clearedBullets > 0 ? `+${p.clearedBullets} CLR` : 'PHASE_SHIFT';
-        pushLog('[THR]', `DASH_BURST // ${suffix}`, 'cyan');
+        pushEntry('[THR]', `DASH_BURST // ${suffix}`, 'cyan');
       }),
     ];
 

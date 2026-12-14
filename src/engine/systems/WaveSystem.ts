@@ -91,7 +91,7 @@ const BOSS_PHASE_HP_RATIO: Record<1 | 2 | 3, number> = {
   3: 0.3,
 };
 
-const DEFAULT_BOSS_BASE_HP = 160;
+const DEFAULT_BOSS_BASE_HP = 420;
 
 export class WaveSystem implements IGameSystem {
   private sector = 1;
@@ -315,20 +315,30 @@ export class WaveSystem implements IGameSystem {
 
     const aiState = boss.getComponent<AIStateData>(ComponentType.State);
     if (aiState) {
-      aiState.current = AI_STATE.ACTIVE;
       aiState.data.bossPhase = clampedPhase;
-      aiState.treeState.appliedBossPhase = -1;
-      aiState.timers[AITimerID.BOSS_ATTACK] = 0.05;
-      aiState.timers[AITimerID.COOLDOWN] = 0.05;
-      aiState.timers[AITimerID.LOCK] = undefined;
-      aiState.timers[AITimerID.BEAM] = undefined;
+      aiState.treeState.appliedBossPhase = clampedPhase;
+      aiState.treeState.invulnFloorHp = 0;
+      aiState.timers[AITimerID.BOSS_ATTACK] = 0.08;
+      aiState.timers[AITimerID.PULSE] = clampedPhase === 2 ? 0.10 : 0.35;
       aiState.data.beamHitDone = false;
+
+      if (clampedPhase === 3) {
+        aiState.current = AI_STATE.LOCKED;
+        aiState.timers[AITimerID.LOCK] = 0.35;
+        aiState.timers[AITimerID.BEAM] = undefined;
+        aiState.data.lockedAngle = aiState.data.lockedAngle ?? 0;
+      } else {
+        aiState.current = AI_STATE.ACTIVE;
+        aiState.timers[AITimerID.LOCK] = undefined;
+        aiState.timers[AITimerID.BEAM] = undefined;
+      }
     }
 
     const health = boss.getComponent<HealthData>(ComponentType.Health);
     if (health && health.max > 0) {
       const targetHp = Math.max(1, Math.round(health.max * BOSS_PHASE_HP_RATIO[clampedPhase]));
       health.current = targetHp;
+      health.invincibilityTime = 0;
       GameStream.set('BOSS_MAX_HP', health.max);
       GameStream.set('BOSS_HP', targetHp);
     }
@@ -339,6 +349,13 @@ export class WaveSystem implements IGameSystem {
       label: BOSS_PHASE_LABELS[clampedPhase],
       x: bx,
       y: by,
+    });
+    this.events.emit(GameEvents.SHOCKWAVE, {
+      x: bx,
+      y: by,
+      radius: 16,
+      color: clampedPhase === 3 ? '#FF003C' : '#FFAA00',
+      intensity: 1.0,
     });
   }
 
@@ -743,11 +760,15 @@ export class WaveSystem implements IGameSystem {
       }
 
       case 'crossfire': {
-        const side = (this.formationToggle + indexInBurst) % 2 === 0 ? -1 : 1;
-        this.formationToggle++;
+        const corner = (this.formationToggle + indexInBurst) % 4;
+        const sx = corner === 0 || corner === 2 ? -1 : 1;
+        const sy = corner === 0 || corner === 3 ? 1 : -1;
+        if (indexInBurst === burstTotal - 1) {
+          this.formationToggle = (this.formationToggle + 1) % 4;
+        }
         return {
-          x: side * halfW * 0.84,
-          y: (side * -1) * halfH * 0.62 + jitter() * 0.5,
+          x: sx * halfW * 0.84 + jitter() * 0.3,
+          y: sy * halfH * 0.68 + jitter() * 0.35,
         };
       }
 
@@ -781,12 +802,18 @@ export class WaveSystem implements IGameSystem {
       case 'panel_raid': {
         const panels = this.panelSystem.getAllPanels();
         const livePanels = panels.filter((p) => !p.isDestroyed && p.width > 0);
-        const target = livePanels[Math.floor(Math.random() * livePanels.length)];
+        const target =
+          livePanels.length > 0
+            ? livePanels[(this.formationToggle + indexInBurst) % livePanels.length]
+            : undefined;
+        if (indexInBurst === burstTotal - 1) {
+          this.formationToggle++;
+        }
         if (target) {
           const edgeAngle = Math.random() * Math.PI * 2;
           return {
-            x: target.x + Math.cos(edgeAngle) * (target.width * 0.5 + 0.9),
-            y: target.y + Math.sin(edgeAngle) * (target.height * 0.5 + 0.9),
+            x: target.x + Math.cos(edgeAngle) * (target.width * 0.5 + 0.65),
+            y: target.y + Math.sin(edgeAngle) * (target.height * 0.5 + 0.65),
           };
         }
         return {

@@ -107,7 +107,7 @@ export const OverdriveOverlay: React.FC = () => {
             {/* Corner Tactical Brackets */}
             {/* Top-Left */}
             <div
-              className="absolute top-[56px] left-3 w-8 h-8 border-t-2 border-l-2 border-[#FFD700]"
+              className="absolute top-[70px] left-3 w-8 h-8 border-t-2 border-l-2 border-[#FFD700]"
               style={{ filter: 'drop-shadow(0 0 8px rgba(0, 240, 255, 0.9))' }}
             >
               <span className="absolute top-1.5 left-1.5 w-1.5 h-1.5 bg-[#00F0FF] shadow-[0_0_8px_#00F0FF]" />
@@ -115,7 +115,7 @@ export const OverdriveOverlay: React.FC = () => {
 
             {/* Top-Right */}
             <div
-              className="absolute top-[56px] right-3 w-8 h-8 border-t-2 border-r-2 border-[#FFD700]"
+              className="absolute top-[70px] right-3 w-8 h-8 border-t-2 border-r-2 border-[#FFD700]"
               style={{ filter: 'drop-shadow(0 0 8px rgba(0, 240, 255, 0.9))' }}
             >
               <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-[#00F0FF] shadow-[0_0_8px_#00F0FF]" />
@@ -123,7 +123,7 @@ export const OverdriveOverlay: React.FC = () => {
 
             {/* Bottom-Left */}
             <div
-              className="absolute bottom-[40px] left-3 w-8 h-8 border-b-2 border-l-2 border-[#00F0FF]"
+              className="absolute bottom-[38px] left-3 w-8 h-8 border-b-2 border-l-2 border-[#00F0FF]"
               style={{ filter: 'drop-shadow(0 0 8px rgba(255, 215, 0, 0.9))' }}
             >
               <span className="absolute bottom-1.5 left-1.5 w-1.5 h-1.5 bg-[#FFD700] shadow-[0_0_8px_#FFD700]" />
@@ -131,7 +131,7 @@ export const OverdriveOverlay: React.FC = () => {
 
             {/* Bottom-Right */}
             <div
-              className="absolute bottom-[40px] right-3 w-8 h-8 border-b-2 border-r-2 border-[#00F0FF]"
+              className="absolute bottom-[38px] right-3 w-8 h-8 border-b-2 border-r-2 border-[#00F0FF]"
               style={{ filter: 'drop-shadow(0 0 8px rgba(255, 215, 0, 0.9))' }}
             >
               <span className="absolute bottom-1.5 right-1.5 w-1.5 h-1.5 bg-[#FFD700] shadow-[0_0_8px_#FFD700]" />

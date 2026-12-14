@@ -174,27 +174,48 @@ export const ShaderLib = {
           float burn = smoothstep(threshold, threshold + 0.12, dissolveNoise);
           float edgeIntensity = 1.0 - burn;
 
-          float wireEdge = edgeFactor(vBarycentric, 1.5);
-          float wireGlow = pow(1.0 - wireEdge, 0.45);
-
           float intensity = max(max(vColor.r, vColor.g), vColor.b);
           float isFlash = smoothstep(1.0, 3.0, intensity);
-
-          // Cracked plasma veins
-          float veinA = abs(snoise(vPos * 2.6 + vec3(uTime * 0.25, -uTime * 0.35, uTime * 0.15)));
-          float veinB = abs(snoise(vPos * 5.2 - vec3(uTime * 0.4, uTime * 0.2, 0.0)));
-          float crack = 1.0 - smoothstep(0.02, 0.16, min(veinA, veinB * 1.25));
-          float pulse = 0.72 + 0.28 * sin(uTime * 6.5);
-
+          float pulse = 0.76 + 0.24 * sin(uTime * 6.5);
           float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 2.2);
 
-          vec3 crimson = mix(vec3(0.68, 0.02, 0.14), vColor, 0.55);
-          vec3 moltenGold = vec3(1.0, 0.84, 0.12);
-          vec3 wireColor = mix(moltenGold, vColor, isFlash);
+          float r = length(vPos);
+          float outerMask = smoothstep(0.70, 0.80, r);
 
-          vec3 finalColor = mix(crimson, wireColor, wireGlow * 0.8);
-          finalColor += moltenGold * crack * 1.65 * pulse;
-          finalColor += mix(vec3(1.0, 0.18, 0.25), moltenGold, 0.55) * fresnel * 1.75 * pulse;
+          // --- INNER REACTOR CORE: incandescent crimson-amber + molten-gold plasma veins ---
+          float veinA = abs(snoise(vPos * 2.8 + vec3(uTime * 0.28, -uTime * 0.36, uTime * 0.18)));
+          float veinB = abs(snoise(vPos * 5.6 - vec3(uTime * 0.42, uTime * 0.24, 0.0)));
+          float crack = 1.0 - smoothstep(0.02, 0.16, min(veinA, veinB * 1.25));
+
+          float coreWire = edgeFactor(vBarycentric, 1.45);
+          float coreWireGlow = pow(1.0 - coreWire, 0.48);
+
+          vec3 crimsonCore = mix(vec3(0.78, 0.04, 0.14), vColor, 0.45);
+          vec3 moltenGold = vec3(1.0, 0.84, 0.14);
+          vec3 whiteGold = vec3(1.0, 0.95, 0.68);
+          float innerHot = 1.0 - smoothstep(0.52, 0.78, r);
+
+          vec3 coreResult = mix(crimsonCore, moltenGold * 1.35, coreWireGlow * 0.65);
+          coreResult += moltenGold * crack * 2.0 * pulse;
+          coreResult += whiteGold * innerHot * (0.45 + 0.40 * pulse);
+          coreResult += mix(vec3(1.0, 0.24, 0.14), moltenGold, 0.62) * fresnel * 1.95 * pulse;
+          coreResult = mix(coreResult, whiteGold * 2.2, isFlash * 0.72);
+
+          // --- OUTER BASTION RINGS & TURRET SPIRES: dark obsidian/gunmetal armor + crimson-magenta neon wireframe ---
+          float outerWire = edgeFactor(vBarycentric, 1.8);
+          float outerWireGlow = pow(1.0 - outerWire, 0.52);
+
+          vec3 obsidianArmor = vec3(0.055, 0.045, 0.095);
+          vec3 metallicSheen = vec3(0.35, 0.12, 0.45) * (0.24 + fresnel * 1.55);
+          vec3 neonCrimsonEdge = vec3(1.0, 0.12, 0.42) * 2.2;
+          vec3 hotGoldEdge = vec3(1.0, 0.88, 0.26) * 2.75;
+          vec3 armorEdgeCol = mix(neonCrimsonEdge, hotGoldEdge, isFlash);
+
+          vec3 armorBody = obsidianArmor + metallicSheen + vec3(0.28, 0.14, 0.08) * isFlash;
+          vec3 armorResult = mix(armorBody, armorEdgeCol, outerWireGlow);
+          armorResult += armorEdgeCol * (1.0 - outerWire) * 0.48;
+
+          vec3 finalColor = mix(coreResult, armorResult, outerMask);
           finalColor += vec3(1.0, 0.88, 0.25) * 4.0 * edgeIntensity;
           gl_FragColor = vec4(finalColor, 1.0);
         }
@@ -413,20 +434,25 @@ export const ShaderLib = {
         varying vec3 vNormal;
         varying vec3 vViewDir;
         // vColor is supplied by vertex shader (either from instance or uniform)
-        
+
         void main() {
           float n = vNoise * 0.5 + 0.5;
-          float ndv = abs(dot(normalize(vNormal), normalize(vViewDir)));
-          float coreMask = smoothstep(0.22, 0.84, ndv);
-          float rimMask = pow(1.0 - ndv, 1.5);
+          float ndotv = abs(dot(normalize(vNormal), normalize(vViewDir)));
+          float coreStreak = pow(ndotv, 1.5);
+          float outerRim = pow(1.0 - ndotv, 1.35);
+          float tailFade = smoothstep(-0.65, 0.25, vPos.y);
+          float noseHot = smoothstep(-0.10, 0.45, vPos.y);
+          float pulse = 0.90 + 0.10 * sin(vNoise * 6.0 + uTime * 16.0);
 
-          vec3 neon = clamp(vColor * 1.45, 0.0, 1.6);
-          vec3 whiteHot = mix(neon, vec3(1.0, 1.0, 1.0), 0.86);
-          float pulse = 0.88 + 0.12 * sin(vNoise * 5.0 + uTime * 14.0);
+          vec3 neonRim = vColor * 2.1;
+          vec3 whiteCore = mix(vColor * 1.45, vec3(1.0, 1.0, 1.0), 0.92) * (1.75 + 0.35 * noseHot);
 
-          vec3 finalColor = mix(neon, whiteHot, coreMask * (0.7 + 0.24 * n));
-          finalColor += neon * rimMask * 1.35 * pulse;
-          gl_FragColor = vec4(finalColor, 1.0);
+          vec3 finalColor = mix(neonRim, whiteCore, smoothstep(0.28, 0.84, coreStreak));
+          finalColor += neonRim * outerRim * 0.72 * pulse;
+          finalColor *= (0.88 + 0.12 * n) * (0.20 + 0.80 * tailFade);
+
+          float alpha = clamp((0.42 + 0.58 * coreStreak + outerRim * 0.45) * tailFade, 0.0, 1.0);
+          gl_FragColor = vec4(finalColor, alpha);
         }
       `
     },

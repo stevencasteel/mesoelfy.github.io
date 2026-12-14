@@ -38,6 +38,8 @@ export interface MesoQATelemetry {
   playerHealth: number;
   panelHijacks: PanelId[];
   panelOverclocks: PanelId[];
+  fps: number;
+  avgFrameMs: number;
 }
 
 export interface MesoQABridge {
@@ -73,6 +75,7 @@ export const GameDirector = memo(() => {
   const { viewport, size } = useThree();
   const engineRef = useRef<GameEngineCore | null>(null);
   const simClockRef = useRef<number>(0);
+  const avgFrameMsRef = useRef<number>(0);
   const viewportSizeRef = useRef({ viewport, size });
   viewportSizeRef.current = { viewport, size };
   
@@ -158,6 +161,10 @@ export const GameDirector = memo(() => {
         setOverdrive: (val: number) => {
           const clamped = Number.isFinite(val) ? Math.max(0, Math.min(100, val)) : 0;
           GameStream.set('OVERDRIVE', clamped);
+          if (clamped <= 0) {
+            GameStream.set('OVERDRIVE_ACTIVE', 0);
+            GameEventBus.emit(GameEvents.OVERDRIVE_ENDED, null);
+          }
         },
 
         setBossPhase: (phase: 1 | 2 | 3) => {
@@ -232,6 +239,8 @@ export const GameDirector = memo(() => {
             GameStream.set(`PANEL_OVERCLOCK_${upper}` as StreamKey, 0);
           }
 
+          GameStream.set('OVERDRIVE_ACTIVE', 0);
+
           if (clearEnemies) {
             const core = engineRef.current;
             if (core) {
@@ -248,6 +257,8 @@ export const GameDirector = memo(() => {
           if (core) {
             for (const p of core.registry.getByTag(Tag.PLAYER)) {
               if (!p.active) continue;
+              const id = p.getComponent<IdentityData>(ComponentType.Identity);
+              if (id?.variant !== 'PLAYER') continue;
               const health = p.getComponent<HealthData>(ComponentType.Health);
               if (health) {
                 health.current = health.max;
@@ -305,6 +316,10 @@ export const GameDirector = memo(() => {
             }
           }
 
+          const rawAvgMs = avgFrameMsRef.current > 0 ? avgFrameMsRef.current : 16.67;
+          const avgFrameMs = Math.round(rawAvgMs * 10) / 10;
+          const fps = Math.round((1000 / Math.max(1, rawAvgMs)) * 10) / 10;
+
           return {
             activeEntities,
             enemiesByType,
@@ -322,6 +337,8 @@ export const GameDirector = memo(() => {
             playerHealth: GameStream.get('PLAYER_HEALTH'),
             panelHijacks,
             panelOverclocks,
+            fps,
+            avgFrameMs,
           };
         },
       };
@@ -352,6 +369,14 @@ export const GameDirector = memo(() => {
   }, [viewport, size]);
 
   useFrame((state, delta) => {
+    if (delta > 0 && Number.isFinite(delta)) {
+      const clampedMs = Math.min(250, delta * 1000);
+      avgFrameMsRef.current =
+        avgFrameMsRef.current <= 0
+          ? clampedMs
+          : avgFrameMsRef.current * 0.9 + clampedMs * 0.1;
+    }
+
     if (engineRef.current) {
       try {
           const input = ServiceLocator.getSystem<InputSystem>('InputSystem');

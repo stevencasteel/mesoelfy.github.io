@@ -16,7 +16,7 @@ interface BannerData {
   accentColor: string;
 }
 
-const BANNER_DURATION_MS = 3200;
+const BANNER_DURATION_MS = 2600;
 
 function formatSector(sector: number): string {
   const safe = Math.max(1, Math.floor(sector || 1));
@@ -25,8 +25,6 @@ function formatSector(sector: number): string {
 
 export const ScenarioBanner: React.FC = () => {
   const [banner, setBanner] = useState<BannerData | null>(null);
-  const [bossHp, setBossHp] = useState<number>(() => GameStream.get('BOSS_HP'));
-  const [bossMaxHp, setBossMaxHp] = useState<number>(() => GameStream.get('BOSS_MAX_HP'));
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seqRef = useRef(0);
   const prefersReducedMotion = useReducedMotion();
@@ -50,9 +48,6 @@ export const ScenarioBanner: React.FC = () => {
     };
 
     const unsubs = [
-      GameStream.subscribe('BOSS_HP', setBossHp),
-      GameStream.subscribe('BOSS_MAX_HP', setBossMaxHp),
-
       GameEventBus.subscribe(GameEvents.SCENARIO_CHANGED, (payload) => {
         const isBoss = payload.id === 'BOSS_OVERLORD';
         showBanner({
@@ -104,13 +99,10 @@ export const ScenarioBanner: React.FC = () => {
   }, []);
 
   const accent = banner?.accentColor ?? '#00F0FF';
-  const isBossActive = bossMaxHp > 0 && bossHp > 0;
 
   return (
     <div
-      className={`fixed left-1/2 -translate-x-1/2 z-[75] pointer-events-none select-none w-max max-w-[min(92vw,44rem)] flex justify-center transition-[top] duration-300 ease-out ${
-        isBossActive ? 'top-[108px]' : 'top-[50px]'
-      }`}
+      className="fixed top-[50px] left-1/2 -translate-x-1/2 z-[75] pointer-events-none select-none w-max max-w-[min(92vw,44rem)] flex justify-center"
       role="status"
       aria-live="polite"
       aria-atomic="true"
@@ -226,7 +218,7 @@ export const ScenarioBanner: React.FC = () => {
               )}
             </div>
 
-            {/* Depleting 3.2s progress bar */}
+            {/* Depleting 2.6s progress bar */}
             {!prefersReducedMotion ? (
               <motion.div
                 initial={{ scaleX: 1 }}

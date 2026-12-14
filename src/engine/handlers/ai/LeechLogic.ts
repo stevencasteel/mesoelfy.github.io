@@ -85,7 +85,7 @@ export const LeechLogic: EnemyLogic = {
     if (!transform || !motion || !state) return;
 
     const params = ctx.config.enemies[EnemyTypes.LEECH]?.params || {};
-    const moveSpeed = params.moveSpeed ?? 13.0;
+    const moveSpeed = params.moveSpeed ?? 14.0;
     const drainPerSec = params.drainPerSec ?? 2.5;
     const pulseInterval = params.pulseInterval ?? 2.4;
     const pulseSpeed = params.pulseSpeed ?? 9.5;
@@ -128,14 +128,23 @@ export const LeechLogic: EnemyLogic = {
         source: { x: transform.x, y: transform.y },
       });
 
-      // Bold crimson-orange siphon tether to hijacked panel center
+      // Bold pulsing crimson siphon tether to hijacked panel center
+      const pulse = 0.5 + 0.5 * Math.sin(ctx.time * 12.0);
       TelegraphBuffer.pushTether({
         x1: transform.x,
         y1: transform.y,
         x2: panel.x,
         y2: panel.y,
-        color: PALETTE.EMBER.PRIMARY,
-        opacity: 0.95,
+        color: pulse > 0.35 ? PALETTE.RED.CRITICAL : PALETTE.EMBER.PRIMARY,
+        opacity: 0.96,
+      });
+      TelegraphBuffer.pushRing({
+        x: transform.x,
+        y: transform.y,
+        radius: 1.05,
+        progress: (ctx.time * 1.4) % 1,
+        color: PALETTE.RED.CRITICAL,
+        opacity: 0.78,
       });
 
       // Fire 4-way LEECH_PULSE
@@ -197,7 +206,7 @@ export const LeechLogic: EnemyLogic = {
     const dy = edge.y - transform.y;
     const distToEdge = Math.hypot(dx, dy);
 
-    if (distToEdge <= 1.15) {
+    if (distToEdge <= 1.3) {
       // Latch onto panel
       motion.vx = 0;
       motion.vy = 0;
@@ -205,6 +214,14 @@ export const LeechLogic: EnemyLogic = {
       state.data.hijackedPanelId = chosenPanel.id;
       state.timers[AITimerID.PULSE] = pulseInterval * 0.45;
       GameStream.set(hijackKey(chosenPanel.id), 1);
+      TelegraphBuffer.pushTether({
+        x1: transform.x,
+        y1: transform.y,
+        x2: chosenPanel.x,
+        y2: chosenPanel.y,
+        color: PALETTE.RED.CRITICAL,
+        opacity: 0.96,
+      });
       ctx.emitEvent(GameEvents.PANEL_HIJACKED, {
         id: chosenPanel.id as PanelId,
         leechId: entity.id as number,
