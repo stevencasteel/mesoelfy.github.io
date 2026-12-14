@@ -15,6 +15,8 @@ import { TransformData } from '@/engine/ecs/components/TransformData';
 import { MotionData } from '@/engine/ecs/components/MotionData';
 import { IdentityData } from '@/engine/ecs/components/IdentityData';
 import { AIStateData } from '@/engine/ecs/components/AIStateData';
+import { RenderEffect } from '@/engine/ecs/components/RenderEffect';
+import { AITimerID } from '@/engine/ai/AITimerID';
 import {
   SECTOR_SCENARIOS,
   ScenarioId,
@@ -89,7 +91,7 @@ const BOSS_PHASE_HP_RATIO: Record<1 | 2 | 3, number> = {
   3: 0.3,
 };
 
-const DEFAULT_BOSS_BASE_HP = 240;
+const DEFAULT_BOSS_BASE_HP = 160;
 
 export class WaveSystem implements IGameSystem {
   private sector = 1;
@@ -199,7 +201,7 @@ export class WaveSystem implements IGameSystem {
     };
   }
 
-  public jumpToScenario(scenarioId: string): CurrentScenarioInfo | null {
+  public jumpToScenario(scenarioId: string, immediate = false): CurrentScenarioInfo | null {
     const target = getScenarioById(scenarioId);
     if (!target) {
       console.warn(`[WaveSystem] Unknown scenario ID: ${scenarioId}`);
@@ -216,7 +218,41 @@ export class WaveSystem implements IGameSystem {
     // Clean up any existing boss entity when switching scenarios explicitly
     this.clearExistingBoss();
     this.startStage(target.index);
+
+    // Immediately flush opening events (at <= 0.25) so scenario switches deliver instant spectacle
+    while (this.stageEventCursor < target.events.length) {
+      const nextEvent = target.events[this.stageEventCursor];
+      if (nextEvent.at > 0.25) break;
+
+      if (nextEvent.type === EnemyTypes.BOSS_OVERLORD) {
+        const bx = nextEvent.fixedPos?.x ?? BOSS_SPAWN_POS.x;
+        const by = nextEvent.fixedPos?.y ?? BOSS_SPAWN_POS.y;
+        if (immediate) {
+          const boss = this.materializeEnemy(EnemyTypes.BOSS_OVERLORD, bx, by, true);
+          this.snapBossActive(boss);
+        } else {
+          this.queueTelegraphedSpawn(EnemyTypes.BOSS_OVERLORD, bx, by, 0.45, '#FFD700', true);
+        }
+      } else {
+        this.queueScenarioEvent(nextEvent, target.accentColor);
+      }
+      this.stageEventCursor++;
+    }
+
+    this.processSpawnQueue();
     return this.getCurrentScenarioInfo();
+  }
+
+  private snapBossActive(boss: Entity): void {
+    const aiState = boss.getComponent<AIStateData>(ComponentType.State);
+    if (aiState) {
+      aiState.current = AI_STATE.ACTIVE;
+    }
+    const effect = boss.getComponent<RenderEffect>(ComponentType.RenderEffect);
+    if (effect) {
+      effect.spawnProgress = 1.0;
+      effect.spawnVelocity = 0;
+    }
   }
 
   public spawnWaveTest(type: string, count: number, x?: number, y?: number): number[] {
@@ -257,29 +293,44 @@ export class WaveSystem implements IGameSystem {
 
   public setBossPhase(phase: 1 | 2 | 3): void {
     const clampedPhase = (Math.max(1, Math.min(3, Math.round(phase))) as 1 | 2 | 3);
-    const boss = this.findActiveBossEntity();
+    let boss = this.findActiveBossEntity();
+
+    if (!boss) {
+      // Remove any pending telegraphed or queued boss spawns and materialize immediately
+      this.telegraphedSpawns = this.telegraphedSpawns.filter((s) => !s.isBoss);
+      this.spawnQueue = this.spawnQueue.filter((s) => !s.isBoss);
+      boss = this.materializeEnemy(EnemyTypes.BOSS_OVERLORD, BOSS_SPAWN_POS.x, BOSS_SPAWN_POS.y, true);
+    }
+
+    this.snapBossActive(boss);
+
     let bx: number = BOSS_SPAWN_POS.x;
     let by: number = BOSS_SPAWN_POS.y;
 
-    if (boss) {
-      const transform = boss.getComponent<TransformData>(ComponentType.Transform);
-      if (transform) {
-        bx = transform.x;
-        by = transform.y;
-      }
+    const transform = boss.getComponent<TransformData>(ComponentType.Transform);
+    if (transform) {
+      bx = transform.x;
+      by = transform.y;
+    }
 
-      const aiState = boss.getComponent<AIStateData>(ComponentType.State);
-      if (aiState) {
-        aiState.data.bossPhase = clampedPhase;
-      }
+    const aiState = boss.getComponent<AIStateData>(ComponentType.State);
+    if (aiState) {
+      aiState.current = AI_STATE.ACTIVE;
+      aiState.data.bossPhase = clampedPhase;
+      aiState.treeState.appliedBossPhase = -1;
+      aiState.timers[AITimerID.BOSS_ATTACK] = 0.05;
+      aiState.timers[AITimerID.COOLDOWN] = 0.05;
+      aiState.timers[AITimerID.LOCK] = undefined;
+      aiState.timers[AITimerID.BEAM] = undefined;
+      aiState.data.beamHitDone = false;
+    }
 
-      const health = boss.getComponent<HealthData>(ComponentType.Health);
-      if (health && health.max > 0) {
-        const targetHp = Math.max(1, Math.round(health.max * BOSS_PHASE_HP_RATIO[clampedPhase]));
-        health.current = targetHp;
-        GameStream.set('BOSS_MAX_HP', health.max);
-        GameStream.set('BOSS_HP', targetHp);
-      }
+    const health = boss.getComponent<HealthData>(ComponentType.Health);
+    if (health && health.max > 0) {
+      const targetHp = Math.max(1, Math.round(health.max * BOSS_PHASE_HP_RATIO[clampedPhase]));
+      health.current = targetHp;
+      GameStream.set('BOSS_MAX_HP', health.max);
+      GameStream.set('BOSS_HP', targetHp);
     }
 
     GameStream.set('BOSS_PHASE', clampedPhase);
@@ -518,8 +569,9 @@ export class WaveSystem implements IGameSystem {
       this.bossSpawnedInStage = true;
 
       const aiState = entity.getComponent<AIStateData>(ComponentType.State);
-      if (aiState && !aiState.data.bossPhase) {
+      if (aiState) {
         aiState.data.bossPhase = 1;
+        aiState.treeState.appliedBossPhase = -1;
       }
 
       GameStream.set('BOSS_MAX_HP', maxHp);
@@ -709,12 +761,11 @@ export class WaveSystem implements IGameSystem {
       }
 
       case 'phalanx': {
-        const side = this.formationToggle % 2 === 0 ? -1 : 1;
-        if (indexInBurst === 0) this.formationToggle++;
+        const side = indexInBurst % 2 === 0 ? -1 : 1;
         const offsetAngle = (indexInBurst / Math.max(1, burstTotal)) * Math.PI * 2;
         return {
-          x: side * halfW * 0.58 + Math.cos(offsetAngle) * 1.6,
-          y: halfH * 0.52 + Math.sin(offsetAngle) * 1.2,
+          x: side * halfW * 0.52 + Math.cos(offsetAngle) * 1.9,
+          y: halfH * 0.34 + Math.sin(offsetAngle) * 1.6,
         };
       }
 
@@ -745,11 +796,10 @@ export class WaveSystem implements IGameSystem {
       }
 
       case 'surge': {
-        const angle = (indexInBurst / Math.max(1, burstTotal)) * Math.PI * 2 + Math.random() * 0.25;
-        const radius = Math.hypot(halfW, halfH) + 1.5;
+        const angle = (indexInBurst / Math.max(1, burstTotal)) * Math.PI * 2 + Math.random() * 0.2;
         return {
-          x: Math.cos(angle) * radius,
-          y: Math.sin(angle) * radius,
+          x: Math.cos(angle) * halfW * 0.88,
+          y: Math.sin(angle) * halfH * 0.84,
         };
       }
 
@@ -794,7 +844,7 @@ export class WaveSystem implements IGameSystem {
     });
   }
 
-  private runScenario(panels: any[]) {
+  private runScenario(panels: ReturnType<IPanelSystem['getAllPanels']>) {
     for (const panelConfig of scenario.panels as Array<{
       id: string;
       damage?: number;
@@ -829,7 +879,7 @@ export class WaveSystem implements IGameSystem {
     }
   }
 
-  private spawnDrillerOn(panel: any, count: number) {
+  private spawnDrillerOn(panel: ReturnType<IPanelSystem['getAllPanels']>[number], count: number) {
     const offset = ENEMIES[EnemyTypes.DRILLER]?.params?.spawnOffset || 0.32;
 
     for (let i = 0; i < count; i++) {
@@ -906,7 +956,7 @@ export class WaveSystem implements IGameSystem {
     }
   }
 
-  private spawnBreachEnemy(p: any) {
+  private spawnBreachEnemy(p: ReturnType<IPanelSystem['getAllPanels']>[number]) {
     const rand = Math.random();
     let type: ArchetypeID = EnemyTypes.DRILLER;
     if (rand > 0.85) type = EnemyTypes.HUNTER;

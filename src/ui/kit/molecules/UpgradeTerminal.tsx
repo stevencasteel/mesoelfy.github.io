@@ -17,6 +17,7 @@ interface UpgradeTerminalProps {
 interface TacticalModuleConfig {
   path: Extract<UpgradePath, 'DAEMON_ORBITAL' | 'NOVA'>;
   name: string;
+  fullName: string;
   subtitle: string;
   cost: number;
   icon: typeof Orbit;
@@ -31,7 +32,8 @@ interface TacticalModuleConfig {
 const TACTICAL_MODULES: TacticalModuleConfig[] = [
   {
     path: 'DAEMON_ORBITAL',
-    name: 'ORBITAL DRONE',
+    name: 'ORBITAL',
+    fullName: 'ORBITAL DRONE',
     subtitle: 'WINGMAN',
     cost: 2,
     icon: Orbit,
@@ -44,8 +46,9 @@ const TACTICAL_MODULES: TacticalModuleConfig[] = [
   },
   {
     path: 'NOVA',
-    name: 'NOVA BLAST',
-    subtitle: '360° BURST',
+    name: 'NOVA',
+    fullName: 'NOVA BLAST',
+    subtitle: '360° EMP',
     cost: 1,
     icon: Sparkles,
     accentBorder: 'border-[#FFD700]/65',
@@ -111,8 +114,8 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
                     type="button"
                     disabled={isDisabled}
                     aria-disabled={isDisabled}
-                    aria-label={`${mod.name} — ${mod.description}`}
-                    title={`${mod.name} (${mod.cost} ${mod.cost === 1 ? 'PT' : 'PTS'})`}
+                    aria-label={`${mod.fullName} — ${mod.description}`}
+                    title={`${mod.fullName} (${mod.cost} ${mod.cost === 1 ? 'PT' : 'PTS'})`}
                     onClick={(e) => handleModuleTrigger(mod, e)}
                     onMouseEnter={(e) => {
                       if (!isPanelDead) {
@@ -126,26 +129,26 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
                     }}
                     onBlur={() => onHoverCost(null)}
                     className={clsx(
-                      'group relative flex items-center justify-between gap-2 px-2.5 py-2 border bg-black/55 rounded-sm transition-all duration-200 overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2',
+                      'group relative flex items-center justify-between gap-1.5 px-2 py-1.5 border bg-black/55 rounded-sm transition-all duration-200 overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2',
                       mod.focusRing,
                       canAfford
                         ? clsx('cursor-pointer', mod.accentBorder, mod.accentText, mod.accentBgHover, mod.accentGlow)
                         : 'cursor-not-allowed border-white/10 text-gray-400 opacity-50 grayscale'
                     )}
                   >
-                    <div className="flex items-center gap-2 min-w-0 relative z-10">
+                    <div className="flex items-center gap-1.5 min-w-0 relative z-10">
                       <div className="shrink-0">
                         {canAfford ? (
-                          <Icon size={15} strokeWidth={2.2} aria-hidden="true" />
+                          <Icon size={14} strokeWidth={2.2} aria-hidden="true" />
                         ) : (
-                          <Lock size={13} className="opacity-70" aria-hidden="true" />
+                          <Lock size={12} className="opacity-70" aria-hidden="true" />
                         )}
                       </div>
-                      <div className="flex flex-col leading-tight min-w-0">
-                        <span className="text-[10px] font-header font-black tracking-wider truncate">
+                      <div className="flex flex-col leading-tight">
+                        <span className="text-[11px] font-header font-black tracking-wider whitespace-nowrap">
                           {mod.name}
                         </span>
-                        <span className="text-[8px] font-mono tracking-widest opacity-75 group-hover:opacity-90 truncate">
+                        <span className="text-[8px] font-mono tracking-wider opacity-75 group-hover:opacity-90 whitespace-nowrap">
                           {mod.subtitle}
                         </span>
                       </div>
@@ -153,7 +156,7 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
 
                     <span
                       className={clsx(
-                        'relative z-10 shrink-0 px-1.5 py-0.5 text-[9px] font-mono font-bold tabular-nums rounded-[2px] border leading-none transition-colors duration-200',
+                        'relative z-10 shrink-0 px-1.5 py-0.5 text-[9px] font-mono font-bold tabular-nums rounded-[2px] border leading-none whitespace-nowrap transition-colors duration-200',
                         canAfford
                           ? 'border-current/50 bg-black/50 group-hover:bg-black/20 group-hover:border-black/40'
                           : 'border-white/10 bg-black/40 text-gray-400'

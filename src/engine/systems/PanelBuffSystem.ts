@@ -62,8 +62,8 @@ const ALL_PANELS: PanelId[] = [
 ];
 
 const OVERCLOCK_DURATION = 6.0;
-const OVERCLOCK_COOLDOWN = 12.0;
-const FULL_HEALTH_THRESHOLD = 99.5;
+const OVERCLOCK_COOLDOWN = 8.0;
+const FULL_HEALTH_THRESHOLD = 96.0;
 
 const healthKey = (id: PanelId): StreamKey =>
   `PANEL_HEALTH_${id.toUpperCase()}` as StreamKey;
@@ -209,6 +209,10 @@ export class PanelBuffSystem implements IGameSystem {
     return this.isPanelOnline(PanelId.VIDEO) ? 1.25 : 1.0;
   }
 
+  public forceOverclock(id: PanelId): void {
+    this.activateOverclock(id);
+  }
+
   public reset(): void {
     this.overclockTimers.clear();
     this.cooldownTimers.clear();
@@ -247,6 +251,10 @@ export class PanelBuffSystem implements IGameSystem {
     if (GameStream.get(deadKey(id)) === 1) return;
     if ((this.cooldownTimers.get(id) ?? 0) > 0) return;
 
+    this.activateOverclock(id);
+  }
+
+  private activateOverclock(id: PanelId): void {
     this.damagedPanels.delete(id);
     this.overclockTimers.set(id, OVERCLOCK_DURATION);
     this.cooldownTimers.set(id, OVERCLOCK_COOLDOWN);

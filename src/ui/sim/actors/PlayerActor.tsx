@@ -11,65 +11,157 @@ import { useGameStore } from '@/engine/state/game/useGameStore';
 import { IInteractionSystem } from '@/engine/interfaces';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 import { GameEvents } from '@/engine/signals/GameEvents';
-import { MaterialFactory } from '@/engine/graphics/MaterialFactory';
-import { ShaderLib } from '@/engine/graphics/ShaderLib';
 import { useGameContext } from '@/engine/state/GameContext';
-import { Uniforms } from '@/engine/graphics/Uniforms';
 import { PALETTE } from '@/engine/config/Palette';
 import { GAME_MATH } from '@/engine/config/constants/MathConstants';
+import { GameStream } from '@/engine/state/GameStream';
 import { useGameStream } from '@/ui/hooks/useGameStream';
 import * as THREE from 'three';
 
-const createCoreGeo = () => {
-    const shape = new THREE.Shape();
-    const R = 0.11, cR = 0.10;  
-    const p1 = [0, R], p2 = [R*Math.cos(Math.PI*7/6), R*Math.sin(Math.PI*7/6)], p3 = [R*Math.cos(Math.PI*11/6), R*Math.sin(Math.PI*11/6)];
-    shape.moveTo(p1[0], p1[1]);
-    shape.quadraticCurveTo(cR*Math.cos(Math.PI*150/180), cR*Math.sin(Math.PI*150/180), p2[0], p2[1]);
-    shape.quadraticCurveTo(cR*Math.cos(Math.PI*270/180), cR*Math.sin(Math.PI*270/180), p3[0], p3[1]);
-    shape.quadraticCurveTo(cR*Math.cos(Math.PI*30/180), cR*Math.sin(Math.PI*30/180), p1[0], p1[1]);
-    return new THREE.ShapeGeometry(shape);
+const DASH_GHOST_COUNT = 4;
+const DASH_GHOST_MAX_AGE = 0.42;
+const SHIP_SCALE_BASE = 1.35;
+
+interface DashGhost {
+  active: boolean;
+  x: number;
+  y: number;
+  rotation: number;
+  age: number;
+  maxAge: number;
+}
+
+const lerpAngle = (current: number, target: number, t: number): number => {
+  const diff = ((target - current + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  return current + diff * t;
 };
 
+// Sleek forward-pointing (+Y) twin-stick cyber-fighter fuselage + swept delta wings
+const createFighterHullGeo = () => {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.56);
+  shape.lineTo(0.11, 0.24);
+  shape.lineTo(0.48, -0.24);
+  shape.lineTo(0.41, -0.38);
+  shape.lineTo(0.18, -0.22);
+  shape.lineTo(0.14, -0.35);
+  shape.lineTo(0, -0.22);
+  shape.lineTo(-0.14, -0.35);
+  shape.lineTo(-0.18, -0.22);
+  shape.lineTo(-0.41, -0.38);
+  shape.lineTo(-0.48, -0.24);
+  shape.lineTo(-0.11, 0.24);
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape);
+};
+
+// Inner fuselage spine accent for crisp geometric layering
+const createFighterSpineGeo = () => {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.48);
+  shape.lineTo(0.085, 0.1);
+  shape.lineTo(0.24, -0.18);
+  shape.lineTo(0.1, -0.16);
+  shape.lineTo(0, -0.2);
+  shape.lineTo(-0.1, -0.16);
+  shape.lineTo(-0.24, -0.18);
+  shape.lineTo(-0.085, 0.1);
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape);
+};
+
+// Bright white-hot diamond cockpit core
+const createCockpitCoreGeo = () => {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.28);
+  shape.lineTo(0.072, 0.04);
+  shape.lineTo(0, -0.11);
+  shape.lineTo(-0.072, 0.04);
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape);
+};
+
+// Sharp twin thruster exhaust flame needle extending along -Y from origin
+const createThrusterFlameGeo = () => {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.02);
+  shape.lineTo(0.055, -0.07);
+  shape.lineTo(0, -0.36);
+  shape.lineTo(-0.055, -0.07);
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape);
+};
+
+// Crisp outer cyber-reticle (cleanly frames the fighter ship)
 const createReticleGeo = () => {
-    const pts = 4, oR = 0.65, iR = 0.35, iF = 0.60, tA = 0.55; 
-    const shape = new THREE.Shape(), step = (Math.PI*2)/pts;
-    for (let i=0; i<pts; i++) {
-        const theta = i*step, tip = theta-tA;
-        if (i===0) shape.moveTo(Math.cos(tip)*oR, Math.sin(tip)*oR); else shape.lineTo(Math.cos(tip)*oR, Math.sin(tip)*oR);
-        shape.lineTo(Math.cos(theta+step/2)*(oR*(1-iF)), Math.sin(theta+step/2)*(oR*(1-iF)));
-    }
-    const hole = new THREE.Path();
-    for (let i=0; i<pts; i++) {
-        const theta = i*step, tip = theta-(tA*0.5);
-        if (i===0) hole.moveTo(Math.cos(tip)*iR, Math.sin(tip)*iR); else hole.lineTo(Math.cos(tip)*iR, Math.sin(tip)*iR);
-        hole.lineTo(Math.cos(theta+step/2)*(iR*(1-iF)), Math.sin(theta+step/2)*(iR*(1-iF)));
-    }
-    shape.holes.push(hole);
-    return new THREE.ShapeGeometry(shape);
+  const pts = 4, oR = 0.78, iR = 0.56, iF = 0.54, tA = 0.55;
+  const shape = new THREE.Shape(), step = (Math.PI * 2) / pts;
+  for (let i = 0; i < pts; i++) {
+    const theta = i * step, tip = theta - tA;
+    if (i === 0) shape.moveTo(Math.cos(tip) * oR, Math.sin(tip) * oR);
+    else shape.lineTo(Math.cos(tip) * oR, Math.sin(tip) * oR);
+    shape.lineTo(Math.cos(theta + step / 2) * (oR * (1 - iF)), Math.sin(theta + step / 2) * (oR * (1 - iF)));
+  }
+  const hole = new THREE.Path();
+  for (let i = 0; i < pts; i++) {
+    const theta = i * step, tip = theta - (tA * 0.5);
+    if (i === 0) hole.moveTo(Math.cos(tip) * iR, Math.sin(tip) * iR);
+    else hole.lineTo(Math.cos(tip) * iR, Math.sin(tip) * iR);
+    hole.lineTo(Math.cos(theta + step / 2) * (iR * (1 - iF)), Math.sin(theta + step / 2) * (iR * (1 - iF)));
+  }
+  shape.holes.push(hole);
+  return new THREE.ShapeGeometry(shape);
 };
 
 const createForkedChevronGeo = (tipCount: number) => {
-    const shape = new THREE.Shape();
-    const rTip = 0.92; const rValley = 0.84; 
-    const spread = GAME_MATH.WEAPON_SPREAD_BASE; 
-    const startAngle = (Math.PI / 2) + ((tipCount - 1) * spread / 2);
-    const pt = (r: number, a: number) => [r * Math.cos(a), r * Math.sin(a)];
+  const shape = new THREE.Shape();
+  const rTip = 0.96;
+  const rValley = 0.87;
+  const spread = GAME_MATH.WEAPON_SPREAD_BASE;
+  const startAngle = (Math.PI / 2) + ((tipCount - 1) * spread / 2);
+  const pt = (r: number, a: number) => [r * Math.cos(a), r * Math.sin(a)];
 
-    const pStartBase = pt(rValley, startAngle + (spread * 0.4));
-    shape.moveTo(pStartBase[0], pStartBase[1]);
+  const pStartBase = pt(rValley, startAngle + (spread * 0.4));
+  shape.moveTo(pStartBase[0], pStartBase[1]);
 
-    for (let i = 0; i < tipCount; i++) {
-        const angle = startAngle - (i * spread);
-        const pTip = pt(rTip, angle);
-        shape.lineTo(pTip[0], pTip[1]);
-        if (i < tipCount - 1) {
-            const pValley = pt(rValley, angle - (spread / 2));
-            shape.lineTo(pValley[0], pValley[1]);
-        }
+  for (let i = 0; i < tipCount; i++) {
+    const angle = startAngle - (i * spread);
+    const pTip = pt(rTip, angle);
+    shape.lineTo(pTip[0], pTip[1]);
+    if (i < tipCount - 1) {
+      const pValley = pt(rValley, angle - (spread / 2));
+      shape.lineTo(pValley[0], pValley[1]);
     }
-    shape.closePath();
-    return new THREE.ShapeGeometry(shape);
+  }
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape);
+};
+
+// Razor-sharp geometric chevron halo ring for Overdrive Surge (NO blurry radial blobs)
+const createOverdriveChevronRingGeo = (
+  segments: number,
+  innerR: number,
+  outerR: number,
+  arcHalfSpan: number,
+  wingSpike: number
+) => {
+  const shapes: THREE.Shape[] = [];
+  const step = (Math.PI * 2) / segments;
+  for (let i = 0; i < segments; i++) {
+    const center = i * step;
+    const a0 = center - arcHalfSpan;
+    const a1 = center + arcHalfSpan;
+    const s = new THREE.Shape();
+    s.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+    s.lineTo(Math.cos(center) * (innerR + wingSpike * 0.35), Math.sin(center) * (innerR + wingSpike * 0.35));
+    s.lineTo(Math.cos(a1) * innerR, Math.sin(a1) * innerR);
+    s.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+    s.lineTo(Math.cos(center) * (outerR + wingSpike), Math.sin(center) * (outerR + wingSpike));
+    s.lineTo(Math.cos(a0) * outerR, Math.sin(a0) * outerR);
+    s.closePath();
+    shapes.push(s);
+  }
+  return new THREE.ShapeGeometry(shapes);
 };
 
 const SnifferOverlayShader = {
@@ -99,46 +191,86 @@ const SnifferOverlayShader = {
       if (uLevel >= 4.0 && sector == 1) isActive = true;
       if (!isActive) discard;
       float dist = length(vPos);
-      float mask = smoothstep(0.35, 0.65, dist);
+      float mask = smoothstep(0.45, 0.78, dist);
       if (mask < 0.1) discard;
-      float pulse = 0.8 + 0.2 * sin(uTime * 10.0);
-      gl_FragColor = vec4(uColor, 1.0); 
+      float pulse = 0.85 + 0.15 * sin(uTime * 10.0);
+      gl_FragColor = vec4(uColor * pulse, 1.0);
     }
   `
 };
 
-const coreGeo = createCoreGeo(), reticleGeo = createReticleGeo(), glowPlaneGeo = new THREE.PlaneGeometry(1, 1);
+const fighterHullGeo = createFighterHullGeo();
+const fighterEdgeGeo = new THREE.EdgesGeometry(fighterHullGeo);
+const fighterSpineGeo = createFighterSpineGeo();
+const cockpitCoreGeo = createCockpitCoreGeo();
+const thrusterFlameGeo = createThrusterFlameGeo();
+const reticleGeo = createReticleGeo();
+const overdriveInnerGeo = createOverdriveChevronRingGeo(4, 0.84, 0.94, 0.44, 0.14);
+const overdriveOuterGeo = createOverdriveChevronRingGeo(6, 1.08, 1.18, 0.28, 0.12);
+const overdriveTrackGeo = new THREE.RingGeometry(0.985, 1.025, 48);
 
 // --- COLOR PALETTE ---
-const COL_BASE = new THREE.Color(GAME_THEME.turret.base); // Green
+const COL_BASE = new THREE.Color(GAME_THEME.turret.base); // Electric Green
 const COL_REPAIR_PANEL = new THREE.Color(GAME_THEME.turret.repair); // Pink
 const COL_HEAL_SELF = new THREE.Color(PALETTE.YELLOW.GOLD); // Bright Yellow
-const COL_REBOOT = new THREE.Color('#8A7000'); // DARK YELLOW (Matches Crystal)
+const COL_REBOOT = new THREE.Color('#8A7000'); // Dark Yellow
 const COL_PANEL_REBOOT = new THREE.Color('#9E4EA5'); // Purple
 const COL_DEAD = new THREE.Color('#FF003C'); // Critical Red
 const COL_HIT = new THREE.Color('#FF003C');
 const COL_RET_HEAL = new THREE.Color(PALETTE.PINK.DEEP);
 const COL_DASH_CYAN = new THREE.Color('#00F0FF'); // EMP Phase Dash Cyan
 const COL_OVERDRIVE_CYAN = new THREE.Color('#00FFFF'); // Overdrive Surge Cyan
+const COL_OVERDRIVE_GOLD = new THREE.Color('#FFD700'); // Overdrive Gold
+const COL_WHITE = new THREE.Color('#FFFFFF');
 
 const SCRATCH_HSL = { h: 0, s: 0, l: 0 };
+const GHOST_INDICES = [0, 1, 2, 3] as const;
 
 export const PlayerActor = () => {
   const { registry, getSystem, events } = useGameContext();
   const containerRef = useRef<THREE.Group>(null);
-  const centerDotRef = useRef<THREE.Mesh>(null);
+  const shipGroupRef = useRef<THREE.Group>(null);
+  const hullMeshRef = useRef<THREE.Mesh>(null);
+  const hullEdgeRef = useRef<THREE.LineSegments>(null);
+  const spineMeshRef = useRef<THREE.Mesh>(null);
+  const thrusterLeftRef = useRef<THREE.Mesh>(null);
+  const thrusterRightRef = useRef<THREE.Mesh>(null);
   const reticleRef = useRef<THREE.Mesh>(null);
-  const ambientGlowRef = useRef<THREE.Mesh>(null);
   const snifferRef = useRef<THREE.Mesh>(null);
-  const forkRef = useRef<THREE.Mesh>(null); 
-  
+  const forkRef = useRef<THREE.Mesh>(null);
+
+  // Electric Overdrive counter-rotating halo refs
+  const overdriveGroupRef = useRef<THREE.Group>(null);
+  const overdriveInnerRef = useRef<THREE.Mesh>(null);
+  const overdriveOuterRef = useRef<THREE.Mesh>(null);
+  const overdriveTrackRef = useRef<THREE.Mesh>(null);
+
+  // Crisp 4-ghost Phase Dash afterimage refs (world-space)
+  const ghostGroupRefs = useRef<(THREE.Group | null)[]>([null, null, null, null]);
+  const ghostFillMatRefs = useRef<(THREE.MeshBasicMaterial | null)[]>([null, null, null, null]);
+  const ghostEdgeMatRefs = useRef<(THREE.LineBasicMaterial | null)[]>([null, null, null, null]);
+  const ghostBufferRef = useRef<DashGhost[]>(
+    Array.from({ length: DASH_GHOST_COUNT }, () => ({
+      active: false,
+      x: 0,
+      y: 0,
+      rotation: 0,
+      age: 0,
+      maxAge: DASH_GHOST_MAX_AGE,
+    }))
+  );
+  const ghostWriteCursorRef = useRef(0);
+  const lastGhostPosRef = useRef({ x: 0, y: 0, seeded: false });
+
   const introDone = useStore((s) => s.introDone);
-  const isZenMode = useGameStore(state => state.isZenMode);
-  const snifferState = useGameStore(state => state.sniffer);
-  
+  const isZenMode = useGameStore((state) => state.isZenMode);
+  const snifferState = useGameStore((state) => state.sniffer);
+
   // REAL-TIME STATE SYNC
   const healthRef = useRef(100);
-  useGameStream('PLAYER_HEALTH', (v) => healthRef.current = v);
+  useGameStream('PLAYER_HEALTH', (v) => {
+    healthRef.current = v;
+  });
 
   const [interactionCode, setInteractionCode] = useState(0);
   useGameStream('PLAYER_INTERACTION_STATE', setInteractionCode);
@@ -150,261 +282,528 @@ export const PlayerActor = () => {
   useGameStream('OVERDRIVE_ACTIVE', setOverdriveState);
 
   const animScale = useRef(0);
-  const tempColor = useRef(new THREE.Color());
-  const reticleColor = useRef(new THREE.Color());
-  const snifferColor = useRef(new THREE.Color());
-  
-  const currentEnergy = useRef(0.0), hitFlash = useRef(0.0), dashFlash = useRef(0.0), zenStartTime = useRef(-1), lastFireTimeRef = useRef(-100), targetAimAngle = useRef(0), rotationOffsetRef = useRef(0);
+  const tempColor = useRef(new THREE.Color(GAME_THEME.turret.base));
+  const spineColor = useRef(new THREE.Color('#D8FFCC'));
+  const edgeColor = useRef(new THREE.Color('#FFFFFF'));
+  const thrusterColor = useRef(new THREE.Color('#00FFFF'));
+  const reticleColor = useRef(new THREE.Color(GAME_THEME.turret.base));
+  const snifferColor = useRef(new THREE.Color('#00F0FF'));
+  const trackColor = useRef(new THREE.Color('#00FFFF'));
 
-  const forkGeo = useMemo(() => createForkedChevronGeo(1), []); 
-  
-  const ambientMaterial = useMemo(() => {
-      const mat = MaterialFactory.create('MAT_PLAYER_AMBIENT', { ...ShaderLib.presets.playerAmbient, uniforms: { [Uniforms.COLOR]: { value: new THREE.Color(GAME_THEME.turret.glow) }, [Uniforms.OPACITY]: { value: 0.6 }, [Uniforms.ENERGY]: { value: 0.0 } } });
-      mat.blending = THREE.AdditiveBlending; return mat;
-  }, []);
+  const hitFlash = useRef(0.0);
+  const dashFlash = useRef(0.0);
+  const zenStartTime = useRef(-1);
+  const clockTimeRef = useRef(0);
+  const lastFireTimeRef = useRef(-100);
+  const targetAimAngle = useRef(0);
+  const shipHeadingRef = useRef(0);
+  const prevPosRef = useRef({ x: 0, y: 0, initialized: false });
 
-  const backingMaterial = useMemo(() => {
-      const mat = MaterialFactory.create('MAT_PLAYER_BACKING', { ...ShaderLib.presets.playerBacking, uniforms: { [Uniforms.COLOR]: { value: new THREE.Color(GAME_THEME.turret.glow) }, [Uniforms.OPACITY]: { value: 0.5 } } });
-      mat.blending = THREE.NormalBlending; return mat;
-  }, []);
+  const forkGeo = useMemo(() => createForkedChevronGeo(1), []);
 
   const snifferMaterial = useMemo(() => {
-      return new THREE.ShaderMaterial({
-          vertexShader: SnifferOverlayShader.vertex,
-          fragmentShader: SnifferOverlayShader.fragment,
-          uniforms: {
-              uLevel: { value: 0 },
-              uColor: { value: new THREE.Color(0, 0, 0) },
-              uTime: { value: 0 }
-          },
-          transparent: true,
-          blending: THREE.NormalBlending,
-          depthTest: false
-      });
+    return new THREE.ShaderMaterial({
+      vertexShader: SnifferOverlayShader.vertex,
+      fragmentShader: SnifferOverlayShader.fragment,
+      uniforms: {
+        uLevel: { value: 0 },
+        uColor: { value: new THREE.Color(0, 0, 0) },
+        uTime: { value: 0 },
+      },
+      transparent: true,
+      blending: THREE.NormalBlending,
+      depthTest: false,
+      toneMapped: false,
+    });
   }, []);
 
   useEffect(() => {
-      return () => {
-          forkGeo.dispose();
-          snifferMaterial.dispose();
-      };
+    return () => {
+      forkGeo.dispose();
+      snifferMaterial.dispose();
+    };
   }, [forkGeo, snifferMaterial]);
 
   useEffect(() => {
-      const u1 = events.subscribe(GameEvents.PLAYER_HIT, () => { hitFlash.current = 1.0; });
-      const u2 = events.subscribe(GameEvents.PLAYER_FIRED, (p) => { lastFireTimeRef.current = performance.now()/1000; targetAimAngle.current = p.angle - Math.PI/2; });
-      const u3 = events.subscribe(GameEvents.PLAYER_DASH, () => { dashFlash.current = 1.0; });
-      return () => { u1(); u2(); u3(); };
+    const u1 = events.subscribe(GameEvents.PLAYER_HIT, () => {
+      hitFlash.current = 1.0;
+    });
+    const u2 = events.subscribe(GameEvents.PLAYER_FIRED, (p) => {
+      lastFireTimeRef.current = clockTimeRef.current;
+      targetAimAngle.current = p.angle - Math.PI / 2;
+    });
+    const u3 = events.subscribe(GameEvents.PLAYER_DASH, (p) => {
+      dashFlash.current = 1.0;
+      const dx = p.toX - p.fromX;
+      const dy = p.toY - p.fromY;
+      const dashRot = Math.hypot(dx, dy) > 0.01 ? Math.atan2(dy, dx) - Math.PI / 2 : shipHeadingRef.current;
+      shipHeadingRef.current = dashRot;
+
+      // Populate all 4 crisp cyan ship-silhouette afterimages along the blink trajectory
+      const ghosts = ghostBufferRef.current;
+      for (let i = 0; i < DASH_GHOST_COUNT; i++) {
+        const frac = i / DASH_GHOST_COUNT; // 0.0, 0.25, 0.5, 0.75 from departure toward arrival
+        const slot = ghosts[i];
+        slot.active = true;
+        slot.x = p.fromX + dx * frac;
+        slot.y = p.fromY + dy * frac;
+        slot.rotation = dashRot;
+        slot.age = (DASH_GHOST_COUNT - 1 - i) * 0.045;
+        slot.maxAge = DASH_GHOST_MAX_AGE;
+      }
+      ghostWriteCursorRef.current = 0;
+      lastGhostPosRef.current.x = p.toX;
+      lastGhostPosRef.current.y = p.toY;
+      lastGhostPosRef.current.seeded = true;
+    });
+    return () => {
+      u1();
+      u2();
+      u3();
+    };
   }, [events]);
 
   useLayoutEffect(() => {
-      if (forkRef.current) forkRef.current.geometry = forkGeo;
+    if (forkRef.current) forkRef.current.geometry = forkGeo;
   }, [forkGeo]);
 
   useFrame((state, delta) => {
-    if (!containerRef.current || !centerDotRef.current) return;
-    
+    if (!containerRef.current || !shipGroupRef.current) return;
+
+    const dt = Math.min(delta, 0.1);
+    const time = state.clock.elapsedTime;
+    clockTimeRef.current = time;
+
+    // --- UPDATE WORLD-SPACE PHASE DASH GHOSTS ---
+    const ghosts = ghostBufferRef.current;
+    for (let i = 0; i < DASH_GHOST_COUNT; i++) {
+      const slot = ghosts[i];
+      const gGroup = ghostGroupRefs.current[i];
+      if (!gGroup) continue;
+
+      if (!slot.active) {
+        gGroup.visible = false;
+        continue;
+      }
+
+      slot.age += dt;
+      if (slot.age >= slot.maxAge) {
+        slot.active = false;
+        gGroup.visible = false;
+        continue;
+      }
+
+      const progress = slot.age / slot.maxAge;
+      const fade = Math.pow(1 - progress, 1.35);
+      gGroup.visible = true;
+      gGroup.position.set(slot.x, slot.y, -0.05);
+      gGroup.rotation.z = slot.rotation;
+      gGroup.scale.setScalar(SHIP_SCALE_BASE * (1.06 - progress * 0.14));
+
+      const fillMat = ghostFillMatRefs.current[i];
+      if (fillMat) fillMat.opacity = 0.42 * fade;
+      const edgeMat = ghostEdgeMatRefs.current[i];
+      if (edgeMat) edgeMat.opacity = 0.95 * fade;
+    }
+
     // --- STATE CHECKS ---
     const isSysFail = useGameStore.getState().systemIntegrity <= 0;
-    const isPlayerDead = healthRef.current <= 0; 
-    
-    if (!isZenMode) zenStartTime.current = -1; else if (zenStartTime.current === -1) zenStartTime.current = state.clock.elapsedTime;
+    const isPlayerDead = healthRef.current <= 0;
 
-    let targetScale = (introDone && (isZenMode ? (zenStartTime.current !== -1 && state.clock.elapsedTime > zenStartTime.current + 1.5) : !isSysFail)) ? 1 : 0;
-    animScale.current = THREE.MathUtils.lerp(animScale.current, targetScale, delta * 2.0);
-    if (animScale.current < 0.01) { containerRef.current.visible = false; return; }
+    if (!isZenMode) zenStartTime.current = -1;
+    else if (zenStartTime.current === -1) zenStartTime.current = time;
+
+    const targetScale =
+      introDone &&
+      (isZenMode
+        ? zenStartTime.current !== -1 && time > zenStartTime.current + 1.5
+        : !isSysFail)
+        ? 1
+        : 0;
+    animScale.current = THREE.MathUtils.lerp(animScale.current, targetScale, dt * 3.5);
+    if (animScale.current < 0.01) {
+      containerRef.current.visible = false;
+      return;
+    }
     containerRef.current.visible = true;
 
-    if (hitFlash.current > 0) hitFlash.current = Math.max(0, hitFlash.current - delta * 4.0);
-    if (dashFlash.current > 0) dashFlash.current = Math.max(0, dashFlash.current - delta * 4.5);
-    
+    if (hitFlash.current > 0) hitFlash.current = Math.max(0, hitFlash.current - dt * 4.0);
+    if (dashFlash.current > 0) dashFlash.current = Math.max(0, dashFlash.current - dt * 4.5);
+
     const interaction = getSystem<IInteractionSystem>('InteractionSystem');
     const iState = interaction?.repairState || 'IDLE';
-    
+
     // --- COLOR STATE LOGIC ---
-    const isReviving = interactionCode === 2; 
-    const isSelfHealing = interactionCode === 1; 
+    const isReviving = interactionCode === 2;
+    const isSelfHealing = interactionCode === 1;
     const isDeadVisual = !isZenMode && isPlayerDead && !isReviving;
-    
+
     const isPanelRebooting = interactionCode === 0 && iState === 'REBOOTING';
     const isPanelHealing = interactionCode === 0 && iState === 'HEALING';
-    const isPurging = purgeState === 1; // NEW: Stream flag
-    const isOverdrive = overdriveState > 0;
+    const isPurging = purgeState === 1;
+    const isOverdrive = overdriveState > 0 || GameStream.get('OVERDRIVE_ACTIVE') > 0;
 
     let playerEntity;
     for (const p of registry.getByTag(Tag.PLAYER)) {
-        if (!p.active) continue;
-        const id = p.getComponent<IdentityData>(ComponentType.Identity);
-        if (id?.variant === 'PLAYER') {
-            playerEntity = p;
-            break;
-        }
+      if (!p.active) continue;
+      const id = p.getComponent<IdentityData>(ComponentType.Identity);
+      if (id?.variant === 'PLAYER') {
+        playerEntity = p;
+        break;
+      }
     }
     if (!playerEntity) return;
-    const transform = playerEntity.getComponent<TransformData>(ComponentType.Transform), renderTrans = playerEntity.getComponent<RenderTransform>(ComponentType.RenderTransform);
+
+    const transform = playerEntity.getComponent<TransformData>(ComponentType.Transform);
+    const renderTrans = playerEntity.getComponent<RenderTransform>(ComponentType.RenderTransform);
     const healthComp = playerEntity.getComponent<HealthData>(ComponentType.Health);
     const isDashInvuln = (healthComp?.invincibilityTime ?? 0) > 0 || dashFlash.current > 0.05;
 
-    const isActive = iState !== 'IDLE' || isZenMode || isPurging || isOverdrive || isDashInvuln;
+    let moveSpeed = 0;
+    if (transform) {
+      containerRef.current.position.set(transform.x, transform.y, 0);
 
-    currentEnergy.current = THREE.MathUtils.lerp(currentEnergy.current, isActive ? 1.0 : 0.0, delta * (isActive ? 12.0 : 3.0));
-    if (ambientMaterial.uniforms[Uniforms.ENERGY]) {
-        ambientMaterial.uniforms[Uniforms.ENERGY].value = Math.min(
-            1.0,
-            currentEnergy.current + hitFlash.current + (isOverdrive ? 0.45 : 0) + dashFlash.current
-        );
+      if (prevPosRef.current.initialized) {
+        const mdx = transform.x - prevPosRef.current.x;
+        const mdy = transform.y - prevPosRef.current.y;
+        const moveDistSq = mdx * mdx + mdy * mdy;
+        moveSpeed = dt > 0.0001 ? Math.sqrt(moveDistSq) / dt : 0;
+
+        const tFire = time - lastFireTimeRef.current;
+        if (tFire < 0.45) {
+          const aimLerp = tFire < 0.08 ? 0.85 : Math.min(1, dt * 22);
+          shipHeadingRef.current = lerpAngle(shipHeadingRef.current, targetAimAngle.current, aimLerp);
+        } else if (moveDistSq > 0.0004) {
+          const moveAngle = Math.atan2(mdy, mdx) - Math.PI / 2;
+          shipHeadingRef.current = lerpAngle(shipHeadingRef.current, moveAngle, Math.min(1, dt * 16));
+        }
+
+        // Push additional ghosts into ring buffer while moving during active dash i-frames
+        if (isDashInvuln) {
+          const gdx = transform.x - lastGhostPosRef.current.x;
+          const gdy = transform.y - lastGhostPosRef.current.y;
+          if (!lastGhostPosRef.current.seeded || gdx * gdx + gdy * gdy > 0.36) {
+            const idx = ghostWriteCursorRef.current;
+            ghostWriteCursorRef.current = (idx + 1) % DASH_GHOST_COUNT;
+            const slot = ghosts[idx];
+            slot.active = true;
+            slot.x = prevPosRef.current.x;
+            slot.y = prevPosRef.current.y;
+            slot.rotation = shipHeadingRef.current;
+            slot.age = 0;
+            slot.maxAge = DASH_GHOST_MAX_AGE;
+            lastGhostPosRef.current.x = transform.x;
+            lastGhostPosRef.current.y = transform.y;
+            lastGhostPosRef.current.seeded = true;
+          }
+        }
+      } else {
+        prevPosRef.current.initialized = true;
+      }
+      prevPosRef.current.x = transform.x;
+      prevPosRef.current.y = transform.y;
     }
-    
-    if (transform) containerRef.current.position.set(transform.x, transform.y, 0);
 
-    if (renderTrans && reticleRef.current && centerDotRef.current && ambientGlowRef.current) {
-        const time = state.clock.elapsedTime, tFire = time - lastFireTimeRef.current, iSpd = Math.PI*0.2;
-        
-        const isFiring = tFire < 0.05; 
-        const lerpFactor = isFiring ? 1.0 : 0.4;
-        
-        if (tFire < 0.25) {
-            centerDotRef.current.rotation.z = THREE.MathUtils.lerp(centerDotRef.current.rotation.z, targetAimAngle.current, lerpFactor);
-            rotationOffsetRef.current = centerDotRef.current.rotation.z - (time * iSpd);
-        } else {
-            centerDotRef.current.rotation.z = THREE.MathUtils.lerp(
-                centerDotRef.current.rotation.z, 
-                time * iSpd + rotationOffsetRef.current, 
-                0.08
-            );
+    if (renderTrans && reticleRef.current && hullMeshRef.current) {
+      const tFire = time - lastFireTimeRef.current;
+      shipGroupRef.current.rotation.z = shipHeadingRef.current;
+
+      const shipPulse = isOverdrive
+        ? 1.06 + Math.sin(time * 18.0) * 0.06
+        : isDashInvuln
+          ? 1.08
+          : 1.0 + Math.sin(time * 4.5) * 0.025;
+      shipGroupRef.current.scale.setScalar(shipPulse);
+
+      // Dynamic twin neon thruster flames
+      const thrustBoost = Math.min(1.1, moveSpeed * 0.055) + (tFire < 0.14 ? 0.35 : 0) + (isOverdrive ? 0.55 : 0) + (isDashInvuln ? 0.85 : 0);
+      const flameLen = (0.72 + thrustBoost) * (0.88 + 0.22 * Math.sin(time * 48.0));
+      const flameLenR = (0.72 + thrustBoost) * (0.88 + 0.22 * Math.cos(time * 52.0));
+      if (thrusterLeftRef.current) {
+        thrusterLeftRef.current.visible = !isDeadVisual;
+        thrusterLeftRef.current.scale.set(1.0 + thrustBoost * 0.18, flameLen, 1);
+      }
+      if (thrusterRightRef.current) {
+        thrusterRightRef.current.visible = !isDeadVisual;
+        thrusterRightRef.current.scale.set(1.0 + thrustBoost * 0.18, flameLenR, 1);
+      }
+
+      // --- RETICLE ROTATION ---
+      if (isPurging) {
+        reticleRef.current.rotation.z = -time * 20.0;
+      } else if (isOverdrive) {
+        reticleRef.current.rotation.z = -time * 11.0;
+      } else {
+        reticleRef.current.rotation.z =
+          isDeadVisual && !isReviving ? Math.PI * 0.25 : -renderTrans.rotation;
+      }
+
+      if (snifferRef.current) {
+        snifferRef.current.rotation.z = reticleRef.current.rotation.z;
+        snifferMaterial.uniforms.uLevel.value = snifferState.capacityLevel;
+        snifferMaterial.uniforms.uTime.value = time;
+        snifferColor.current.copy(tempColor.current);
+        snifferColor.current.getHSL(SCRATCH_HSL);
+        snifferColor.current.setHSL((SCRATCH_HSL.h + 0.5) % 1.0, 1.0, 0.62);
+        snifferMaterial.uniforms.uColor.value.copy(snifferColor.current);
+      }
+
+      if (isZenMode) {
+        tempColor.current.setHSL((time * 0.1) % 1, 1, 0.72);
+        reticleColor.current.setHSL((time * 0.1 - 0.1 + 1) % 1, 0.95, 0.62);
+
+        if (forkRef.current) {
+          (forkRef.current.material as THREE.MeshBasicMaterial).color.copy(reticleColor.current);
+          forkRef.current.rotation.z = shipHeadingRef.current;
         }
+      } else {
+        let target = COL_BASE;
+        let reticleTarget: THREE.Color | null = null;
 
-        const pulseScale = isOverdrive ? (1.12 + Math.sin(time * 16.0) * 0.1) : (1.0 + Math.sin(time * Math.PI) * 0.075);
-        centerDotRef.current.scale.setScalar(pulseScale);
-        
-        // --- RETICLE ROTATION ---
         if (isPurging) {
-            reticleRef.current.rotation.z = -time * 20.0; // Fast spin
+          tempColor.current.setHSL((time * 2.5) % 1.0, 1.0, 0.58);
+          reticleColor.current.copy(tempColor.current);
+          target = tempColor.current;
         } else if (isOverdrive) {
-            reticleRef.current.rotation.z = -time * 12.0; // Overdrive spin
-        } else {
-            reticleRef.current.rotation.z = (isDeadVisual && !isReviving) ? Math.PI*0.25 : -renderTrans.rotation;
+          const goldWave = 0.5 + 0.5 * Math.sin(time * 12.0);
+          tempColor.current.copy(COL_OVERDRIVE_CYAN).lerp(COL_OVERDRIVE_GOLD, goldWave * 0.45);
+          reticleColor.current.copy(COL_OVERDRIVE_GOLD).lerp(COL_OVERDRIVE_CYAN, goldWave * 0.5);
+          target = tempColor.current;
+        } else if (isReviving) {
+          target = COL_REBOOT;
+          reticleTarget = COL_REBOOT;
+        } else if (isDeadVisual) {
+          target = COL_DEAD;
+          reticleTarget = COL_DEAD;
+        } else if (isSelfHealing) {
+          target = COL_HEAL_SELF;
+          reticleTarget = COL_HEAL_SELF;
+        } else if (isPanelRebooting) {
+          target = COL_PANEL_REBOOT;
+          reticleTarget = COL_PANEL_REBOOT;
+        } else if (isPanelHealing) {
+          target = COL_REPAIR_PANEL;
+          reticleTarget = COL_RET_HEAL;
         }
-        
-        if (snifferRef.current) {
-            snifferRef.current.rotation.z = reticleRef.current.rotation.z;
-            snifferMaterial.uniforms.uLevel.value = snifferState.capacityLevel;
-            snifferMaterial.uniforms.uTime.value = time;
-            snifferColor.current.copy(tempColor.current);
-            snifferColor.current.getHSL(SCRATCH_HSL);
-            snifferColor.current.setHSL((SCRATCH_HSL.h + 0.5) % 1.0, 1.0, 0.6); 
-            snifferMaterial.uniforms.uColor.value.copy(snifferColor.current);
+
+        if (!isPurging && !isOverdrive) {
+          tempColor.current.lerp(target, 0.25);
+          if (reticleTarget) {
+            reticleColor.current.lerp(reticleTarget, 0.15);
+          } else {
+            reticleColor.current.lerp(tempColor.current, 0.25);
+          }
         }
 
-        if (isZenMode) {
-            tempColor.current.setHSL((time*0.1)%1, 1, 0.9); 
-            reticleColor.current.setHSL((time*0.1-0.1)%1, 0.9, 0.6);
-            
-            backingMaterial.uniforms[Uniforms.COLOR].value.setHSL((time*0.1-0.2)%1, 0.8, 0.5);
-            ambientMaterial.uniforms[Uniforms.COLOR].value.setHSL((time*0.1-0.3)%1, 0.8, 0.4);
-
-            if (forkRef.current) {
-                (forkRef.current.material as THREE.MeshBasicMaterial).color.copy(reticleColor.current);
-                forkRef.current.rotation.z = - (time * iSpd);
-            }
-
-        } else {
-            // DETERMINE COLOR STATE
-            let target = COL_BASE;
-            let reticleTarget = null;
-            
-            // PRIORITY ORDER
-            if (isPurging) {
-                // Prismatic Cycle
-                tempColor.current.setHSL((time * 2.5) % 1.0, 1.0, 0.5);
-                reticleColor.current.copy(tempColor.current);
-                // Override target so backing matches
-                target = tempColor.current;
-            } else if (isOverdrive) {
-                // Prismatic / Cyan Overdrive Surge Shimmer
-                const odHue = (0.5 + 0.14 * Math.sin(time * 8.0) + time * 0.6) % 1.0;
-                tempColor.current.setHSL(odHue, 1.0, 0.62);
-                tempColor.current.lerp(COL_OVERDRIVE_CYAN, 0.35);
-                reticleColor.current.setHSL((odHue + 0.12) % 1.0, 1.0, 0.58);
-                reticleColor.current.lerp(COL_OVERDRIVE_CYAN, 0.25);
-                target = tempColor.current;
-            } else if (isReviving) {
-                target = COL_REBOOT; // Dark Yellow
-                reticleTarget = COL_REBOOT;
-            } else if (isDeadVisual) {
-                target = COL_DEAD; // Red
-                reticleTarget = COL_DEAD; 
-            } else if (isSelfHealing) {
-                target = COL_HEAL_SELF; // Bright Yellow
-                reticleTarget = COL_HEAL_SELF; 
-            } else if (isPanelRebooting) {
-                target = COL_PANEL_REBOOT; // Purple
-                reticleTarget = COL_PANEL_REBOOT;
-            } else if (isPanelHealing) {
-                target = COL_REPAIR_PANEL; // Pink
-                reticleTarget = COL_RET_HEAL; // Deep Pink
-            }
-            
-            if (!isPurging && !isOverdrive) {
-                tempColor.current.lerp(target, 0.2);
-                if (reticleTarget) {
-                    reticleColor.current.lerp(reticleTarget, 0.1);
-                } else {
-                    reticleColor.current.lerp(tempColor.current, 0.2);
-                }
-            }
-
-            // Phase Dash i-frame luminous cyan aura
-            if (isDashInvuln) {
-                const dashBlend = Math.max(dashFlash.current, (healthComp?.invincibilityTime ?? 0) > 0 ? 0.85 : 0);
-                tempColor.current.lerp(COL_DASH_CYAN, dashBlend);
-                reticleColor.current.lerp(COL_DASH_CYAN, dashBlend);
-            }
-            
-            if (hitFlash.current > 0.01) { 
-                tempColor.current.lerp(COL_HIT, hitFlash.current); 
-                reticleColor.current.lerp(COL_HIT, hitFlash.current); 
-            }
-            
-            ambientMaterial.uniforms[Uniforms.COLOR].value.copy(tempColor.current);
-            backingMaterial.uniforms[Uniforms.COLOR].value.copy(tempColor.current);
-
-            if (forkRef.current) {
-                if (isDeadVisual || hitFlash.current > 0.01 || isOverdrive || isDashInvuln) {
-                    (forkRef.current.material as THREE.MeshBasicMaterial).color.copy(tempColor.current);
-                } else {
-                    (forkRef.current.material as THREE.MeshBasicMaterial).color.copy(snifferColor.current);
-                }
-                forkRef.current.rotation.z = centerDotRef.current.rotation.z;
-            }
+        if (isDashInvuln) {
+          const dashBlend = Math.max(dashFlash.current, (healthComp?.invincibilityTime ?? 0) > 0 ? 0.85 : 0);
+          tempColor.current.lerp(COL_DASH_CYAN, dashBlend);
+          reticleColor.current.lerp(COL_DASH_CYAN, dashBlend);
         }
-        
-        // Expand ambient glow during Overdrive or Phase Dash i-frames
-        const targetGlowScale = isDashInvuln ? 8.2 : isOverdrive ? 7.4 : 6.0;
-        const nextGlowScale = THREE.MathUtils.lerp(ambientGlowRef.current.scale.x, targetGlowScale, Math.min(1, delta * 12.0));
-        ambientGlowRef.current.scale.set(nextGlowScale, nextGlowScale, 1);
 
-        (reticleRef.current.material as THREE.MeshBasicMaterial).color.copy(reticleColor.current);
-        (centerDotRef.current.material as THREE.MeshBasicMaterial).color.copy(tempColor.current);
-        
-        const dashScaleBoost = isDashInvuln ? 1.15 : isOverdrive ? 1.08 : 1.0;
-        containerRef.current.scale.setScalar(renderTrans.scale * animScale.current * dashScaleBoost * (isZenMode ? 3.0 : 1.0));
-        (centerDotRef.current.material as THREE.MeshBasicMaterial).wireframe = isDeadVisual; 
+        if (hitFlash.current > 0.01) {
+          tempColor.current.lerp(COL_HIT, hitFlash.current);
+          reticleColor.current.lerp(COL_HIT, hitFlash.current);
+        }
+
+        if (forkRef.current) {
+          if (isDeadVisual || hitFlash.current > 0.01 || isOverdrive || isDashInvuln) {
+            (forkRef.current.material as THREE.MeshBasicMaterial).color.copy(tempColor.current);
+          } else {
+            (forkRef.current.material as THREE.MeshBasicMaterial).color.copy(snifferColor.current);
+          }
+          forkRef.current.rotation.z = shipHeadingRef.current;
+        }
+      }
+
+      // Apply razor-sharp fighter colors
+      const hullMat = hullMeshRef.current.material as THREE.MeshBasicMaterial;
+      hullMat.color.copy(tempColor.current);
+      hullMat.wireframe = isDeadVisual;
+
+      if (spineMeshRef.current) {
+        spineColor.current.copy(tempColor.current).lerp(COL_WHITE, 0.42);
+        (spineMeshRef.current.material as THREE.MeshBasicMaterial).color.copy(spineColor.current);
+        spineMeshRef.current.visible = !isDeadVisual;
+      }
+
+      if (hullEdgeRef.current) {
+        edgeColor.current.copy(isDashInvuln ? COL_DASH_CYAN : tempColor.current).lerp(COL_WHITE, 0.72);
+        (hullEdgeRef.current.material as THREE.LineBasicMaterial).color.copy(edgeColor.current);
+      }
+
+      thrusterColor.current.copy(isOverdrive ? COL_OVERDRIVE_GOLD : isDashInvuln ? COL_DASH_CYAN : COL_OVERDRIVE_CYAN);
+      if (thrusterLeftRef.current) {
+        (thrusterLeftRef.current.material as THREE.MeshBasicMaterial).color.copy(thrusterColor.current);
+      }
+      if (thrusterRightRef.current) {
+        (thrusterRightRef.current.material as THREE.MeshBasicMaterial).color.copy(thrusterColor.current);
+      }
+
+      (reticleRef.current.material as THREE.MeshBasicMaterial).color.copy(reticleColor.current);
+
+      // --- ELECTRIC OVERDRIVE COUNTER-ROTATING CHEVRON HALO ---
+      if (overdriveGroupRef.current) {
+        overdriveGroupRef.current.visible = isOverdrive && !isDeadVisual;
+        if (isOverdrive && !isDeadVisual) {
+          const haloPulse = 1.0 + 0.065 * Math.sin(time * 18.0);
+          overdriveGroupRef.current.scale.setScalar(haloPulse);
+          if (overdriveInnerRef.current) {
+            overdriveInnerRef.current.rotation.z = time * 4.2;
+          }
+          if (overdriveOuterRef.current) {
+            overdriveOuterRef.current.rotation.z = -time * 2.8;
+          }
+          if (overdriveTrackRef.current) {
+            const blend = 0.5 + 0.5 * Math.sin(time * 14.0);
+            trackColor.current.copy(COL_OVERDRIVE_CYAN).lerp(COL_OVERDRIVE_GOLD, blend);
+            (overdriveTrackRef.current.material as THREE.MeshBasicMaterial).color.copy(trackColor.current);
+          }
+        }
+      }
+
+      const dashScaleBoost = isDashInvuln ? 1.1 : isOverdrive ? 1.06 : 1.0;
+      containerRef.current.scale.setScalar(
+        renderTrans.scale * SHIP_SCALE_BASE * animScale.current * dashScaleBoost * (isZenMode ? 2.4 : 1.0)
+      );
     }
   });
 
   return (
-    <group ref={containerRef}>
-      <mesh ref={centerDotRef} geometry={coreGeo} renderOrder={3}><meshBasicMaterial color={GAME_THEME.turret.base} /></mesh>
-      <mesh ref={reticleRef} geometry={reticleGeo} rotation={[0,0,Math.PI/12]} renderOrder={2}><meshBasicMaterial color={GAME_THEME.turret.base} transparent opacity={0.8} /></mesh>
-      <mesh ref={snifferRef} geometry={reticleGeo} rotation={[0,0,Math.PI/12]} renderOrder={4} material={snifferMaterial} />
-      
-      <mesh ref={forkRef} geometry={forkGeo} renderOrder={3}>
-          <meshBasicMaterial color={GAME_THEME.turret.base} toneMapped={false} />
-      </mesh>
+    <>
+      {/* World-space Crisp 4-Ghost Phase Dash Afterimages */}
+      {GHOST_INDICES.map((idx) => (
+        <group
+          key={idx}
+          visible={false}
+          ref={(el) => {
+            ghostGroupRefs.current[idx] = el;
+          }}
+        >
+          <mesh geometry={fighterHullGeo} renderOrder={2}>
+            <meshBasicMaterial
+              ref={(el) => {
+                ghostFillMatRefs.current[idx] = el;
+              }}
+              color="#00F0FF"
+              transparent
+              opacity={0}
+              depthWrite={false}
+              toneMapped={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+          <lineSegments geometry={fighterEdgeGeo} renderOrder={3}>
+            <lineBasicMaterial
+              ref={(el) => {
+                ghostEdgeMatRefs.current[idx] = el;
+              }}
+              color="#B8FFFF"
+              transparent
+              opacity={0}
+              depthWrite={false}
+              toneMapped={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </lineSegments>
+        </group>
+      ))}
 
-      <mesh material={backingMaterial} geometry={glowPlaneGeo} scale={[1.3,1.3,1]} renderOrder={1} />
-      <mesh ref={ambientGlowRef} material={ambientMaterial} geometry={glowPlaneGeo} scale={[6,6,1]} renderOrder={0} />
-    </group>
+      {/* Main Player Cyber-Fighter Container */}
+      <group ref={containerRef}>
+        {/* Forward-Pointing Twin-Stick Cyber-Fighter Ship */}
+        <group ref={shipGroupRef}>
+          <mesh ref={hullMeshRef} geometry={fighterHullGeo} renderOrder={5}>
+            <meshBasicMaterial color={GAME_THEME.turret.base} toneMapped={false} />
+          </mesh>
+          <mesh ref={spineMeshRef} geometry={fighterSpineGeo} position={[0, 0, 0.01]} renderOrder={6}>
+            <meshBasicMaterial color="#D8FFCC" toneMapped={false} />
+          </mesh>
+          <mesh geometry={cockpitCoreGeo} position={[0, 0, 0.02]} renderOrder={7}>
+            <meshBasicMaterial color="#FFFFFF" toneMapped={false} />
+          </mesh>
+          <lineSegments ref={hullEdgeRef} geometry={fighterEdgeGeo} position={[0, 0, 0.025]} renderOrder={8}>
+            <lineBasicMaterial color="#FFFFFF" toneMapped={false} />
+          </lineSegments>
+
+          {/* Twin Neon Thruster Flames */}
+          <mesh
+            ref={thrusterLeftRef}
+            geometry={thrusterFlameGeo}
+            position={[-0.16, -0.25, -0.01]}
+            renderOrder={4}
+          >
+            <meshBasicMaterial
+              color="#00FFFF"
+              transparent
+              opacity={0.95}
+              depthWrite={false}
+              toneMapped={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+          <mesh
+            ref={thrusterRightRef}
+            geometry={thrusterFlameGeo}
+            position={[0.16, -0.25, -0.01]}
+            renderOrder={4}
+          >
+            <meshBasicMaterial
+              color="#00FFFF"
+              transparent
+              opacity={0.95}
+              depthWrite={false}
+              toneMapped={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+        </group>
+
+        {/* Crisp Outer Reticle & Sniffer Sector Arc Indicator */}
+        <mesh ref={reticleRef} geometry={reticleGeo} rotation={[0, 0, Math.PI / 12]} renderOrder={3}>
+          <meshBasicMaterial color={GAME_THEME.turret.base} transparent opacity={0.82} toneMapped={false} />
+        </mesh>
+        <mesh ref={snifferRef} geometry={reticleGeo} rotation={[0, 0, Math.PI / 12]} renderOrder={4} material={snifferMaterial} />
+
+        {/* Weapon Aim Chevron */}
+        <mesh ref={forkRef} geometry={forkGeo} renderOrder={4}>
+          <meshBasicMaterial color={GAME_THEME.turret.base} toneMapped={false} />
+        </mesh>
+
+        {/* Electric Overdrive Counter-Rotating Twin Golden-Cyan Chevron Halo */}
+        <group ref={overdriveGroupRef} visible={false}>
+          <mesh ref={overdriveInnerRef} geometry={overdriveInnerGeo} renderOrder={2}>
+            <meshBasicMaterial
+              color="#00FFFF"
+              transparent
+              opacity={0.92}
+              depthWrite={false}
+              toneMapped={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+          <mesh ref={overdriveTrackRef} geometry={overdriveTrackGeo} renderOrder={2}>
+            <meshBasicMaterial
+              color="#00FFFF"
+              transparent
+              opacity={0.78}
+              depthWrite={false}
+              toneMapped={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+          <mesh ref={overdriveOuterRef} geometry={overdriveOuterGeo} renderOrder={2}>
+            <meshBasicMaterial
+              color="#FFD700"
+              transparent
+              opacity={0.95}
+              depthWrite={false}
+              toneMapped={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+        </group>
+      </group>
+    </>
   );
 };

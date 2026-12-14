@@ -25,6 +25,8 @@ function formatSector(sector: number): string {
 
 export const ScenarioBanner: React.FC = () => {
   const [banner, setBanner] = useState<BannerData | null>(null);
+  const [bossHp, setBossHp] = useState<number>(() => GameStream.get('BOSS_HP'));
+  const [bossMaxHp, setBossMaxHp] = useState<number>(() => GameStream.get('BOSS_MAX_HP'));
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seqRef = useRef(0);
   const prefersReducedMotion = useReducedMotion();
@@ -48,6 +50,9 @@ export const ScenarioBanner: React.FC = () => {
     };
 
     const unsubs = [
+      GameStream.subscribe('BOSS_HP', setBossHp),
+      GameStream.subscribe('BOSS_MAX_HP', setBossMaxHp),
+
       GameEventBus.subscribe(GameEvents.SCENARIO_CHANGED, (payload) => {
         const isBoss = payload.id === 'BOSS_OVERLORD';
         showBanner({
@@ -99,10 +104,13 @@ export const ScenarioBanner: React.FC = () => {
   }, []);
 
   const accent = banner?.accentColor ?? '#00F0FF';
+  const isBossActive = bossMaxHp > 0 && bossHp > 0;
 
   return (
     <div
-      className="fixed top-14 left-1/2 -translate-x-1/2 z-[75] pointer-events-none select-none w-[min(92vw,34rem)] flex justify-center"
+      className={`fixed left-1/2 -translate-x-1/2 z-[75] pointer-events-none select-none w-max max-w-[min(92vw,44rem)] flex justify-center transition-[top] duration-300 ease-out ${
+        isBossActive ? 'top-[108px]' : 'top-[50px]'
+      }`}
       role="status"
       aria-live="polite"
       aria-atomic="true"
@@ -115,7 +123,7 @@ export const ScenarioBanner: React.FC = () => {
             initial={
               prefersReducedMotion
                 ? { opacity: 0 }
-                : { opacity: 0, y: -18, scale: 0.96 }
+                : { opacity: 0, y: -12, scale: 0.97 }
             }
             animate={
               prefersReducedMotion
@@ -125,89 +133,97 @@ export const ScenarioBanner: React.FC = () => {
             exit={
               prefersReducedMotion
                 ? { opacity: 0 }
-                : { opacity: 0, y: -12, scale: 0.98 }
+                : { opacity: 0, y: -8, scale: 0.98 }
             }
             transition={
               prefersReducedMotion
                 ? { duration: 0.15 }
-                : { duration: 0.28, ease: [0.16, 1, 0.3, 1] }
+                : { duration: 0.24, ease: [0.16, 1, 0.3, 1] }
             }
-            className="relative w-full overflow-hidden bg-black/88 backdrop-blur-md border font-mono px-4 py-2.5"
+            className="relative overflow-hidden bg-[#06070B]/90 backdrop-blur-md border font-mono px-4 py-1.5"
             style={{
-              borderColor: `${accent}99`,
-              boxShadow: `0 0 24px ${accent}2E, inset 0 0 18px ${accent}14`,
+              borderColor: `${accent}88`,
+              boxShadow: `0 4px 24px rgba(0, 0, 0, 0.65), 0 0 20px ${accent}2A, inset 0 0 14px ${accent}12`,
             }}
           >
             {/* CRT Scanline Overlay */}
-            <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.22)_50%)] bg-[length:100%_4px] opacity-35" />
+            <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.22)_50%)] bg-[length:100%_4px] opacity-30" />
 
             {/* Top accent hairline */}
             <div
-              className="absolute inset-x-0 top-0 h-[2px]"
+              className="absolute inset-x-0 top-0 h-[1.5px]"
               style={{
                 background: `linear-gradient(90deg, transparent, ${accent}, transparent)`,
               }}
             />
 
-            {/* Corner brackets */}
+            {/* Sleek Corner Brackets */}
             <span
-              className="absolute top-1 left-1 w-2 h-2 border-t border-l"
+              className="absolute top-0.5 left-0.5 w-1.5 h-1.5 border-t border-l"
               style={{ borderColor: accent }}
             />
             <span
-              className="absolute top-1 right-1 w-2 h-2 border-t border-r"
+              className="absolute top-0.5 right-0.5 w-1.5 h-1.5 border-t border-r"
               style={{ borderColor: accent }}
             />
             <span
-              className="absolute bottom-1 left-1 w-2 h-2 border-b border-l"
+              className="absolute bottom-0.5 left-0.5 w-1.5 h-1.5 border-b border-l"
               style={{ borderColor: accent }}
             />
             <span
-              className="absolute bottom-1 right-1 w-2 h-2 border-b border-r"
+              className="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 border-b border-r"
               style={{ borderColor: accent }}
             />
 
-            {/* Content */}
-            <div className="relative z-10 flex flex-col gap-1.5">
-              {/* Header metadata row */}
-              <div className="flex items-center justify-between gap-2 text-[10px] tracking-[0.2em] uppercase">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{
-                      backgroundColor: accent,
-                      boxShadow: `0 0 8px ${accent}`,
-                    }}
-                  />
-                  <span className="font-bold whitespace-nowrap" style={{ color: accent }}>
-                    {banner.sectorLabel}
-                  </span>
-                  <span className="text-white/35">{'//'}</span>
-                  <span className="text-white/75 truncate">{banner.eyebrow}</span>
-                </div>
-
-                {banner.modifierLabel && (
-                  <span
-                    className="inline-flex items-center px-2 py-0.5 text-[9px] font-bold tracking-wider uppercase border rounded-sm whitespace-nowrap shrink-0"
-                    style={{
-                      color: accent,
-                      borderColor: `${accent}88`,
-                      backgroundColor: `${accent}18`,
-                      textShadow: `0 0 8px ${accent}66`,
-                    }}
-                  >
-                    {banner.modifierLabel}
-                  </span>
-                )}
+            {/* Compact Horizontal Tactical Ribbon Content */}
+            <div className="relative z-10 flex flex-wrap sm:flex-nowrap items-center justify-center sm:justify-between gap-x-2.5 gap-y-1">
+              {/* Left: Sector & Eyebrow */}
+              <div className="flex items-center gap-1.5 text-[10px] tracking-[0.16em] uppercase shrink-0">
+                <span
+                  className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: accent,
+                    boxShadow: `0 0 8px ${accent}`,
+                  }}
+                />
+                <span className="font-bold whitespace-nowrap" style={{ color: accent }}>
+                  {banner.sectorLabel}
+                </span>
+                <span className="text-white/30">{'//'}</span>
+                <span className="hidden md:inline text-white/70 whitespace-nowrap">
+                  {banner.eyebrow}
+                </span>
               </div>
 
-              {/* Scenario title */}
+              {/* Divider */}
+              <span
+                className="hidden sm:inline-block w-px h-3.5 shrink-0 opacity-40"
+                style={{ backgroundColor: accent }}
+                aria-hidden="true"
+              />
+
+              {/* Center: Scenario Title */}
               <div
-                className="font-header font-black text-sm md:text-base tracking-[0.12em] uppercase text-white truncate"
-                style={{ textShadow: `0 0 12px ${accent}55` }}
+                className="font-header font-black text-xs md:text-[13px] tracking-[0.12em] uppercase text-white whitespace-nowrap truncate max-w-[52vw] sm:max-w-[24rem]"
+                style={{ textShadow: `0 0 10px ${accent}55` }}
               >
                 {banner.title}
               </div>
+
+              {/* Right: Modifier Badge */}
+              {banner.modifierLabel && (
+                <span
+                  className="inline-flex items-center px-2 py-0.5 text-[9px] font-bold tracking-wider uppercase border rounded-[2px] whitespace-nowrap shrink-0"
+                  style={{
+                    color: accent,
+                    borderColor: `${accent}88`,
+                    backgroundColor: `${accent}1A`,
+                    textShadow: `0 0 8px ${accent}66`,
+                  }}
+                >
+                  {banner.modifierLabel}
+                </span>
+              )}
             </div>
 
             {/* Depleting 3.2s progress bar */}

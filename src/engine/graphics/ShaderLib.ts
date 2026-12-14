@@ -66,17 +66,18 @@ export const ShaderLib = {
           float edgeWidth = 0.1;
           float burn = smoothstep(threshold, threshold + edgeWidth, noise);
           float edgeIntensity = 1.0 - burn;
-          float width = 1.5;
+          float width = 1.75;
           float wireEdge = edgeFactor(vBarycentric, width);
-          float glow = pow(1.0 - wireEdge, 0.4);
+          float glow = pow(1.0 - wireEdge, 0.36);
           vec3 coreColor = vColor;
           float intensity = max(max(vColor.r, vColor.g), vColor.b);
           float isFlash = smoothstep(1.0, 3.0, intensity);
-          vec3 wireColor = mix(vec3(1.0), vColor, isFlash);
-          vec3 finalColor = mix(coreColor, wireColor, glow);
-          float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 2.2);
-          vec3 rimColor = mix(vColor * 1.7, vec3(1.0), 0.45);
-          finalColor += rimColor * fresnel * 1.15;
+          vec3 wireColor = mix(mix(vColor * 1.4, vec3(1.0), 0.72), vColor, isFlash);
+          vec3 finalColor = mix(coreColor * 0.94, wireColor, glow);
+          finalColor += wireColor * (1.0 - wireEdge) * 0.28;
+          float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 2.0);
+          vec3 rimColor = mix(vColor * 1.85, vec3(1.0), 0.5);
+          finalColor += rimColor * fresnel * 1.35;
           vec3 burnColor = vec3(0.8, 1.0, 1.0) * 4.0;
           finalColor += burnColor * edgeIntensity;
           gl_FragColor = vec4(finalColor, 1.0);
@@ -244,18 +245,28 @@ export const ShaderLib = {
         varying float vShape;
         void main() {
           float alpha = 0.0;
+          vec3 finalColor = vColor;
           if (vShape < 0.5) {
-            vec2 d = abs(vUv - 0.5) * 2.0;
-            float shape = max(d.x, d.y);
-            alpha = 1.0 - smoothstep(0.8, 1.0, shape);
+            vec2 d = (vUv - 0.5) * 2.0;
+            float r = length(d);
+            alpha = 1.0 - smoothstep(0.22, 1.0, r);
+            float core = 1.0 - smoothstep(0.0, 0.48, r);
+            finalColor = mix(vColor * 1.4, vec3(1.0, 1.0, 1.0), core * 0.8);
           } else {
-            float T = vUv.x; 
+            float T = clamp(vUv.x, 0.0, 1.0);
             float distY = abs(vUv.y - 0.5) * 2.0;
-            alpha = 1.0 - smoothstep(sqrt(T) - 0.2, sqrt(T), distY);
-            if (T < 0.01) alpha = 0.0;
+            float headTaper = 1.0 - smoothstep(0.82, 1.0, T);
+            float tailTaper = pow(T, 0.52);
+            float halfWidth = max(0.05, tailTaper * (0.28 + 0.72 * headTaper));
+            float body = 1.0 - smoothstep(halfWidth * 0.42, halfWidth, distY);
+            float coreLine = 1.0 - smoothstep(0.0, halfWidth * 0.48, distY);
+            float tailFade = smoothstep(0.0, 0.18, T);
+            alpha = body * tailFade * (0.38 + 0.62 * headTaper);
+            float hotHead = smoothstep(0.52, 0.96, T) * coreLine;
+            finalColor = mix(vColor * 1.45, vec3(1.0, 1.0, 1.0), hotHead * 0.88);
           }
           if (alpha < 0.01) discard;
-          gl_FragColor = vec4(vColor, alpha);
+          gl_FragColor = vec4(finalColor, alpha);
         }
       `
     },
@@ -362,6 +373,8 @@ export const ShaderLib = {
     spitter_proto: {
       vertex: `
         varying float vNoise;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
         uniform float uIntensity;
         uniform float uSpeed;
         uniform vec3 uColor;
@@ -376,31 +389,43 @@ export const ShaderLib = {
             vColor = uColor;
           #endif
 
-          vec3 p = position * 2.0;
+          vec3 p = position * 2.2;
           float time = uTime * uSpeed;
           float n = snoise(p + vec3(time));
           vNoise = n;
           
-          vec3 newPos = position + (normal * n * uIntensity * 0.5);
+          vec3 newPos = position + (normal * n * uIntensity * 0.25);
           
           #ifdef USE_INSTANCING
-            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(newPos, 1.0);
+            vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(newPos, 1.0);
+            vNormal = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal);
           #else
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(newPos, 1.0);
+            vec4 mvPosition = modelViewMatrix * vec4(newPos, 1.0);
+            vNormal = normalize(normalMatrix * normal);
           #endif
+
+          vViewDir = normalize(-mvPosition.xyz);
+          gl_Position = projectionMatrix * mvPosition;
         }
       `,
       fragment: `
         varying float vNoise;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
         // vColor is supplied by vertex shader (either from instance or uniform)
         
         void main() {
           float n = vNoise * 0.5 + 0.5;
-          vec3 core = vColor;
-          vec3 highlight = mix(core, vec3(1.0, 1.0, 1.0), 0.6);
-          vec3 shadow = core * 0.3;
-          vec3 finalColor = mix(shadow, core, n);
-          finalColor = mix(finalColor, highlight, smoothstep(0.7, 1.0, n));
+          float ndv = abs(dot(normalize(vNormal), normalize(vViewDir)));
+          float coreMask = smoothstep(0.22, 0.84, ndv);
+          float rimMask = pow(1.0 - ndv, 1.5);
+
+          vec3 neon = clamp(vColor * 1.45, 0.0, 1.6);
+          vec3 whiteHot = mix(neon, vec3(1.0, 1.0, 1.0), 0.86);
+          float pulse = 0.88 + 0.12 * sin(vNoise * 5.0 + uTime * 14.0);
+
+          vec3 finalColor = mix(neon, whiteHot, coreMask * (0.7 + 0.24 * n));
+          finalColor += neon * rimMask * 1.35 * pulse;
           gl_FragColor = vec4(finalColor, 1.0);
         }
       `
@@ -424,21 +449,17 @@ export const ShaderLib = {
             vColor = uColor;
           #endif
 
-          // Re-calculate noise for displacement
-          vec3 p = position * 3.0; // Higher frequency than spitter
+          // Re-calculate noise for displacement (tighter for razor-crisp NieR spheres)
+          vec3 p = position * 3.0;
           float time = uTime * uSpeed;
-          float n = snoise(p + vec3(0.0, time, 0.0)); // Scroll vertically
+          float n = snoise(p + vec3(0.0, time, 0.0));
           vNoise = n;
 
-          vec3 newPos = position + (normal * n * uIntensity * 0.4);
+          vec3 newPos = position + (normal * n * uIntensity * 0.2);
           
           // Pass normal and view for Fresnel
           #ifdef USE_INSTANCING
             vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(newPos, 1.0);
-            
-            // Calculate normal with instance matrix
-            // Note: For non-uniform scaling this is technically incorrect without inverse transpose, 
-            // but for uniform projectiles it is fine.
             vNormal = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal);
           #else
             vec4 mvPosition = modelViewMatrix * vec4(newPos, 1.0);
@@ -456,30 +477,44 @@ export const ShaderLib = {
         
         uniform float uFresnelPower; // 0.0 to 5.0 (Rim Sharpness)
         uniform float uNoiseStr;     // 0.0 to 1.0 (Heat from displacement)
-        uniform float uCoreOpacity;  // 0.0 to 1.0 (Center solidity)
+        uniform float uCoreOpacity;  // 0.0 to 1.0 (Center solidity; 1.0 = solid indestructible)
         
         void main() {
           vec3 normal = normalize(vNormal);
           vec3 viewDir = normalize(vViewPosition);
           
-          // 1. Calculate Fresnel (Rim Glow)
-          float fresnel = 1.0 - abs(dot(normal, viewDir));
-          float rim = pow(fresnel, max(0.1, uFresnelPower));
+          float ndv = abs(dot(normal, viewDir));
+          float fresnel = 1.0 - ndv;
+          float rim = pow(fresnel, max(0.1, uFresnelPower * 0.85));
+          float outerShell = smoothstep(0.42, 0.78, fresnel);
+          float innerRing = smoothstep(0.28, 0.45, fresnel) * (1.0 - smoothstep(0.48, 0.65, fresnel));
           
-          // 2. Calculate Heat from Noise
           float n = vNoise * 0.5 + 0.5;
-          float heat = smoothstep(0.4, 1.0, n); // Only peaks get hot
+          float heat = smoothstep(0.35, 0.95, n);
+          float pulse = 0.85 + 0.15 * sin(uTime * 11.0 + vNoise * 4.0);
           
-          // 3. Compose Color
           vec3 baseColor = vColor;
-          vec3 hotColor = mix(baseColor, vec3(1.0, 1.0, 1.0), 0.8);
-          vec3 bodyColor = mix(baseColor, hotColor, heat * uNoiseStr);
-          
-          // Add Fresnel Rim (Additive)
-          vec3 finalColor = bodyColor + (baseColor * rim * 2.0);
-          
-          // 4. Alpha Logic
-          float alpha = max(uCoreOpacity, rim);
+          vec3 finalColor;
+          float alpha;
+
+          if (uCoreOpacity > 0.95) {
+            // Indestructible Solid Boss Orb (NieR dark obsidian-crimson core + scorching red-white rim)
+            vec3 darkCore = vec3(0.11, 0.01, 0.03) + baseColor * (0.18 * heat * uNoiseStr);
+            vec3 scorchRim = mix(baseColor * 1.8, vec3(1.0, 0.92, 0.94), smoothstep(0.58, 0.92, fresnel));
+            finalColor = mix(darkCore, scorchRim, outerShell);
+            finalColor += baseColor * innerRing * 1.1 * pulse;
+            finalColor += vec3(1.0, 0.75, 0.8) * pow(fresnel, 3.2) * 1.5;
+            alpha = 1.0;
+          } else {
+            // Shootable NieR Energy Orb (hot glowing golden-amber/orange core + crisp luminous outer shell)
+            vec3 hotCore = mix(baseColor * 1.25, vec3(1.0, 0.97, 0.82), 0.48 + 0.35 * heat * uNoiseStr);
+            vec3 midShell = baseColor * 1.35;
+            vec3 outerGlow = mix(baseColor * 1.65, vec3(1.0, 1.0, 0.92), 0.72);
+            vec3 bodyColor = mix(midShell, hotCore, smoothstep(0.32, 0.82, ndv));
+            finalColor = mix(bodyColor, outerGlow, outerShell * 0.85);
+            finalColor += outerGlow * rim * 1.45 * pulse;
+            alpha = max(max(uCoreOpacity, 0.88), outerShell);
+          }
           
           gl_FragColor = vec4(finalColor, alpha);
         }

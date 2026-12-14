@@ -8,7 +8,7 @@ const MAX_TETHERS = 48;
 const MAX_RINGS = 64;
 const MAX_LANES = 16;
 
-const TELEGRAPH_Z = 0.08;
+const TELEGRAPH_Z = 0.35;
 const tempColor = new THREE.Color();
 
 const INSTANCED_VERT = /* glsl */ `
@@ -40,27 +40,31 @@ const BEAM_FRAG = /* glsl */ `
     float distY = abs(vUv.y - 0.5) * 2.0;
 
     if (phase < 0.5) {
-      // LOCKING: scrolling dashed sniper laser
-      float dash = step(0.42, fract(vUv.x * len * 1.15 - uTime * 5.5));
-      float core = 1.0 - smoothstep(0.15, 1.0, distY);
-      float alpha = core * (0.28 + 0.72 * dash) * opacity;
+      // LOCKING: razor-sharp scrolling dashed railgun laser with white-hot core filament
+      float dash = step(0.32, fract(vUv.x * len * 1.05 - uTime * 6.0));
+      float filament = 1.0 - smoothstep(0.0, 0.22, distY);
+      float sheath = 1.0 - smoothstep(0.18, 0.85, distY);
+      float alpha = clamp(sheath * (0.35 + 0.65 * dash) + filament * 0.9, 0.0, 1.0) * opacity;
       if (alpha < 0.01) discard;
-      gl_FragColor = vec4(vColor * 1.4, alpha);
+      vec3 col = mix(vColor * 1.9, vec3(1.0) * 2.3, filament * 0.85);
+      gl_FragColor = vec4(col, alpha);
     } else if (phase < 1.5) {
-      // LOCKED: frozen danger corridor with bright rails
-      float rail = smoothstep(0.68, 0.95, distY) * (1.0 - smoothstep(0.95, 1.0, distY));
-      float fill = (1.0 - smoothstep(0.0, 0.9, distY)) * (0.35 + 0.25 * sin(uTime * 28.0));
-      float pulse = 0.78 + 0.22 * sin(vUv.x * len * 0.8 - uTime * 14.0);
-      float alpha = clamp((rail * 1.15 + fill) * pulse, 0.0, 1.0) * opacity;
+      // LOCKED: crisp high-contrast danger corridor with glowing rails + central hot filament
+      float rail = smoothstep(0.7, 0.9, distY) * (1.0 - smoothstep(0.92, 1.0, distY));
+      float filament = 1.0 - smoothstep(0.0, 0.24, distY);
+      float body = (1.0 - smoothstep(0.0, 0.88, distY)) * (0.32 + 0.18 * sin(uTime * 30.0));
+      float pulse = 0.84 + 0.16 * sin(vUv.x * len * 0.9 - uTime * 16.0);
+      float alpha = clamp((rail * 1.2 + filament * 0.95 + body) * pulse, 0.0, 1.0) * opacity;
       if (alpha < 0.01) discard;
-      vec3 col = mix(vColor, vec3(1.0), rail * 0.65);
-      gl_FragColor = vec4(col * 1.6, alpha);
+      vec3 col = mix(vColor * 2.0, vec3(1.0) * 2.5, clamp(rail * 0.6 + filament * 0.9, 0.0, 1.0));
+      gl_FragColor = vec4(col, alpha);
     } else {
-      // FIRING: blinding white-hot core with magenta plasma bloom
-      float core = 1.0 - smoothstep(0.0, 0.42, distY);
-      float halo = 1.0 - smoothstep(0.15, 1.0, distY);
-      vec3 col = mix(vColor * 1.8, vec3(1.0, 1.0, 1.0) * 2.2, core);
-      float alpha = halo * opacity;
+      // FIRING: blazing white-hot plasma filament wrapped in vivid saturated neon outer core
+      float filament = 1.0 - smoothstep(0.0, 0.34, distY);
+      float core = 1.0 - smoothstep(0.24, 0.95, distY);
+      float ripple = 0.88 + 0.12 * sin(vUv.x * len * 2.2 - uTime * 28.0);
+      vec3 col = mix(vColor * 2.25, vec3(1.0, 1.0, 1.0) * 2.8, filament);
+      float alpha = clamp(core * ripple + filament * 0.95, 0.0, 1.0) * opacity;
       if (alpha < 0.01) discard;
       gl_FragColor = vec4(col, alpha);
     }
@@ -78,12 +82,12 @@ const TETHER_FRAG = /* glsl */ `
     float len = max(1.0, vMeta.z);
     float distY = abs(vUv.y - 0.5) * 2.0;
 
-    float core = 1.0 - smoothstep(0.0, 0.45, distY);
-    float halo = 1.0 - smoothstep(0.15, 1.0, distY);
-    float flow = 0.62 + 0.38 * sin(vUv.x * len * 3.5 - uTime * 12.0);
-    float alpha = halo * flow * opacity;
+    float filament = 1.0 - smoothstep(0.0, 0.24, distY);
+    float outerCore = 1.0 - smoothstep(0.16, 0.82, distY);
+    float flow = 0.72 + 0.28 * sin(vUv.x * len * 4.2 - uTime * 14.0);
+    float alpha = clamp(outerCore * flow + filament * 0.92, 0.0, 1.0) * opacity;
     if (alpha < 0.01) discard;
-    vec3 col = mix(vColor * 1.35, vec3(1.0), core * 0.65);
+    vec3 col = mix(vColor * 1.95, vec3(1.0) * 2.4, filament * 0.9);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -98,24 +102,33 @@ const RING_FRAG = /* glsl */ `
     float opacity = vMeta.x;
     float progress = clamp(vMeta.y, 0.0, 1.0);
     vec2 p = (vUv - 0.5) * 2.0;
-    float r = length(p);
-    if (r > 1.0) discard;
+    vec2 ap = abs(p);
+    // Crisp octagonal metric for sharp sci-fi vector lock geometry
+    float octR = max(max(ap.x, ap.y), (ap.x + ap.y) * 0.70710678);
+    if (octR > 1.0) discard;
 
     float angle = atan(p.y, p.x);
-    float ticks = 0.72 + 0.28 * step(0.0, sin(angle * 8.0 + uTime * 3.0));
 
-    // Outer perimeter ring
-    float outer = (1.0 - smoothstep(0.0, 0.08, abs(r - 0.92))) * ticks;
-    // Converging inner ring showing spawn countdown
-    float innerRadius = mix(0.12, 0.92, progress);
-    float inner = 1.0 - smoothstep(0.0, 0.075, abs(r - innerRadius));
-    // Soft translucent interior fill
-    float fill = (1.0 - smoothstep(0.0, 0.92, r)) * (0.14 + 0.22 * progress);
+    // 8 segmented neon perimeter arcs (razor-sharp double octagonal rings)
+    float segMask = smoothstep(-0.18, -0.05, cos(angle * 4.0 + uTime * 1.4));
+    float outerRing = (1.0 - smoothstep(0.014, 0.036, abs(octR - 0.92))) * (0.35 + 0.65 * segMask);
+    float innerBorder = (1.0 - smoothstep(0.01, 0.028, abs(octR - 0.80))) * 0.75;
 
-    float alpha = clamp(outer * 0.95 + inner * 0.85 + fill, 0.0, 1.0) * opacity;
-    if (alpha < 0.01) discard;
-    vec3 col = mix(vColor, vec3(1.0), inner * 0.5);
-    gl_FragColor = vec4(col * 1.45, alpha);
+    // 4 crisp tactical corner ticks along the 45-degree diagonals
+    float diagDist = abs(ap.x - ap.y) * 0.70710678;
+    float tickRadial = step(0.66, octR) * step(octR, 0.98);
+    float cornerTicks = (1.0 - smoothstep(0.016, 0.036, diagDist)) * tickRadial;
+
+    // Clean thin converging lock ring
+    float lockRadius = mix(0.24, 0.84, progress);
+    float lockRing = 1.0 - smoothstep(0.012, 0.03, abs(octR - lockRadius));
+
+    float lineIntensity = clamp(outerRing + innerBorder + cornerTicks * 0.95 + lockRing * 1.1, 0.0, 1.0);
+    float alpha = lineIntensity * opacity;
+    if (alpha < 0.02) discard;
+
+    vec3 col = mix(vColor * 1.85, vec3(1.0) * 2.2, clamp(lockRing * 0.65 + cornerTicks * 0.45, 0.0, 1.0));
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -334,7 +347,7 @@ export const TelegraphActor = () => {
 
         for (let i = 0; i < count; i++) {
           const tr = tethers[i];
-          const len = writeSegmentMatrix(im, i, tr.x1, tr.y1, tr.x2, tr.y2, 0.24, TELEGRAPH_Z + 0.02);
+          const len = writeSegmentMatrix(im, i, tr.x1, tr.y1, tr.x2, tr.y2, 0.34, TELEGRAPH_Z + 0.02);
           tempColor.set(tr.color);
           const c = i * 3;
           colors[c] = tempColor.r;

@@ -112,40 +112,51 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
 
   useReactEffect(() => {
     if (prevDestroyed.current && !isDestroyed && !isGameOver) {
-        setShowReboot(true);
-        const timer = setTimeout(() => setShowReboot(false), 900); 
-        return () => clearTimeout(timer);
+        const showTimer = setTimeout(() => setShowReboot(true), 0);
+        const hideTimer = setTimeout(() => setShowReboot(false), 900);
+        prevDestroyed.current = isDestroyed;
+        return () => {
+            clearTimeout(showTimer);
+            clearTimeout(hideTimer);
+        };
     }
     prevDestroyed.current = isDestroyed;
   }, [isDestroyed, isGameOver]);
 
   useReactEffect(() => {
       if (prevHealth.current < maxHealth && health >= maxHealth && !isDestroyed && !isGameOver) {
-          setShowCircuitLock(true);
-          const timer = setTimeout(() => setShowCircuitLock(false), 1200); 
+          const showTimer = setTimeout(() => setShowCircuitLock(true), 0);
+          const hideTimer = setTimeout(() => setShowCircuitLock(false), 1200);
           prevHealth.current = health;
-          return () => clearTimeout(timer);
+          return () => {
+              clearTimeout(showTimer);
+              clearTimeout(hideTimer);
+          };
       }
-      if (health < maxHealth || isDestroyed || isGameOver) setShowCircuitLock(false);
       prevHealth.current = health;
   }, [health, maxHealth, isDestroyed, isGameOver]);
 
+  const isCircuitLockActive = showCircuitLock && health >= maxHealth && !isDestroyed && !isGameOver;
+
+  let borderWidth = "border";
   let borderColor = "border-primary-green-dim/30";
   let shadowStyle: MotionStyle = {};
 
   if (isHijacked && !isGameOver) {
-      borderColor = "border-[#FF003C] animate-pulse";
+      borderWidth = "border-2";
+      borderColor = "border-[#FF003C]";
       shadowStyle = {
-          boxShadow: "0 0 18px rgba(255, 0, 60, 0.72), inset 0 0 18px rgba(255, 0, 60, 0.28)"
+          boxShadow: "0 0 22px rgba(255, 0, 60, 0.8), 0 0 40px rgba(255, 0, 60, 0.35), inset 0 0 22px rgba(255, 0, 60, 0.32)"
       };
   }
   else if (isOverclocked && !isDestroyed && !isGameOver) {
+      borderWidth = "border-2";
       borderColor = "border-[#FFD700]";
       shadowStyle = {
-          boxShadow: "0 0 18px rgba(255, 215, 0, 0.58), 0 0 28px rgba(120, 246, 84, 0.35), inset 0 0 16px rgba(120, 246, 84, 0.18)"
+          boxShadow: "0 0 22px rgba(255, 215, 0, 0.68), 0 0 36px rgba(120, 246, 84, 0.42), inset 0 0 20px rgba(255, 215, 0, 0.24), inset 0 0 12px rgba(120, 246, 84, 0.22)"
       };
   }
-  else if (showCircuitLock) {
+  else if (isCircuitLockActive) {
       borderColor = "border-primary-green"; 
   }
   else if (isDestroyed) {
@@ -176,8 +187,8 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
         className={clsx(
           "w-full h-full relative overflow-hidden flex flex-col group",
           bgClass,
-          "border", borderColor, "rounded-sm",
-          showCircuitLock && !isHijacked && !isOverclocked ? "animate-restore-flash" : "transition-colors duration-300"
+          borderWidth, borderColor, "rounded-sm",
+          isCircuitLockActive && !isHijacked && !isOverclocked ? "animate-restore-flash" : "transition-colors duration-300"
         )}
         style={shadowStyle}
       >
@@ -185,11 +196,45 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
         {!transparent && <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,10,10,0.4)_50%)] z-0 bg-[length:100%_4px]" />}
 
         {isHijacked && !isGameOver && (
-            <div className="absolute inset-0 pointer-events-none z-40 border-2 border-[#FF003C]/85 animate-pulse shadow-[inset_0_0_26px_rgba(255,0,60,0.35)]" />
+            <>
+              <div className="absolute inset-0 pointer-events-none z-40 border-2 border-[#FF003C]/90 animate-pulse shadow-[inset_0_0_30px_rgba(255,0,60,0.38)]" />
+              {/* Diagonal crimson hazard stripes along top & bottom rim */}
+              <div
+                aria-hidden="true"
+                className="absolute top-0 left-0 right-0 h-[5px] pointer-events-none z-50 opacity-90"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(-45deg, rgba(255,0,60,0.65) 0px, rgba(255,0,60,0.65) 6px, rgba(18,0,6,0.92) 6px, rgba(18,0,6,0.92) 12px)',
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="absolute bottom-0 left-0 right-0 h-[5px] pointer-events-none z-50 opacity-90"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(-45deg, rgba(255,0,60,0.65) 0px, rgba(255,0,60,0.65) 6px, rgba(18,0,6,0.92) 6px, rgba(18,0,6,0.92) 12px)',
+                }}
+              />
+              {/* Floating crimson corner warning tag */}
+              <div
+                role="alert"
+                className="absolute top-10 right-2 z-[55] pointer-events-none inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] bg-[#240008]/95 border border-[#FF003C] text-[#FFE4E8] font-mono text-[9.5px] font-bold tracking-wider uppercase animate-pulse shadow-[0_0_14px_rgba(255,0,60,0.75)]"
+              >
+                <span>⚠ HIJACKED // DRAINING</span>
+              </div>
+            </>
         )}
 
         {isOverclocked && !isHijacked && !isDestroyed && !isGameOver && (
-            <div className="absolute inset-0 pointer-events-none z-40 border border-[#78F654]/80 shadow-[inset_0_0_24px_rgba(255,215,0,0.22)]" />
+            <>
+              {/* Radiant gold/emerald glowing double border */}
+              <div className="absolute inset-[3px] pointer-events-none z-40 border border-[#78F654]/85 rounded-[1px] shadow-[0_0_12px_rgba(120,246,84,0.45),inset_0_0_24px_rgba(255,215,0,0.22)]" />
+              {/* Corner energy brackets */}
+              <div aria-hidden="true" className="absolute top-1 left-1 w-3.5 h-3.5 border-t-2 border-l-2 border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_6px_rgba(120,246,84,0.85)]" />
+              <div aria-hidden="true" className="absolute top-1 right-1 w-3.5 h-3.5 border-t-2 border-r-2 border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_6px_rgba(120,246,84,0.85)]" />
+              <div aria-hidden="true" className="absolute bottom-1 left-1 w-3.5 h-3.5 border-b-2 border-l-2 border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_6px_rgba(120,246,84,0.85)]" />
+              <div aria-hidden="true" className="absolute bottom-1 right-1 w-3.5 h-3.5 border-b-2 border-r-2 border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_6px_rgba(120,246,84,0.85)]" />
+            </>
         )}
         
         {isCriticalGlobal && (
@@ -223,7 +268,7 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
           </div>
           <AnimatePresence>
               {showReboot && <RebootOverlay key="reboot" />}
-              {showCircuitLock && <CircuitLockOverlay key="lock" />}
+              {isCircuitLockActive && <CircuitLockOverlay key="lock" />}
           </AnimatePresence>
           {isGameOver && (
               <div className="absolute inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-transparent pointer-events-none">

@@ -41,6 +41,7 @@ const SimulationHUD = dynamic(() => import('@/ui/os/apps/sandbox/SimulationHUD')
 const HoloBackground = dynamic(() => import('@/ui/os/apps/sandbox/layout/HoloBackground').then((m) => m.HoloBackground), { ssr: false });
 const ScenarioBanner = dynamic(() => import('@/ui/os/overlays/ScenarioBanner').then((m) => m.ScenarioBanner), { ssr: false });
 const BossHealthBar = dynamic(() => import('@/ui/os/overlays/BossHealthBar').then((m) => m.BossHealthBar), { ssr: false });
+const OverdriveOverlay = dynamic(() => import('@/ui/os/overlays/OverdriveOverlay').then((m) => m.OverdriveOverlay), { ssr: false });
 
 const isEmbeddedIframe = () => {
   if (typeof window === 'undefined') return false;
@@ -251,6 +252,7 @@ export default function Home() {
               <>
                 <ScenarioBanner />
                 <BossHealthBar />
+                <OverdriveOverlay />
               </>
             )}
 

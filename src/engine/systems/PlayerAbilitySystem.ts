@@ -77,6 +77,43 @@ export class PlayerAbilitySystem implements IGameSystem {
     );
 
     this.unsubs.push(
+      this.events.subscribe(GameEvents.PLAYER_DASH, (p) => {
+        const dx = p.toX - p.fromX;
+        const dy = p.toY - p.fromY;
+        const dashAngle = Math.hypot(dx, dy) > 0.001 ? Math.atan2(dy, dx) : 0;
+        const midX = (p.fromX + p.toX) * 0.5;
+        const midY = (p.fromY + p.toY) * 0.5;
+
+        this.events.emit(GameEvents.SHOCKWAVE, {
+          x: p.toX,
+          y: p.toY,
+          radius: 14,
+          color: '#00F0FF',
+          intensity: 1.35,
+        });
+
+        this.events.emit(GameEvents.SPAWN_FX, {
+          type: 'DASH_STREAKS',
+          x: p.fromX,
+          y: p.fromY,
+          angle: dashAngle,
+        });
+        this.events.emit(GameEvents.SPAWN_FX, {
+          type: 'DASH_STREAKS',
+          x: midX,
+          y: midY,
+          angle: dashAngle,
+        });
+        this.events.emit(GameEvents.SPAWN_FX, {
+          type: 'DASH_STREAKS',
+          x: p.toX,
+          y: p.toY,
+          angle: dashAngle,
+        });
+      })
+    );
+
+    this.unsubs.push(
       this.events.subscribe(GameEvents.GAME_START, () => {
         this.resetAbilities();
       })
@@ -190,16 +227,17 @@ export class PlayerAbilitySystem implements IGameSystem {
     this.events.emit(GameEvents.SHOCKWAVE, {
       x: originX,
       y: originY,
-      radius: 22,
+      radius: 24,
       color: '#00F0FF',
-      intensity: 1.0,
+      intensity: 1.45,
     });
 
     if (this.fastBus) {
+      this.fastBus.spawnFX(FXCode.EMP_SHATTER, originX, originY, 0);
       this.fastBus.spawnFX(FXCode.DASH_BURST, originX, originY, 0);
     } else {
       this.events.emit(GameEvents.SPAWN_FX, {
-        type: 'DASH_BURST',
+        type: 'EMP_SHATTER',
         x: originX,
         y: originY,
         angle: 0,

@@ -134,9 +134,9 @@ export const SplicerLogic: EnemyLogic = {
           y1: transform.y,
           x2,
           y2,
-          width: 0.16 + progress * 0.08,
+          width: 0.34,
           color: PALETTE.MAGENTA.PRIMARY,
-          opacity: 0.45 + progress * 0.35,
+          opacity: 0.72 + progress * 0.22,
           phase: 'locking',
         });
 
@@ -168,9 +168,9 @@ export const SplicerLogic: EnemyLogic = {
           y1: transform.y,
           x2,
           y2,
-          width: 0.36,
+          width: 0.62,
           color: PALETTE.MAGENTA.LIGHT,
-          opacity: 0.85,
+          opacity: 0.95,
           phase: 'locked',
         });
 
@@ -228,14 +228,14 @@ export const SplicerLogic: EnemyLogic = {
 
         const timer = (state.timers[AITimerID.BEAM] ?? beamDuration) - ctx.delta;
         state.timers[AITimerID.BEAM] = timer;
-        const beamFrac = Math.max(0.15, timer / beamDuration);
+        const beamFrac = Math.max(0.25, timer / beamDuration);
 
         TelegraphBuffer.pushBeam({
           x1: transform.x,
           y1: transform.y,
           x2,
           y2,
-          width: 0.95 * (0.35 + beamFrac * 0.65),
+          width: 1.25 * (0.45 + beamFrac * 0.55),
           color: PALETTE.MAGENTA.PRIMARY,
           opacity: 1.0,
           phase: 'firing',
@@ -260,29 +260,34 @@ export const SplicerLogic: EnemyLogic = {
         state.timers[AITimerID.COOLDOWN] = timer;
         if (timer <= 0) {
           state.current = AI_STATE.ACTIVE;
+          state.timers[AITimerID.WAIT] = 0.25;
         }
         break;
       }
 
       case AI_STATE.ACTIVE:
       default: {
-        // Move to perimeter anchor 10-13u from player while staying inside visible arena
+        // Move briefly to perimeter anchor, then engage LOCKING quickly (<= 0.25s)
         const dx = transform.x - px;
         const dy = transform.y - py;
         const dist = Math.hypot(dx, dy);
         const nx = dist > 0.001 ? dx / dist : 1;
         const ny = dist > 0.001 ? dy / dist : 0;
 
+        const waitTimer = (state.timers[AITimerID.WAIT] ?? 0.25) - ctx.delta;
+        state.timers[AITimerID.WAIT] = waitTimer;
+
         const atEdgeX = Math.abs(transform.x) >= halfW - 0.6;
         const atEdgeY = Math.abs(transform.y) >= halfH - 0.6;
         const inBand = dist >= anchorMin && dist <= anchorMax;
         const pinnedAtPerimeter = dist < anchorMin && (atEdgeX || atEdgeY);
 
-        if (inBand || pinnedAtPerimeter) {
+        if (inBand || pinnedAtPerimeter || waitTimer <= 0) {
           motion.vx *= 0.5;
           motion.vy *= 0.5;
           state.current = AI_STATE.LOCKING;
           state.timers[AITimerID.LOCK] = lockDuration;
+          state.timers[AITimerID.WAIT] = 0.25;
           state.data.lockedAngle = Math.atan2(py - transform.y, px - transform.x);
           state.data.beamHitDone = false;
           ctx.playSound('fx_railgun_charge', transform.x);

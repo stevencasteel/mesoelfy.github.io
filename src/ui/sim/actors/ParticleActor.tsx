@@ -60,28 +60,33 @@ export const ParticleActor = () => {
         
         const zDepth = getZDepth(i);
         const speedSq = vx * vx + vy * vy;
-        const lifeScale = life / maxLife;
+        const lifeScale = Math.max(0, Math.min(1, life / Math.max(0.0001, maxLife)));
+        const lifeFade = Math.pow(lifeScale, 0.62);
 
         let cos = 1;
         let sin = 0;
         let scaleX: number;
         let scaleY: number;
 
-        if (speedSq > 1.0) {
-            // Moving particles align to velocity (Sparks, Debris)
+        if (speedSq > 0.64) {
+            // Moving particles align to velocity (Geometry Wars velocity-stretched neon sparks)
             const speed = Math.sqrt(speedSq);
             cos = vx / speed;
             sin = vy / speed;
-            const stretchMult = shape === ParticleShape.SQUARE ? 0.3 : 0.2;
-            scaleX = lifeScale * baseSize * (1 + speed * stretchMult);
-            scaleY = lifeScale * baseSize * 0.5;
+            if (shape === ParticleShape.SQUARE) {
+                scaleX = lifeFade * baseSize * Math.min(9.5, 1.45 + speed * 0.48);
+                scaleY = lifeFade * baseSize * 0.42;
+            } else {
+                scaleX = lifeFade * baseSize * Math.min(4.5, 1.05 + speed * 0.22);
+                scaleY = lifeFade * baseSize * 0.65;
+            }
         } else {
-            // Stationary particles (Sniffer Trail)
+            // Stationary / flash core particles
             if (shape === ParticleShape.SQUARE) {
                 cos = COS_45;
                 sin = SIN_45;
             }
-            scaleX = lifeScale * baseSize;
+            scaleX = lifeFade * baseSize * 1.1;
             scaleY = scaleX;
         }
 
@@ -108,9 +113,10 @@ export const ParticleActor = () => {
 
         if (icArray) {
             const cOffset = i * 3;
-            icArray[cOffset] = sys.r[i];
-            icArray[cOffset + 1] = sys.g[i];
-            icArray[cOffset + 2] = sys.b[i];
+            const hotBoost = 1.0 + lifeScale * 0.35;
+            icArray[cOffset] = sys.r[i] * hotBoost;
+            icArray[cOffset + 1] = sys.g[i] * hotBoost;
+            icArray[cOffset + 2] = sys.b[i] * hotBoost;
         }
         shapeArray[i] = shape;
     }

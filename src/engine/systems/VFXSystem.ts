@@ -7,11 +7,29 @@ import { TimeSystem } from './TimeSystem';
 import { VFX_MANIFEST } from '@/engine/config/assets/VFXManifest';
 import { ParticleShape } from '@/engine/ecs/types';
 import { PanelId } from '@/engine/config/PanelConfig';
+import { EnemyTypes } from '@/engine/config/Identifiers';
+import { GameStream } from '@/engine/state/GameStream';
 import * as THREE from 'three';
+
+const KILL_SHOCKWAVE_CONFIG: Record<string, { color: string; radius: number; intensity: number }> = {
+  [EnemyTypes.AEGIS]: { color: '#00F0FF', radius: 13.5, intensity: 1.3 },
+  [EnemyTypes.MITOSIS]: { color: '#B8FF00', radius: 11.5, intensity: 1.15 },
+  [EnemyTypes.SPLICER]: { color: '#FF00AA', radius: 13.0, intensity: 1.28 },
+  [EnemyTypes.LEECH]: { color: '#FF2A00', radius: 12.5, intensity: 1.25 },
+  [EnemyTypes.BOSS_OVERLORD]: { color: '#FF003C', radius: 26.0, intensity: 1.5 },
+};
+
+const COMBO_KILL_COLORS: Record<string, string> = {
+  [EnemyTypes.DRILLER]: '#9E4EFF',
+  [EnemyTypes.HUNTER]: '#FF8C00',
+  [EnemyTypes.KAMIKAZE]: '#FF003C',
+  [EnemyTypes.MITOSIS_SHARD]: '#39FF14',
+};
 
 export class VFXSystem implements IGameSystem {
   private unsubs: (() => void)[] = [];
   private isPotato = false;
+  private killCounter = 0;
   
   private tempColor = new THREE.Color();
   private white = new THREE.Color(0xffffff);
@@ -39,6 +57,38 @@ export class VFXSystem implements IGameSystem {
         this.executeRecipe(p.type, p.x, p.y, p.angle);
     }));
 
+    this.unsubs.push(this.events.subscribe(GameEvents.ENEMY_DESTROYED, (p) => {
+        this.killCounter += 1;
+        this.executeRecipe('FLASH_CORE', p.x, p.y, 0);
+
+        const eliteShock = KILL_SHOCKWAVE_CONFIG[p.type];
+        if (eliteShock) {
+            this.events.emit(GameEvents.SHOCKWAVE, {
+                x: p.x,
+                y: p.y,
+                radius: eliteShock.radius,
+                color: eliteShock.color,
+                intensity: eliteShock.intensity,
+            });
+            return;
+        }
+
+        const combo = Math.floor(GameStream.get('COMBO'));
+        if (this.killCounter % 5 === 0 || (combo >= 5 && combo % 5 === 0)) {
+            this.events.emit(GameEvents.SHOCKWAVE, {
+                x: p.x,
+                y: p.y,
+                radius: 11.0,
+                color: COMBO_KILL_COLORS[p.type] ?? '#00F0FF',
+                intensity: 1.1,
+            });
+        }
+    }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.GAME_START, () => {
+        this.killCounter = 0;
+    }));
+
     this.unsubs.push(this.events.subscribe(GameEvents.PANEL_RESTORED, (p) => {
         const x = p.x !== undefined ? p.x : this.getPanelX(p.id);
         this.executeRecipe('REBOOT_HEAL', x, 0);
@@ -50,6 +100,7 @@ export class VFXSystem implements IGameSystem {
     }));
 
     this.unsubs.push(this.events.subscribe(GameEvents.GAME_OVER, () => {
+        this.killCounter = 0;
         this.shakeSystem.addTrauma(1.0);
         this.timeSystem.freeze(0.5);
     }));
@@ -62,7 +113,7 @@ export class VFXSystem implements IGameSystem {
     }));
   }
 
-  update(delta: number, time: number): void {
+  update(_delta: number, _time: number): void {
       const unified = this.events as UnifiedEventService;
       if (unified && typeof unified.processFastEvents === 'function') {
           unified.processFastEvents((id, a1, a2, a3, a4) => {
@@ -95,35 +146,37 @@ export class VFXSystem implements IGameSystem {
   teardown(): void {
       this.unsubs.forEach(u => u());
       this.unsubs = [];
+      this.killCounter = 0;
   }
 
   private spawnDynamicImpact(x: number, y: number, hexColor: string, impactAngle: number) {
       this.tempColor.set(hexColor);
-      this.tempColor.lerp(this.white, 0.6); 
+      this.tempColor.lerp(this.white, 0.55); 
       const lightHex = '#' + this.tempColor.getHexString();
       
-      const count = this.randomRange(2, 3); 
+      const rawCount = this.randomRange(5, 8);
+      const count = Math.max(2, Math.floor(rawCount * (this.isPotato ? 0.4 : 1.0)));
       
       for(let i=0; i<count; i++) {
           const side = Math.random() > 0.5 ? 1 : -1;
-          const deflection = 0.6 + (Math.random() * 1.2);
+          const deflection = 0.35 + (Math.random() * 1.25);
           const angle = impactAngle + (side * deflection);
           
-          const speed = this.randomRange(10, 22); 
+          const speed = this.randomRange(14, 28); 
           const vx = Math.cos(angle) * speed;
           const vy = Math.sin(angle) * speed;
-          const life = this.randomRange(0.1, 0.3);
+          const life = this.randomRange(0.14, 0.32);
           
           const randC = Math.random();
           let finalColor = hexColor;
-          let size = 1.0;
+          let size = 1.1;
 
-          if (randC > 0.8) {
+          if (randC > 0.72) {
               finalColor = '#FFFFFF';
-              size = 0.8;
-          } else if (randC > 0.4) {
+              size = 0.95;
+          } else if (randC > 0.35) {
               finalColor = lightHex;
-              size = 1.2;
+              size = 1.3;
           }
 
           this.particleSystem.spawn(x, y, finalColor, vx, vy, life, size, ParticleShape.SQUARE); 
@@ -134,16 +187,20 @@ export class VFXSystem implements IGameSystem {
       const recipe = VFX_MANIFEST[key];
       if (!recipe) return;
 
-      const multiplier = this.isPotato ? 0.3 : 1.0;
+      const multiplier = this.isPotato ? 0.35 : 1.0;
 
       const rawCount = this.randomRange(recipe.count[0], recipe.count[1]);
       let count = Math.floor(rawCount * multiplier);
       if (rawCount > 0 && count === 0) count = 1;
 
       const offsetRadius = recipe.offsetRadius || 0;
+      const isExplosion = key.startsWith('EXPLOSION_');
 
       for (let i = 0; i < count; i++) {
-          const color = recipe.colors[Math.floor(Math.random() * recipe.colors.length)];
+          const color =
+            isExplosion && i < Math.ceil(count * 0.2)
+              ? '#FFFFFF'
+              : recipe.colors[Math.floor(Math.random() * recipe.colors.length)];
           const speed = this.randomRange(recipe.speed[0], recipe.speed[1]);
           const life = this.randomRange(recipe.life[0], recipe.life[1]);
           
@@ -161,8 +218,8 @@ export class VFXSystem implements IGameSystem {
           const isBackblast = recipe.omniChance && Math.random() < recipe.omniChance;
           const isDirectional = recipe.pattern === 'DIRECTIONAL';
           
-          const finalSpeed = (isDirectional && isBackblast) ? speed * 0.5 : speed;
-          const finalLife = (isDirectional && isBackblast) ? life * 0.8 : life;
+          const finalSpeed = (isDirectional && isBackblast) ? speed * 0.65 : speed;
+          const finalLife = (isDirectional && isBackblast) ? life * 0.85 : life;
 
           if (recipe.pattern === 'RADIAL') {
               const a = Math.random() * Math.PI * 2;

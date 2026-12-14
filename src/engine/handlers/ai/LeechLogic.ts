@@ -85,10 +85,10 @@ export const LeechLogic: EnemyLogic = {
     if (!transform || !motion || !state) return;
 
     const params = ctx.config.enemies[EnemyTypes.LEECH]?.params || {};
-    const moveSpeed = params.moveSpeed ?? 8.5;
+    const moveSpeed = params.moveSpeed ?? 13.0;
     const drainPerSec = params.drainPerSec ?? 2.5;
-    const pulseInterval = params.pulseInterval ?? 3.0;
-    const pulseSpeed = params.pulseSpeed ?? 9.0;
+    const pulseInterval = params.pulseInterval ?? 2.4;
+    const pulseSpeed = params.pulseSpeed ?? 9.5;
     const spinSpeed = params.spinSpeed ?? 4.5;
 
     const panels = ctx.getAllPanelRects();
@@ -128,17 +128,17 @@ export const LeechLogic: EnemyLogic = {
         source: { x: transform.x, y: transform.y },
       });
 
-      // Visual siphon tether to hijacked panel center
+      // Bold crimson-orange siphon tether to hijacked panel center
       TelegraphBuffer.pushTether({
         x1: transform.x,
         y1: transform.y,
         x2: panel.x,
         y2: panel.y,
         color: PALETTE.EMBER.PRIMARY,
-        opacity: 0.65 + 0.25 * Math.sin(ctx.time * 10.0),
+        opacity: 0.95,
       });
 
-      // Fire 4-way LEECH_PULSE every 3.0s
+      // Fire 4-way LEECH_PULSE
       if (state.timers[AITimerID.PULSE] === undefined) {
         state.timers[AITimerID.PULSE] = pulseInterval * 0.5;
       }
@@ -197,7 +197,7 @@ export const LeechLogic: EnemyLogic = {
     const dy = edge.y - transform.y;
     const distToEdge = Math.hypot(dx, dy);
 
-    if (distToEdge <= 0.85) {
+    if (distToEdge <= 1.15) {
       // Latch onto panel
       motion.vx = 0;
       motion.vy = 0;

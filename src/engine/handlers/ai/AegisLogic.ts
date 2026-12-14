@@ -42,9 +42,9 @@ export const AegisLogic: EnemyLogic = {
     const orbitMax = params.orbitMaxDist ?? 9.0;
     const orbitMid = (orbitMin + orbitMax) * 0.5;
     const orbitSpeed = params.orbitSpeed ?? 5.5;
-    const tetherRange = params.tetherRange ?? 5.5;
+    const tetherRange = params.tetherRange ?? 9.0;
     const tetherRangeSq = tetherRange * tetherRange;
-    const maxTethers = params.maxTethers ?? 3;
+    const maxTethers = params.maxTethers ?? 4;
     const shieldAmount = params.shieldAmount ?? 3;
     const spinSpeed = params.spinSpeed ?? 2.4;
 
@@ -106,7 +106,7 @@ export const AegisLogic: EnemyLogic = {
       state.timers[AITimerID.TETHER] = 2.8;
     }
 
-    // 3. Find up to 3 nearby allies within 5.5u
+    // 3. Find up to 4 nearby allies within 9.0u
     candidatePool.length = 0;
     const enemies = ctx.getAllEnemies();
     for (let i = 0; i < enemies.length; i++) {
@@ -134,7 +134,6 @@ export const AegisLogic: EnemyLogic = {
     const chosenCount = Math.min(maxTethers, candidatePool.length);
 
     const newTetheredIds: number[] = [];
-    const pulseOpacity = 0.72 + 0.2 * Math.sin(ctx.time * 8.0);
 
     for (let i = 0; i < chosenCount; i++) {
       const c = candidatePool[i];
@@ -153,7 +152,16 @@ export const AegisLogic: EnemyLogic = {
         x2: c.x,
         y2: c.y,
         color: PALETTE.CYAN.PRIMARY,
-        opacity: pulseOpacity,
+        opacity: 0.95,
+      });
+
+      TelegraphBuffer.pushRing({
+        x: c.x,
+        y: c.y,
+        radius: 0.95,
+        progress: 0.5 + 0.45 * Math.sin(ctx.time * 4.5 + i),
+        color: '#00F0FF',
+        opacity: 0.78,
       });
     }
 

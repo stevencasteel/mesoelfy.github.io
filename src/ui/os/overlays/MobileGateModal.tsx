@@ -85,7 +85,7 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/90 backdrop-blur-xl">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2.5 sm:p-4 bg-black/90 backdrop-blur-xl">
           <motion.div
             ref={dialogRef}
             role="dialog"
@@ -97,13 +97,13 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
             animate="visible"
             exit="exit"
             className={clsx(
-                "relative w-full bg-[#050505] border border-primary-green/30 shadow-[0_0_100px_rgba(0,0,0,0.8)] overflow-hidden rounded-sm focus:outline-none",
+                "relative w-full max-h-[92dvh] overflow-y-auto overflow-x-hidden overscroll-contain bg-[#050505] border border-primary-green/30 shadow-[0_0_100px_rgba(0,0,0,0.8)] rounded-sm focus:outline-none",
                 sizeConfig.container
             )}
           >
             {/* --- DECORATIVE HEADER --- */}
             <div className="h-1 bg-gradient-to-r from-critical-red via-alert-yellow to-primary-green" />
-            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-white/5">
+            <div className="flex items-center justify-between px-4 py-2.5 sm:py-3 [@media(max-height:560px)]:py-2 border-b border-white/10 bg-white/5">
                 <div className="flex items-center gap-2">
                     <AlertTriangle size={14} className="animate-pulse text-alert-yellow" />
                     <span className="text-[10px] font-header font-black tracking-widest text-white/80">
@@ -118,16 +118,16 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
             </div>
 
             {/* --- MAIN CONTENT --- */}
-            <div className={clsx("relative flex flex-col", isUltrawide ? "p-12 gap-12" : "p-6 md:p-8 gap-8")}>
+            <div className={clsx("relative flex flex-col", isUltrawide ? "p-12 gap-12" : "p-4 sm:p-6 gap-4 sm:gap-6 [@media(max-height:560px)]:p-3.5 [@media(max-height:560px)]:gap-2.5")}>
                 <DotGridBackground className="opacity-10" />
                 
                 {/* 1. THE COMPARISON MATRIX */}
-                <div className="relative z-10 grid grid-cols-2 gap-4">
+                <div className="relative z-10 grid grid-cols-2 gap-3 sm:gap-4">
                     
                     {/* LEFT SIDE (PROBLEM - ALWAYS RED) */}
                     <motion.div 
                         variants={itemVariants}
-                        className="flex flex-col items-center gap-3 p-4 border border-critical-red/20 bg-critical-red/5 rounded-sm relative group overflow-hidden"
+                        className="flex flex-col items-center gap-2 sm:gap-3 p-3 sm:p-4 [@media(max-height:560px)]:p-2.5 [@media(max-height:560px)]:gap-1.5 border border-critical-red/20 bg-critical-red/5 rounded-sm relative group overflow-hidden"
                     >
                         <div className="absolute inset-0 bg-[repeating-linear-gradient(45deg,transparent,transparent_10px,rgba(255,0,60,0.05)_10px,rgba(255,0,60,0.05)_12px)] pointer-events-none" />
                         
@@ -136,15 +136,19 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
                             transition={isMobile ? { repeat: Infinity, duration: 0.5, repeatDelay: 2 } : { duration: 2, repeat: Infinity, repeatType: "reverse" }}
                             className="relative"
                         >
-                            {isMobile ? <Smartphone size={sizeConfig.icon} className="text-critical-red opacity-80" /> : <Scan size={sizeConfig.icon} className="text-critical-red opacity-80" />}
+                            {isMobile ? (
+                              <Smartphone size={sizeConfig.icon} className="text-critical-red opacity-80 [@media(max-height:560px)]:w-8 [@media(max-height:560px)]:h-8" />
+                            ) : (
+                              <Scan size={sizeConfig.icon} className="text-critical-red opacity-80 [@media(max-height:560px)]:w-8 [@media(max-height:560px)]:h-8" />
+                            )}
                             <div className="absolute -top-2 -right-2 bg-black border border-critical-red rounded-full p-0.5">
                                 <XCircle size={16} className="text-critical-red fill-black" />
                             </div>
                         </motion.div>
                         
                         <div className="text-center">
-                            <h3 className={clsx("font-black font-header text-critical-red tracking-widest mb-1", sizeConfig.matrixTitle)}>{leftLabel}</h3>
-                            <p className={clsx("font-mono text-critical-red/80", sizeConfig.matrixText)}>
+                            <h3 className={clsx("font-black font-header text-critical-red tracking-widest mb-0.5 sm:mb-1", sizeConfig.matrixTitle)}>{leftLabel}</h3>
+                            <p className={clsx("font-mono text-critical-red/80 leading-snug", sizeConfig.matrixText)}>
                                 {leftSub}<br/>
                                 <span className="font-bold">SUB-OPTIMAL</span>
                             </p>
@@ -154,22 +158,22 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
                     {/* RIGHT SIDE (SOLUTION - ALWAYS GREEN) */}
                     <motion.div 
                         variants={itemVariants}
-                        className="flex flex-col items-center gap-3 p-4 border border-primary-green/20 bg-primary-green/5 rounded-sm relative overflow-hidden"
+                        className="flex flex-col items-center gap-2 sm:gap-3 p-3 sm:p-4 [@media(max-height:560px)]:p-2.5 [@media(max-height:560px)]:gap-1.5 border border-primary-green/20 bg-primary-green/5 rounded-sm relative overflow-hidden"
                     >
                         <motion.div 
                             animate={{ scale: [1, 1.1, 1], filter: ["drop-shadow(0 0 0px #78F654)", "drop-shadow(0 0 15px #78F654)", "drop-shadow(0 0 0px #78F654)"] }}
                             transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
                             className="relative"
                         >
-                            <Monitor size={sizeConfig.icon} className="text-primary-green" />
+                            <Monitor size={sizeConfig.icon} className="text-primary-green [@media(max-height:560px)]:w-8 [@media(max-height:560px)]:h-8" />
                             <div className="absolute -top-2 -right-2 bg-black border border-primary-green rounded-full p-0.5">
                                 <CheckCircle2 size={16} className="text-primary-green fill-black" />
                             </div>
                         </motion.div>
 
                         <div className="text-center">
-                            <h3 className={clsx("font-black font-header text-primary-green tracking-widest mb-1", sizeConfig.matrixTitle)}>{rightLabel}</h3>
-                            <p className={clsx("font-mono text-primary-green/80", sizeConfig.matrixText)}>
+                            <h3 className={clsx("font-black font-header text-primary-green tracking-widest mb-0.5 sm:mb-1", sizeConfig.matrixTitle)}>{rightLabel}</h3>
+                            <p className={clsx("font-mono text-primary-green/80 leading-snug", sizeConfig.matrixText)}>
                                 {rightSub}<br/>
                                 <span className="font-bold">RECOMMENDED</span>
                             </p>
@@ -178,28 +182,28 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
                 </div>
 
                 {/* 2. WARNING TEXT & INSTRUCTION ANIMATION */}
-                <motion.div variants={itemVariants} className="relative z-10 text-center space-y-4">
+                <motion.div variants={itemVariants} className="relative z-10 text-center space-y-2.5 sm:space-y-4 [@media(max-height:560px)]:space-y-1.5">
                     <h2 id={titleId} className={clsx("font-header font-black text-white tracking-widest", sizeConfig.mainTitle)}>
                         {title}
                     </h2>
                     
                     {/* Animated Bracket Instructions */}
-                    <div className="flex items-center justify-center gap-4 text-primary-green py-2">
+                    <div className="flex items-center justify-center gap-4 text-primary-green py-1 sm:py-2 [@media(max-height:560px)]:py-0.5">
                         <motion.span 
                             animate={{ x: [-5, -15, -5], opacity: [0.5, 1, 0.5] }} 
                             transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
-                            className="text-5xl font-light font-mono"
+                            className="text-4xl sm:text-5xl [@media(max-height:560px)]:text-3xl font-light font-mono leading-none"
                         >
                             [
                         </motion.span>
                         
-                        <div className="flex flex-col gap-2 min-w-[140px]">
-                            <div className={clsx("flex items-center justify-between gap-4 text-xs font-bold tracking-widest text-white border border-primary-green/30 bg-primary-green/10 px-3 py-1.5 rounded relative overflow-hidden group", sizeConfig.matrixText)}>
+                        <div className="flex flex-col gap-1.5 sm:gap-2 min-w-[140px]">
+                            <div className={clsx("flex items-center justify-between gap-4 text-xs font-bold tracking-widest text-white border border-primary-green/30 bg-primary-green/10 px-3 py-1 sm:py-1.5 rounded relative overflow-hidden group", sizeConfig.matrixText)}>
                                 <div className="absolute inset-0 bg-primary-green/20 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 animate-pulse" />
                                 <ZoomIn size={sizeConfig.badgeIcon} className="text-primary-green" />
                                 <span className={isUltrawide ? "text-lg" : ""}>{zoomText}</span>
                             </div>
-                            <div className={clsx("flex items-center justify-between gap-4 text-xs font-bold tracking-widest text-white border border-primary-green/30 bg-primary-green/10 px-3 py-1.5 rounded relative overflow-hidden", sizeConfig.matrixText)}>
+                            <div className={clsx("flex items-center justify-between gap-4 text-xs font-bold tracking-widest text-white border border-primary-green/30 bg-primary-green/10 px-3 py-1 sm:py-1.5 rounded relative overflow-hidden", sizeConfig.matrixText)}>
                                 <Maximize size={sizeConfig.badgeIcon} className="text-primary-green" />
                                 <span className={isUltrawide ? "text-lg" : ""}>FULLSCREEN</span>
                             </div>
@@ -208,7 +212,7 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
                         <motion.span 
                             animate={{ x: [5, 15, 5], opacity: [0.5, 1, 0.5] }} 
                             transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
-                            className="text-5xl font-light font-mono"
+                            className="text-4xl sm:text-5xl [@media(max-height:560px)]:text-3xl font-light font-mono leading-none"
                         >
                             ]
                         </motion.span>
@@ -216,12 +220,12 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
                 </motion.div>
 
                 {/* 3. OVERRIDE BUTTON */}
-                <motion.div variants={itemVariants} className="relative z-10 pt-2">
+                <motion.div variants={itemVariants} className="relative z-10 pt-1 sm:pt-2 [@media(max-height:560px)]:pt-0">
                     <button
                         type="button"
                         onClick={onOverride}
                         className={clsx(
-                            "group w-full relative overflow-hidden py-4 bg-transparent border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-green",
+                            "group w-full relative overflow-hidden py-3 sm:py-4 [@media(max-height:560px)]:py-2.5 bg-transparent border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-green",
                             isMobile ? "border-white/20 hover:border-alert-yellow/50" : "border-service-pink/30 hover:border-service-pink"
                         )}
                         onMouseEnter={() => AudioSystem.playHover()}
@@ -236,7 +240,7 @@ export const MobileGateModal = ({ isOpen, variant, onOverride }: Props) => {
                             <ChevronRight size={16} className="text-white/50 group-hover:translate-x-1 transition-transform" />
                         </div>
                     </button>
-                    <div className="text-center mt-2">
+                    <div className="text-center mt-1.5 sm:mt-2 [@media(max-height:560px)]:mt-1">
                         <span className="text-[9px] font-mono text-gray-400 uppercase tracking-widest">
                             Override Authorization Code: {isMobile ? "ID_10_T" : "W1D3_L04D"}
                         </span>

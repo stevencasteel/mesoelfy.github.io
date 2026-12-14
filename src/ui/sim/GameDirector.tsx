@@ -5,6 +5,7 @@ import { GameEngineCore } from '@/engine/services/GameEngine';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { InputSystem } from '@/engine/systems/InputSystem';
 import { WaveSystem, CurrentScenarioInfo } from '@/engine/systems/WaveSystem';
+import { PANEL_BUFF_META, PanelBuffSystem } from '@/engine/systems/PanelBuffSystem';
 import { IPanelSystem } from '@/engine/interfaces';
 import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
@@ -22,6 +23,8 @@ import { useEngineStoreBridge } from './hooks/useEngineStoreBridge';
 export interface MesoQATelemetry {
   activeEntities: number;
   enemiesByType: Record<string, number>;
+  projectileCount: number;
+  stageTimer: number;
   score: number;
   combo: number;
   overdrive: number;
@@ -38,11 +41,13 @@ export interface MesoQATelemetry {
 
 export interface MesoQABridge {
   skipBoot: () => void;
-  jumpScenario: (id: string) => CurrentScenarioInfo | null;
+  jumpScenario: (id: string, immediate?: boolean) => CurrentScenarioInfo | null;
   spawnWaveTest: (type: string, count?: number, x?: number, y?: number) => number[];
   setOverdrive: (val: number) => void;
   setBossPhase: (phase: 1 | 2 | 3) => void;
   grantUpgradePoints: (n?: number) => void;
+  triggerOverclock: (panelId: string) => boolean;
+  stepSim: (seconds: number) => number;
   getTelemetry: () => MesoQATelemetry;
 }
 
@@ -60,9 +65,14 @@ const ALL_PANEL_IDS: readonly PanelId[] = [
   PanelId.VIDEO,
 ];
 
+const FIXED_SIM_DT = 1 / 60;
+
 export const GameDirector = memo(() => {
   const { viewport, size } = useThree();
   const engineRef = useRef<GameEngineCore | null>(null);
+  const simClockRef = useRef<number>(0);
+  const viewportSizeRef = useRef({ viewport, size });
+  viewportSizeRef.current = { viewport, size };
   
   // 1. Mount the bridge
   const syncBridge = useEngineStoreBridge(engineRef);
@@ -71,7 +81,13 @@ export const GameDirector = memo(() => {
     // 2. Boot Engine
     const engine = GameBootstrapper();
     engineRef.current = engine;
-    engine.updateViewport(viewport.width, viewport.height, size.width, size.height);
+    const { viewport: initialViewport, size: initialSize } = viewportSizeRef.current;
+    engine.updateViewport(
+      initialViewport.width,
+      initialViewport.height,
+      initialSize.width,
+      initialSize.height
+    );
     
     // Push initial Zustand state into the engine immediately
     syncBridge();
@@ -127,9 +143,9 @@ export const GameDirector = memo(() => {
           requestAnimationFrame(refreshPanels);
         },
 
-        jumpScenario: (id: string) => {
+        jumpScenario: (id: string, immediate = false) => {
           const waveSys = getWaveSystem();
-          return waveSys ? waveSys.jumpToScenario(id) : null;
+          return waveSys ? waveSys.jumpToScenario(id, immediate) : null;
         },
 
         spawnWaveTest: (type: string, count = 1, x?: number, y?: number) => {
@@ -154,18 +170,78 @@ export const GameDirector = memo(() => {
           GameEventBus.emit(GameEvents.GRANT_UPGRADE_POINTS, { amount });
         },
 
+        triggerOverclock: (panelId: string): boolean => {
+          const normalized = panelId.trim().toLowerCase();
+          const matchedId = ALL_PANEL_IDS.find((id) => id.toLowerCase() === normalized);
+          if (!matchedId) return false;
+
+          try {
+            const buffSys = ServiceLocator.getSystem<PanelBuffSystem>('PanelBuffSystem') as PanelBuffSystem & {
+              forceOverclock?: (id: PanelId) => void;
+            };
+            if (typeof buffSys.forceOverclock === 'function') {
+              buffSys.forceOverclock(matchedId);
+              return true;
+            }
+          } catch {}
+
+          const upper = matchedId.toUpperCase();
+          GameStream.set(`PANEL_OVERCLOCK_${upper}` as StreamKey, 1);
+
+          let originX = 0;
+          let originY = 0;
+          try {
+            const panelSys = ServiceLocator.getSystem<IPanelSystem>('PanelRegistrySystem');
+            const rect = panelSys.getPanelRect(matchedId);
+            if (rect) {
+              originX = rect.x;
+              originY = rect.y;
+            }
+          } catch {}
+
+          const meta = PANEL_BUFF_META[matchedId];
+          GameEventBus.emit(GameEvents.PANEL_OVERCLOCKED, {
+            id: matchedId,
+            duration: 6.0,
+            buffLabel: meta.overclockLabel,
+          });
+          GameEventBus.emit(GameEvents.SHOCKWAVE, {
+            x: originX,
+            y: originY,
+            radius: 14,
+            color: '#FFD700',
+            intensity: 0.95,
+          });
+          return true;
+        },
+
+        stepSim: (seconds: number): number => {
+          const core = engineRef.current;
+          if (!core || !Number.isFinite(seconds) || seconds <= 0) return 0;
+          const ticks = Math.max(1, Math.min(3600, Math.round(seconds * 60)));
+          for (let i = 0; i < ticks; i++) {
+            simClockRef.current += FIXED_SIM_DT;
+            core.update(FIXED_SIM_DT, simClockRef.current);
+          }
+          return ticks;
+        },
+
         getTelemetry: (): MesoQATelemetry => {
           let activeEntities = 0;
+          let projectileCount = 0;
           const enemiesByType: Record<string, number> = {};
 
           try {
             const registry = ServiceLocator.getRegistry();
             activeEntities = registry.getStats().active;
             for (const entity of registry.getByTag(Tag.ENEMY)) {
-              if (!entity.active) continue;
+              if (!entity.active || entity.hasTag(Tag.PROJECTILE)) continue;
               const identity = entity.getComponent<IdentityData>(ComponentType.Identity);
               const key = identity?.variant || 'unknown';
               enemiesByType[key] = (enemiesByType[key] || 0) + 1;
+            }
+            for (const proj of registry.getByTag(Tag.PROJECTILE)) {
+              if (proj.active) projectileCount++;
             }
           } catch {}
 
@@ -188,6 +264,8 @@ export const GameDirector = memo(() => {
           return {
             activeEntities,
             enemiesByType,
+            projectileCount,
+            stageTimer: scenarioInfo?.stageTimer ?? 0,
             score: GameStream.get('SCORE'),
             combo: GameStream.get('COMBO'),
             overdrive: GameStream.get('OVERDRIVE'),
@@ -236,11 +314,13 @@ export const GameDirector = memo(() => {
           const x = (state.pointer.x * viewport.width) / 2;
           const y = (state.pointer.y * viewport.height) / 2;
           input.updateCursor(x, y);
-          
-          engineRef.current.update(delta, state.clock.elapsedTime);
-      } catch (e: any) {
+
+          simClockRef.current = Math.max(simClockRef.current, state.clock.elapsedTime);
+          engineRef.current.update(delta, simClockRef.current);
+      } catch (e: unknown) {
           console.error("Game Loop Critical Failure:", e);
-          GameEventBus.emit(GameEvents.LOG_DEBUG, { msg: `CRITICAL LOOP FAIL: ${e.message}`, source: 'GameDirector' });
+          const msg = e instanceof Error ? e.message : String(e);
+          GameEventBus.emit(GameEvents.LOG_DEBUG, { msg: `CRITICAL LOOP FAIL: ${msg}`, source: 'GameDirector' });
       }
     }
   });

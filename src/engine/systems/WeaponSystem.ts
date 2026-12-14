@@ -37,17 +37,20 @@ import { InputSystem } from './InputSystem';
 import { Query } from '@/engine/ecs/Query';
 import { Entity } from '@/engine/ecs/Entity';
 
-const BASE_AUTO_RANGE = 14;
-const PRECISION_LOCK_RANGE = 20;
+const BASE_AUTO_RANGE = 24;
+const PRECISION_LOCK_RANGE = 32;
 const TWIN_BARREL_OFFSET = 0.28;
 const OVERDRIVE_RATE_MULT = 2.0;
+const PRECISION_RATE_MULT = 1.25;
+const OVERDRIVE_SPREAD_RAD = 0.11;
+const PRECISION_SPREAD_RAD = 0.045;
 const ART_ONLINE_MULT = 1.2;
 const SOCIAL_ONLINE_MULT = 1.25;
 const PIERCE_ADDITIONAL_HITS = 2; // Hits up to 3 enemies total (1 initial + 2 pierces)
 
 export class WeaponSystem implements IGameSystem {
-  private lastSpitterTime = 0;
-  private lastSnifferTime = 0;
+  private lastSpitterTime = -10;
+  private lastSnifferTime = -10;
 
   private projectileQuery = new Query({
     all: [ComponentType.Projectile, ComponentType.Transform, ComponentType.Motion],
@@ -76,6 +79,11 @@ export class WeaponSystem implements IGameSystem {
     configId: WeaponIDs.PLAYER_SNIFFER,
     isHoming: true,
   }));
+  private snifferStateScratch = {
+    capacityLevel: 0,
+    damageLevel: 0,
+    rateLevel: 0,
+  };
 
   private input: IInputService | null = null;
   private prevCursorX = 0;
@@ -97,6 +105,9 @@ export class WeaponSystem implements IGameSystem {
 
   update(delta: number, time: number): void {
     if (!this.input) this.input = this.tryGetInput();
+    if (time < this.lastSpitterTime) this.lastSpitterTime = -10;
+    if (time < this.lastSnifferTime) this.lastSnifferTime = -10;
+
     this.updateAimVector();
     this.updateProjectiles(delta);
     pruneInactiveProjectileMeta();
@@ -197,7 +208,7 @@ export class WeaponSystem implements IGameSystem {
     );
     const hasSnifferTarget =
       hasSpitterTarget ||
-      (socialOnline && this.hasAnyEnemyInRange(transform, snifferRange));
+      this.hasAnyEnemyInRange(transform, snifferRange);
 
     if (!hasSpitterTarget && !hasSnifferTarget) return;
 
@@ -220,9 +231,10 @@ export class WeaponSystem implements IGameSystem {
     if (hasSpitterTarget) {
       let spitterInterval = this.getSpitterInterval(spitterState.rateLevel);
       if (artOnline) spitterInterval /= ART_ONLINE_MULT;
+      if (precisionMode) spitterInterval /= PRECISION_RATE_MULT;
       if (overdriveActive) spitterInterval /= OVERDRIVE_RATE_MULT;
 
-      if (time > this.lastSpitterTime + spitterInterval) {
+      if (time >= this.lastSpitterTime + spitterInterval) {
         calculateSpitterShot(
           this.originCache,
           this.targetCache,
@@ -238,19 +250,29 @@ export class WeaponSystem implements IGameSystem {
           ? spitterState.girthLevel * ART_ONLINE_MULT
           : spitterState.girthLevel;
         const shotAngle = Math.atan2(this.spitterOut.vy, this.spitterOut.vx);
+        const shotSpeed = Math.hypot(this.spitterOut.vx, this.spitterOut.vy);
 
-        const spawnSpitterBolt = (offsetX: number, offsetY: number) => {
+        const spawnSpitterBolt = (
+          offsetX: number,
+          offsetY: number,
+          angleOffset: number = 0,
+          tintGold: boolean = false
+        ) => {
+          const finalAngle = shotAngle + angleOffset;
+          const vx = angleOffset === 0 ? this.spitterOut.vx : Math.cos(finalAngle) * shotSpeed;
+          const vy = angleOffset === 0 ? this.spitterOut.vy : Math.sin(finalAngle) * shotSpeed;
+
           const bolt = this.spawner.spawnProjectile(
             this.spitterOut.x + offsetX,
             this.spitterOut.y + offsetY,
-            this.spitterOut.vx,
-            this.spitterOut.vy,
+            vx,
+            vy,
             Faction.FRIENDLY,
             this.spitterOut.life,
             this.spitterOut.damage,
             this.spitterOut.configId,
             undefined,
-            { scaleX: 0.4 * girthMult, scaleY: 0.4 * girthMult }
+            { scaleX: 0.36 * girthMult, scaleY: 0.9 * girthMult }
           );
 
           setProjectileMeta(bolt, {
@@ -263,29 +285,50 @@ export class WeaponSystem implements IGameSystem {
           if (overdriveActive) {
             const model = bolt.getComponent<RenderModel>(ComponentType.RenderModel);
             if (model) {
-              model.r = 0.0;
-              model.g = 0.96;
-              model.b = 1.0;
+              if (tintGold) {
+                model.r = 1.0;
+                model.g = 0.9;
+                model.b = 0.25;
+              } else {
+                model.r = 0.08;
+                model.g = 1.0;
+                model.b = 1.0;
+              }
             }
           } else if (artOverclock) {
             const model = bolt.getComponent<RenderModel>(ComponentType.RenderModel);
             if (model) {
               model.r = 1.0;
-              model.g = 0.45;
-              model.b = 0.9;
+              model.g = 0.35;
+              model.b = 0.95;
             }
           }
         };
 
-        if (videoOverclock) {
-          // VIDEO overclock: Twin-Barrel dual parallel bolts
-          const perpX = -Math.sin(shotAngle) * TWIN_BARREL_OFFSET;
-          const perpY = Math.cos(shotAngle) * TWIN_BARREL_OFFSET;
-          spawnSpitterBolt(perpX, perpY);
-          spawnSpitterBolt(-perpX, -perpY);
+        const perpX = -Math.sin(shotAngle) * TWIN_BARREL_OFFSET;
+        const perpY = Math.cos(shotAngle) * TWIN_BARREL_OFFSET;
+
+        if (overdriveActive) {
+          // Overdrive Surge: blazing triple-spread salvo (center golden-white + flanking cyan bolts)
+          spawnSpitterBolt(0, 0, 0, true);
+          spawnSpitterBolt(perpX * 0.75, perpY * 0.75, OVERDRIVE_SPREAD_RAD, false);
+          spawnSpitterBolt(-perpX * 0.75, -perpY * 0.75, -OVERDRIVE_SPREAD_RAD, false);
+        } else if (videoOverclock || precisionMode) {
+          // Precision Lock / VIDEO overclock: Twin-Barrel rapid burst
+          const spread = videoOverclock ? 0 : PRECISION_SPREAD_RAD;
+          spawnSpitterBolt(perpX, perpY, spread);
+          spawnSpitterBolt(-perpX, -perpY, -spread);
         } else {
-          spawnSpitterBolt(0, 0);
+          spawnSpitterBolt(0, 0, 0);
         }
+
+        // Bright muzzle flash directional sparks at barrel tip (angle + PI so VFXSystem sprays forward)
+        this.events.emit(GameEvents.SPAWN_FX, {
+          type: overdriveActive ? 'MUZZLE_FLASH_OVERDRIVE' : 'MUZZLE_FLASH',
+          x: this.spitterOut.x,
+          y: this.spitterOut.y,
+          angle: shotAngle + Math.PI,
+        });
 
         this.events.emit(GameEvents.PLAYER_FIRED, {
           x: transform.x,
@@ -300,16 +343,27 @@ export class WeaponSystem implements IGameSystem {
       }
     }
 
-    // SNIFFER
-    if (snifferState.capacityLevel > 0 && hasSnifferTarget) {
+    // SNIFFER (upgrades + bonus homing salvo during Overdrive)
+    const effectiveSnifferCap =
+      snifferState.capacityLevel > 0
+        ? snifferState.capacityLevel
+        : overdriveActive
+          ? 2
+          : 0;
+
+    if (effectiveSnifferCap > 0 && hasSnifferTarget) {
       let snifferInterval = this.getSnifferInterval(snifferState.rateLevel);
       if (overdriveActive) snifferInterval /= OVERDRIVE_RATE_MULT;
 
-      if (time > this.lastSnifferTime + snifferInterval) {
+      if (time >= this.lastSnifferTime + snifferInterval) {
+        this.snifferStateScratch.capacityLevel = effectiveSnifferCap;
+        this.snifferStateScratch.damageLevel = snifferState.damageLevel;
+        this.snifferStateScratch.rateLevel = snifferState.rateLevel;
+
         const reticleRot = pVisual ? -pVisual.rotation : 0;
         const count = calculateSnifferShots(
           this.originCache,
-          snifferState,
+          this.snifferStateScratch,
           reticleRot,
           this.snifferOut
         );
@@ -327,8 +381,22 @@ export class WeaponSystem implements IGameSystem {
             Faction.FRIENDLY,
             s.life * lifeMult,
             s.damage,
-            s.configId
+            s.configId,
+            undefined,
+            { scaleX: 0.44, scaleY: 0.7 }
           );
+          const model = b.getComponent<RenderModel>(ComponentType.RenderModel);
+          if (model) {
+            if (i % 2 === 0) {
+              model.r = 0.0;
+              model.g = 0.96;
+              model.b = 1.0;
+            } else {
+              model.r = 1.0;
+              model.g = 0.35;
+              model.b = 0.9;
+            }
+          }
           setProjectileMeta(b, {
             pierceRemaining: overdriveActive ? PIERCE_ADDITIONAL_HITS : 0,
             preventSplit,
@@ -343,12 +411,12 @@ export class WeaponSystem implements IGameSystem {
   }
 
   private getSpitterInterval(level: number): number {
-    return 0.15 / Math.pow(1.1, level);
+    return 0.16 / Math.pow(1.12, level);
   }
 
   private getSnifferInterval(level: number): number {
-    const base = 0.15;
-    if (level === 0) return base * 3.0;
+    const base = 0.16;
+    if (level === 0) return base * 2.5;
     if (level === 1) return base * 1.5;
     if (level === 2) return base;
     return base * 0.75;
@@ -359,12 +427,6 @@ export class WeaponSystem implements IGameSystem {
     range: number,
     precisionMode: boolean
   ): boolean {
-    const count = this.physics.spatialGrid.query(
-      pPos.x,
-      pPos.y,
-      range,
-      this.queryBuffer
-    );
     const rangeSq = range * range;
     let bestScore = Infinity;
     this.targetCache.valid = false;
@@ -384,20 +446,18 @@ export class WeaponSystem implements IGameSystem {
       }
     }
 
-    for (let i = 0; i < count; i++) {
-      const id = this.queryBuffer[i];
-      const e = this.registry.getEntity(id);
+    const evaluateCandidate = (e: Entity | undefined) => {
       if (!e || !e.active || !e.hasTag(Tag.ENEMY) || e.hasTag(Tag.PROJECTILE))
-        continue;
+        return;
       const state = e.getComponent<AIStateData>(ComponentType.State);
-      if (state && state.current === AI_STATE.SPAWN) continue;
+      if (state && state.current === AI_STATE.SPAWN) return;
       const t = e.getComponent<TransformData>(ComponentType.Transform);
-      if (!t) continue;
+      if (!t) return;
 
       const dx = t.x - pPos.x;
       const dy = t.y - pPos.y;
       const distSq = dx * dx + dy * dy;
-      if (distSq >= rangeSq) continue;
+      if (distSq >= rangeSq) return;
 
       let score: number;
       if (precisionMode && distSq > 0.0001) {
@@ -416,6 +476,24 @@ export class WeaponSystem implements IGameSystem {
         this.targetCache.y = t.y;
         this.targetCache.valid = true;
       }
+    };
+
+    // Fast path: spatial grid query
+    const count = this.physics.spatialGrid.query(
+      pPos.x,
+      pPos.y,
+      range,
+      this.queryBuffer
+    );
+    for (let i = 0; i < count; i++) {
+      evaluateCandidate(this.registry.getEntity(this.queryBuffer[i]));
+    }
+
+    // Fallback: direct enemy tag scan ensures enemies across wide arena are never missed
+    if (!this.targetCache.valid) {
+      for (const e of this.registry.getByTag(Tag.ENEMY)) {
+        evaluateCandidate(e);
+      }
     }
 
     // In precision mode, allow manual firing along cursor aim vector even if no enemy is in range
@@ -429,17 +507,9 @@ export class WeaponSystem implements IGameSystem {
   }
 
   private hasAnyEnemyInRange(pPos: TransformData, range: number): boolean {
-    const count = this.physics.spatialGrid.query(
-      pPos.x,
-      pPos.y,
-      range,
-      this.queryBuffer
-    );
     const rangeSq = range * range;
-    for (let i = 0; i < count; i++) {
-      const e = this.registry.getEntity(this.queryBuffer[i]);
-      if (!e || !e.active || !e.hasTag(Tag.ENEMY) || e.hasTag(Tag.PROJECTILE))
-        continue;
+    for (const e of this.registry.getByTag(Tag.ENEMY)) {
+      if (!e || !e.active || e.hasTag(Tag.PROJECTILE)) continue;
       const state = e.getComponent<AIStateData>(ComponentType.State);
       if (state && state.current === AI_STATE.SPAWN) continue;
       const t = e.getComponent<TransformData>(ComponentType.Transform);
@@ -469,6 +539,8 @@ export class WeaponSystem implements IGameSystem {
 
   teardown(): void {
     clearAllProjectileMeta();
+    this.lastSpitterTime = -10;
+    this.lastSnifferTime = -10;
     this.hasPrevCursor = false;
   }
 }

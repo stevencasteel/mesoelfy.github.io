@@ -69,11 +69,17 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
     setIsOverclocked((prev) => (prev === next ? prev : next));
   });
 
+  const wasDamagedRef = useRef(health < maxHealth);
+
   // SLOW PATH: Status Logic & Audio Triggers
   useEffect(() => {
-    if (health < maxHealth) setShowOptimal(true);
-    if (health >= maxHealth && showOptimal) {
-      
+    if (health < maxHealth) {
+      wasDamagedRef.current = true;
+      return;
+    }
+    if (health >= maxHealth && wasDamagedRef.current) {
+      wasDamagedRef.current = false;
+
       let pan = 0;
       if (gameId) {
           try {
@@ -88,11 +94,15 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
           } catch {}
       }
 
-      AudioSystem.playSound('ui_optimal', pan); 
-      const timer = setTimeout(() => setShowOptimal(false), 1500);
-      return () => clearTimeout(timer);
+      AudioSystem.playSound('ui_optimal', pan);
+      const showTimer = setTimeout(() => setShowOptimal(true), 0);
+      const hideTimer = setTimeout(() => setShowOptimal(false), 1500);
+      return () => {
+        clearTimeout(showTimer);
+        clearTimeout(hideTimer);
+      };
     }
-  }, [health, showOptimal, maxHealth, gameId]);
+  }, [health, maxHealth, gameId]);
 
   const buffMeta = gameId ? PANEL_BUFF_META[gameId as PanelId] : undefined;
 
@@ -150,9 +160,9 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
                 {!isGameOver && isHijacked && (
                     <span
                         role="status"
-                        className="inline-flex items-center px-1.5 py-0.5 rounded-sm bg-[#2A000A] border border-[#FF003C] text-[#FFE4E8] text-[9px] font-mono font-bold tracking-wider uppercase animate-pulse whitespace-nowrap shadow-[0_0_8px_rgba(255,0,60,0.5)]"
+                        className="inline-flex items-center px-2 py-0.5 rounded-sm bg-[#33000D] border border-[#FF003C] text-[#FFE8EC] text-[9px] font-mono font-extrabold tracking-wider uppercase animate-pulse whitespace-nowrap shadow-[0_0_12px_rgba(255,0,60,0.75)]"
                     >
-                        ⚠ HIJACKED // PURGE LEECH
+                        HIJACKED // DRAIN
                     </span>
                 )}
 
@@ -160,9 +170,9 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
                     <span
                         role="status"
                         title={buffMeta ? `Overclock active: ${buffMeta.overclockLabel}` : 'Overclock active'}
-                        className="inline-flex items-center px-1.5 py-0.5 rounded-sm bg-[#1B1700] border border-[#FFD700] text-[#FFF3B0] text-[9px] font-mono font-bold tracking-wider uppercase whitespace-nowrap shadow-[0_0_10px_rgba(255,215,0,0.45)]"
+                        className="inline-flex items-center px-2 py-0.5 rounded-sm bg-gradient-to-r from-[#2A2000] via-[#072B30] to-[#2A2000] border border-[#FFD700] text-[#FFF4B8] text-[9px] font-mono font-extrabold tracking-wider uppercase whitespace-nowrap shadow-[0_0_12px_rgba(255,215,0,0.6),0_0_8px_rgba(0,240,255,0.4)]"
                     >
-                        ⚡ OVERCLOCK
+                        <span className="text-[#00F0FF] mr-1">⚡</span>OVERCLOCKED
                     </span>
                 )}
 

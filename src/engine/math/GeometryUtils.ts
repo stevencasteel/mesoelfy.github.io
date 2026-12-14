@@ -141,30 +141,35 @@ const mergeGeometries = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry =>
 };
 
 /**
- * Aegis Prism: Hexagonal crystalline bulwark core flanked by 3 cantilevered shield vanes.
+ * Aegis Prism: Hexagonal crystalline bulwark core flanked by 3 cantilevered shield vanes and collar ring.
  */
 export const createAegisPrism = () => {
   const parts: THREE.BufferGeometry[] = [];
 
   // Central hexagonal prism body
-  const core = new THREE.CylinderGeometry(0.42, 0.42, 0.82, 6);
+  const core = new THREE.CylinderGeometry(0.56, 0.56, 0.96, 6);
   parts.push(core);
 
   // Top and bottom tapered crystal caps
-  const topCap = new THREE.ConeGeometry(0.42, 0.36, 6);
-  topCap.translate(0, 0.59, 0);
+  const topCap = new THREE.ConeGeometry(0.56, 0.48, 6);
+  topCap.translate(0, 0.72, 0);
   parts.push(topCap);
 
-  const botCap = new THREE.ConeGeometry(0.42, 0.36, 6);
+  const botCap = new THREE.ConeGeometry(0.56, 0.48, 6);
   botCap.rotateX(Math.PI);
-  botCap.translate(0, -0.59, 0);
+  botCap.translate(0, -0.72, 0);
   parts.push(botCap);
+
+  // Equatorial hexagonal shield collar ring
+  const collar = new THREE.TorusGeometry(0.76, 0.09, 4, 6);
+  collar.rotateX(Math.PI / 2);
+  parts.push(collar);
 
   // 3 floating cantilevered orbital shield plates
   for (let i = 0; i < 3; i++) {
     const angle = (i / 3) * Math.PI * 2;
-    const plate = new THREE.BoxGeometry(0.14, 0.72, 0.56);
-    plate.translate(0.68, 0, 0);
+    const plate = new THREE.BoxGeometry(0.2, 0.96, 0.74);
+    plate.translate(0.92, 0, 0);
     plate.rotateY(angle);
     parts.push(plate);
   }
@@ -173,35 +178,41 @@ export const createAegisPrism = () => {
 };
 
 /**
- * Mitosis Cell: Twin-lobed dividing bio-geometric cell with pinched bridge and division spikes.
+ * Mitosis Cell: Twin-lobed dividing bio-geometric cell with pinched bridge, seam collar, and 6 division spikes.
  */
 export const createMitosisCell = () => {
   const parts: THREE.BufferGeometry[] = [];
 
-  const leftLobe = new THREE.IcosahedronGeometry(0.48, 0);
-  leftLobe.scale(0.95, 1.08, 0.95);
-  leftLobe.translate(-0.3, 0, 0);
+  const leftLobe = new THREE.IcosahedronGeometry(0.58, 0);
+  leftLobe.scale(0.98, 1.14, 0.98);
+  leftLobe.translate(-0.4, 0, 0);
   parts.push(leftLobe);
 
-  const rightLobe = new THREE.IcosahedronGeometry(0.48, 0);
-  rightLobe.scale(0.95, 1.08, 0.95);
-  rightLobe.translate(0.3, 0, 0);
+  const rightLobe = new THREE.IcosahedronGeometry(0.58, 0);
+  rightLobe.scale(0.98, 1.14, 0.98);
+  rightLobe.translate(0.4, 0, 0);
   parts.push(rightLobe);
 
-  // Pinched nucleus bridge
-  const bridge = new THREE.CylinderGeometry(0.22, 0.22, 0.58, 6);
+  // Pinched nucleus bridge + central cleavage ring
+  const bridge = new THREE.CylinderGeometry(0.26, 0.26, 0.72, 6);
   bridge.rotateZ(Math.PI / 2);
   parts.push(bridge);
 
-  // 4 outward division spikes
+  const seam = new THREE.TorusGeometry(0.36, 0.08, 4, 6);
+  seam.rotateY(Math.PI / 2);
+  parts.push(seam);
+
+  // 6 outward division spikes
   const spikeDirs: [number, number, number][] = [
-    [-0.65, 0.32, 0],
-    [0.65, 0.32, 0],
-    [-0.65, -0.32, 0],
-    [0.65, -0.32, 0],
+    [-0.84, 0.42, 0],
+    [0.84, 0.42, 0],
+    [-0.84, -0.42, 0],
+    [0.84, -0.42, 0],
+    [0, 0.72, 0],
+    [0, -0.72, 0],
   ];
   for (const [sx, sy, sz] of spikeDirs) {
-    const spike = new THREE.ConeGeometry(0.14, 0.38, 4);
+    const spike = new THREE.ConeGeometry(0.18, 0.48, 4);
     const angle = Math.atan2(sy, sx) - Math.PI / 2;
     spike.rotateZ(angle);
     spike.translate(sx, sy, sz);
@@ -217,77 +228,77 @@ export const createMitosisCell = () => {
 export const createMitosisShard = () => {
   const parts: THREE.BufferGeometry[] = [];
 
-  const nose = new THREE.ConeGeometry(0.42, 1.15, 4);
-  nose.translate(0, 0.25, 0);
+  const nose = new THREE.ConeGeometry(0.46, 1.25, 4);
+  nose.translate(0, 0.28, 0);
   parts.push(nose);
 
-  const tail = new THREE.ConeGeometry(0.42, 0.5, 4);
+  const tail = new THREE.ConeGeometry(0.46, 0.56, 4);
   tail.rotateX(Math.PI);
-  tail.translate(0, -0.575, 0);
+  tail.translate(0, -0.62, 0);
   parts.push(tail);
 
   return mergeGeometries(parts);
 };
 
 /**
- * Splicer Lance: Twin-rail sniper needle pointing along +Y with capacitor core and tail fins.
+ * Splicer Lance: Twin-rail sniper needle pointing along +Y with capacitor core and wide delta tail fins.
  */
 export const createSplicerLance = () => {
   const parts: THREE.BufferGeometry[] = [];
 
   // Forward sniper needle spire
-  const spire = new THREE.ConeGeometry(0.14, 0.95, 4);
-  spire.translate(0, 0.55, 0);
+  const spire = new THREE.ConeGeometry(0.2, 1.26, 4);
+  spire.translate(0, 0.78, 0);
   parts.push(spire);
 
   // Parallel twin accelerator rails
-  const leftRail = new THREE.BoxGeometry(0.11, 1.45, 0.14);
-  leftRail.translate(-0.26, 0.05, 0);
+  const leftRail = new THREE.BoxGeometry(0.16, 1.85, 0.2);
+  leftRail.translate(-0.34, 0.08, 0);
   parts.push(leftRail);
 
-  const rightRail = new THREE.BoxGeometry(0.11, 1.45, 0.14);
-  rightRail.translate(0.26, 0.05, 0);
+  const rightRail = new THREE.BoxGeometry(0.16, 1.85, 0.2);
+  rightRail.translate(0.34, 0.08, 0);
   parts.push(rightRail);
 
   // Central capacitor octahedron
-  const core = new THREE.OctahedronGeometry(0.3, 0);
-  core.translate(0, -0.15, 0);
+  const core = new THREE.OctahedronGeometry(0.42, 0);
+  core.translate(0, -0.14, 0);
   parts.push(core);
 
-  // Swept-back stabilizer tail fins
-  const finL = new THREE.BoxGeometry(0.38, 0.12, 0.08);
-  finL.rotateZ(0.45);
-  finL.translate(-0.36, -0.58, 0);
+  // Swept-back delta stabilizer tail fins
+  const finL = new THREE.BoxGeometry(0.58, 0.18, 0.12);
+  finL.rotateZ(0.48);
+  finL.translate(-0.5, -0.68, 0);
   parts.push(finL);
 
-  const finR = new THREE.BoxGeometry(0.38, 0.12, 0.08);
-  finR.rotateZ(-0.45);
-  finR.translate(0.36, -0.58, 0);
+  const finR = new THREE.BoxGeometry(0.58, 0.18, 0.12);
+  finR.rotateZ(-0.48);
+  finR.translate(0.5, -0.68, 0);
   parts.push(finR);
 
   return mergeGeometries(parts);
 };
 
 /**
- * Leech Parasite: Armored siphon carapace ring with central core and 6 radial mandibles.
+ * Leech Parasite: Armored siphon carapace ring with pulsing central reactor and 6 bold radial mandibles.
  */
 export const createLeechParasite = () => {
   const parts: THREE.BufferGeometry[] = [];
 
   // Segmented carapace ring lying in XY plane
-  const ring = new THREE.TorusGeometry(0.46, 0.16, 5, 8);
+  const ring = new THREE.TorusGeometry(0.58, 0.21, 5, 8);
   parts.push(ring);
 
   // Central pulsing siphon core
-  const core = new THREE.OctahedronGeometry(0.28, 0);
+  const core = new THREE.OctahedronGeometry(0.38, 0);
   parts.push(core);
 
   // 6 hooked radial mandibles
   for (let i = 0; i < 6; i++) {
     const angle = (i / 6) * Math.PI * 2;
-    const fang = new THREE.ConeGeometry(0.11, 0.48, 4);
+    const fang = new THREE.ConeGeometry(0.16, 0.62, 4);
     fang.rotateZ(angle - Math.PI / 2);
-    fang.translate(Math.cos(angle) * 0.72, Math.sin(angle) * 0.72, 0);
+    fang.translate(Math.cos(angle) * 0.9, Math.sin(angle) * 0.9, 0);
     parts.push(fang);
   }
 
@@ -295,32 +306,57 @@ export const createLeechParasite = () => {
 };
 
 /**
- * Boss Overlord: Monumental multi-ringed geometric sovereign with 4 cardinal monolith pylons.
+ * Boss Overlord: Monumental multi-part 3D warlord citadel with faceted armored core,
+ * dual wide counter-canted geometric halo rings, 4 protruding turret spires, and armored dorsal fins.
  */
 export const createBossOverlord = () => {
   const parts: THREE.BufferGeometry[] = [];
 
-  // Heavy icosahedral reactor core
-  const core = new THREE.IcosahedronGeometry(0.66, 1);
+  // Heavy faceted armored core
+  const core = new THREE.IcosahedronGeometry(0.76, 1);
   parts.push(core);
 
-  // Inner equatorial crown ring
-  const innerRing = new THREE.TorusGeometry(0.94, 0.11, 5, 8);
-  parts.push(innerRing);
+  // Armored octagonal citadel bastion ring facing the arena camera
+  const bastion = new THREE.CylinderGeometry(0.92, 0.82, 0.34, 8);
+  bastion.rotateX(Math.PI / 2);
+  parts.push(bastion);
 
-  // Tilted outer gyro ring
-  const outerRing = new THREE.TorusGeometry(1.16, 0.08, 4, 8);
-  outerRing.rotateX(Math.PI / 3);
-  outerRing.rotateY(Math.PI / 6);
-  parts.push(outerRing);
+  // Wide counter-canted geometric halo ring A
+  const haloA = new THREE.TorusGeometry(1.16, 0.13, 5, 8);
+  haloA.rotateX(0.46);
+  haloA.rotateY(0.24);
+  parts.push(haloA);
 
-  // 4 cardinal cannon / pylon monoliths
+  // Wide counter-canted geometric halo ring B
+  const haloB = new THREE.TorusGeometry(1.42, 0.11, 5, 8);
+  haloB.rotateX(-0.54);
+  haloB.rotateY(-0.32);
+  parts.push(haloB);
+
+  // 4 sharp protruding cardinal turret spires with armored gun mounts
   for (let i = 0; i < 4; i++) {
     const angle = (i / 4) * Math.PI * 2;
-    const pylon = new THREE.ConeGeometry(0.24, 0.74, 4);
-    pylon.rotateZ(angle - Math.PI / 2);
-    pylon.translate(Math.cos(angle) * 1.12, Math.sin(angle) * 1.12, 0);
-    parts.push(pylon);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+
+    const mount = new THREE.BoxGeometry(0.36, 0.36, 0.34);
+    mount.rotateZ(angle);
+    mount.translate(cos * 1.02, sin * 1.02, 0);
+    parts.push(mount);
+
+    const spire = new THREE.ConeGeometry(0.26, 0.92, 4);
+    spire.rotateZ(angle - Math.PI / 2);
+    spire.translate(cos * 1.48, sin * 1.48, 0);
+    parts.push(spire);
+  }
+
+  // 4 diagonal armored bastion wings
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const fin = new THREE.BoxGeometry(0.52, 0.22, 0.28);
+    fin.rotateZ(angle);
+    fin.translate(Math.cos(angle) * 1.06, Math.sin(angle) * 1.06, 0);
+    parts.push(fin);
   }
 
   return mergeGeometries(parts);

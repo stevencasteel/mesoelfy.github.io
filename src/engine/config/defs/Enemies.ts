@@ -12,7 +12,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       model: 'CONE', color: PALETTE.PURPLE.INDIGO, scale: [1, 1, 1], material: 'ENEMY_BASE',
       height: 0.64, radius: 0.24, segments: 4
     },
-    params: { spawnOffset: 0.32, spawnDuration: 1.5, approachSpeed: 8.0, approachStopDist: 1.2, drillInterval: 0.08 },
+    params: { spawnOffset: 0.32, spawnDuration: 0.4, approachSpeed: 8.0, approachStopDist: 1.2, drillInterval: 0.08 },
     deathFX: 'EXPLOSION_PURPLE', deathFXDir: 'EXPLOSION_PURPLE_DIR'
   },
   [EnemyTypes.KAMIKAZE]: {
@@ -23,7 +23,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     visual: { 
       model: 'ICOSA', color: PALETTE.RED.CRITICAL, scale: [1, 1, 1], material: 'ENEMY_BASE', radius: 0.69, detail: 0 
     },
-    params: { spawnDuration: 1.5, spinSpeed: 10.0, moveSpeed: 9.6 },
+    params: { spawnDuration: 0.4, spinSpeed: 10.0, moveSpeed: 9.6 },
     deathFX: 'EXPLOSION_RED', deathFXDir: 'EXPLOSION_RED_DIR'
   },
   [EnemyTypes.HUNTER]: {
@@ -34,7 +34,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     visual: { 
       model: 'CUSTOM_HUNTER', color: PALETTE.ORANGE.PRIMARY, scale: [1, 1, 1], material: 'ENEMY_BASE'
     },
-    params: { spawnDuration: 1.5, roamSpeed: 12.0, roamPadding: 1.0, aimDuration: 1.2, projectileSpeed: 16.0, cooldownMin: 0.3, cooldownMax: 0.6 },
+    params: { spawnDuration: 0.45, roamSpeed: 12.0, roamPadding: 1.0, aimDuration: 1.2, projectileSpeed: 16.0, cooldownMin: 0.3, cooldownMax: 0.6 },
     deathFX: 'EXPLOSION_YELLOW', deathFXDir: 'EXPLOSION_YELLOW_DIR'
   },
   [EnemyTypes.DAEMON]: {
@@ -45,7 +45,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     visual: { 
       model: 'OCTA', color: PALETTE.PINK.PRIMARY, scale: [1, 1, 1], material: 'ENEMY_BASE'
     },
-    params: { spawnDuration: 1.0, chargeDuration: 2.0, fireSpeed: 35.0, fireDamage: 20, waitDuration: 0.5 },
+    params: { spawnDuration: 0.45, chargeDuration: 2.0, fireSpeed: 35.0, fireDamage: 20, waitDuration: 0.5 },
     deathFX: 'IMPACT_WHITE', deathFXDir: 'IMPACT_WHITE'
   },
   [EnemyTypes.AEGIS]: {
@@ -57,12 +57,12 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       model: 'CYLINDER', color: PALETTE.CYAN.PRIMARY, scale: [1.3, 1.3, 1.3], material: 'ENEMY_BASE'
     },
     params: {
-      spawnDuration: 1.2,
+      spawnDuration: 0.45,
       orbitMinDist: 6.5,
       orbitMaxDist: 9.0,
       orbitSpeed: 5.5,
-      tetherRange: 5.5,
-      maxTethers: 3,
+      tetherRange: 9.0,
+      maxTethers: 4,
       shieldAmount: 3,
       spinSpeed: 2.4
     },
@@ -77,7 +77,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       model: 'OCTA', color: PALETTE.CHARTREUSE.PRIMARY, scale: [1.1, 1.1, 1.1], material: 'ENEMY_BASE'
     },
     params: {
-      spawnDuration: 1.1,
+      spawnDuration: 0.4,
       moveSpeed: 7.5,
       waveAmp: 3.5,
       waveFreq: 3.2,
@@ -94,7 +94,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       model: 'OCTA', color: PALETTE.CHARTREUSE.SHARD, scale: [0.55, 0.55, 0.55], material: 'ENEMY_BASE'
     },
     params: {
-      spawnDuration: 0.35,
+      spawnDuration: 0.3,
       moveSpeed: 13.5,
       waveAmp: 1.6,
       waveFreq: 5.5,
@@ -111,14 +111,14 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       model: 'CONE', color: PALETTE.MAGENTA.PRIMARY, scale: [1.35, 1.35, 1.35], material: 'ENEMY_BASE'
     },
     params: {
-      spawnDuration: 1.2,
+      spawnDuration: 0.45,
       anchorMinDist: 10.0,
       anchorMaxDist: 13.0,
       moveSpeed: 7.5,
-      lockDuration: 0.9,
+      lockDuration: 0.75,
       lockedDuration: 0.45,
-      beamDuration: 0.25,
-      cooldownDuration: 1.4,
+      beamDuration: 0.28,
+      cooldownDuration: 1.1,
       beamLength: 42.0,
       playerDamage: 6,
       panelDamage: 12
@@ -134,32 +134,32 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       model: 'TORUS', color: PALETTE.EMBER.PRIMARY, scale: [1.15, 1.15, 1.15], material: 'ENEMY_BASE'
     },
     params: {
-      spawnDuration: 1.1,
-      moveSpeed: 8.5,
+      spawnDuration: 0.4,
+      moveSpeed: 13.0,
       drainPerSec: 2.5,
-      pulseInterval: 3.0,
-      pulseSpeed: 9.0,
+      pulseInterval: 2.4,
+      pulseSpeed: 9.5,
       spinSpeed: 4.5
     },
     deathFX: 'EXPLOSION_RED', deathFXDir: 'EXPLOSION_RED_DIR'
   },
   [EnemyTypes.BOSS_OVERLORD]: {
     id: EnemyTypes.BOSS_OVERLORD,
-    health: 120, damage: 8, score: 5000, xp: 250,
+    health: 160, damage: 8, score: 5000, xp: 250,
     ai: EnemyTypes.BOSS_OVERLORD,
-    physics: { radius: 2.1, mass: 20.0, friction: 0.0 },
+    physics: { radius: 2.5, mass: 20.0, friction: 0.0 },
     visual: {
-      model: 'ICOSA', color: PALETTE.RED.CRITICAL, scale: [2.6, 2.6, 2.6], material: 'ENEMY_BASE'
+      model: 'ICOSA', color: PALETTE.RED.CRITICAL, scale: [3.4, 3.4, 3.4], material: 'ENEMY_BASE'
     },
     params: {
-      spawnDuration: 1.8,
-      anchorY: 3.5,
+      spawnDuration: 0.45,
+      anchorY: 2.8,
       fig8AmpX: 6.5,
-      fig8AmpY: 1.6,
-      spiralInterval: 1.8,
-      addInterval: 8.0,
-      dashTelegraph: 0.85,
-      dashSpeed: 24.0,
+      fig8AmpY: 1.4,
+      spiralInterval: 1.1,
+      addInterval: 6.0,
+      dashTelegraph: 0.75,
+      dashSpeed: 25.0,
       spinSpeed: 1.8
     },
     deathFX: 'EXPLOSION_RED', deathFXDir: 'EXPLOSION_RED_DIR'
