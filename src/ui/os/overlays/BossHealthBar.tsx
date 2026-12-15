@@ -6,8 +6,8 @@ import { floorPct } from '@/ui/config/HudColors';
 
 /**
  * Single source of truth for how the boss is named / phased in the HUD.
- * The ScenarioBanner (docked stage band) renders this meter whenever a boss is alive,
- * so the banner label and the boss HP readout can never disagree.
+ * The ScenarioBanner (docked stage band) renders this meter centred beside the boss name whenever
+ * a boss is alive, so the banner label and the boss HP readout can never disagree.
  */
 export const BOSS_NAME = 'OVERLORD_CORE';
 
@@ -95,7 +95,7 @@ export const BossHealthBar: React.FC<BossHealthBarProps> = memo(({ phase }) => {
       data-testid="boss-health-bar"
     >
       <div
-        className="relative h-[11px] w-[180px] lg:w-[240px] xl:w-[320px] shrink bg-black border overflow-hidden"
+        className="relative h-[11px] w-[140px] lg:w-[190px] xl:w-[240px] shrink bg-black border overflow-hidden"
         style={{
           borderColor: isPhase3 ? 'rgba(255,215,0,0.75)' : 'rgba(255,59,48,0.6)',
           boxShadow: isPhase3 ? '0 0 12px rgba(255,59,48,0.6)' : '0 0 8px rgba(255,59,48,0.35)',

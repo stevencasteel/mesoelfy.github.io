@@ -39,7 +39,6 @@ import { Entity } from '@/engine/ecs/Entity';
 
 const BASE_AUTO_RANGE = 24;
 const PRECISION_LOCK_RANGE = 32;
-const TWIN_BARREL_OFFSET = 0.28;
 const OVERDRIVE_RATE_MULT = 2.0;
 const PRECISION_RATE_MULT = 1.25;
 const OVERDRIVE_SPREAD_RAD = 0.11;
@@ -47,6 +46,38 @@ const PRECISION_SPREAD_RAD = 0.045;
 const ART_ONLINE_MULT = 1.2;
 const SOCIAL_ONLINE_MULT = 1.25;
 const PIERCE_ADDITIONAL_HITS = 2; // Hits up to 3 enemies total (1 initial + 2 pierces)
+
+/**
+ * Threat-level firepower (independent of shop upgrades): the auto-fire visibly grows with the run.
+ *   LVL 1-3  single bolt
+ *   LVL 4-7  twin parallel stream
+ *   LVL 8-11 triple fan
+ *   LVL 12+  quad fan (twin core barrels + two flankers)
+ * Extra streams split the volley's damage (total volley damage grows ~1.0 -> 1.3 -> 1.6 -> 1.9x),
+ * so the screen fills with fire while time-to-kill only tightens modestly.
+ */
+export const LEVEL_STREAM_THRESHOLDS = [4, 8, 12] as const;
+const STREAM_VOLLEY_DAMAGE = [1.0, 1.3, 1.6, 1.9, 2.2] as const;
+/** Lateral gap between neighbouring barrels (world units); the twin stream sits wider apart. */
+const STREAM_BARREL_GAP = 0.3;
+const TWIN_BARREL_GAP = 0.56;
+/** Angular step between neighbouring fan bolts (rad); twin streams fly parallel. */
+const STREAM_FAN_STEP = 0.075;
+/** +2.5% fire rate per threat level above 1 (capped at +30%). */
+const LEVEL_RATE_STEP = 0.025;
+const LEVEL_RATE_CAP = 0.3;
+const MAX_STREAMS = 5;
+
+export const getLevelStreamCount = (level: number): number => {
+  let n = 1;
+  for (let i = 0; i < LEVEL_STREAM_THRESHOLDS.length; i++) {
+    if (level >= LEVEL_STREAM_THRESHOLDS[i]) n++;
+  }
+  return n;
+};
+
+export const getLevelRateMultiplier = (level: number): number =>
+  1 + Math.min(LEVEL_RATE_CAP, Math.max(0, level - 1) * LEVEL_RATE_STEP);
 
 export class WeaponSystem implements IGameSystem {
   private lastSpitterTime = -10;
@@ -229,7 +260,8 @@ export class WeaponSystem implements IGameSystem {
 
     // SPITTER
     if (hasSpitterTarget) {
-      let spitterInterval = this.getSpitterInterval(spitterState.rateLevel);
+      const level = Math.max(1, GameStream.get('LEVEL') || 1);
+      let spitterInterval = this.getSpitterInterval(spitterState.rateLevel) / getLevelRateMultiplier(level);
       if (artOnline) spitterInterval /= ART_ONLINE_MULT;
       if (precisionMode) spitterInterval /= PRECISION_RATE_MULT;
       if (overdriveActive) spitterInterval /= OVERDRIVE_RATE_MULT;
@@ -252,75 +284,46 @@ export class WeaponSystem implements IGameSystem {
         const shotAngle = Math.atan2(this.spitterOut.vy, this.spitterOut.vx);
         const shotSpeed = Math.hypot(this.spitterOut.vx, this.spitterOut.vy);
 
-        const spawnSpitterBolt = (
-          offsetX: number,
-          offsetY: number,
-          angleOffset: number = 0,
-          tintGold: boolean = false
-        ) => {
-          const finalAngle = shotAngle + angleOffset;
-          const vx = angleOffset === 0 ? this.spitterOut.vx : Math.cos(finalAngle) * shotSpeed;
-          const vy = angleOffset === 0 ? this.spitterOut.vy : Math.sin(finalAngle) * shotSpeed;
+        // Volley layout: threat-level streams, widened by surges / twin-barrel modes
+        const levelStreams = getLevelStreamCount(level);
+        let streams = levelStreams;
+        let volleyDamage: number = STREAM_VOLLEY_DAMAGE[streams - 1];
+        let fanStep = streams >= 3 ? STREAM_FAN_STEP : 0;
+        if (overdriveActive) {
+          // Overdrive Surge: one extra stream (min 3), wide fan, gold-white centre bolt
+          streams = Math.min(MAX_STREAMS, Math.max(3, levelStreams + 1));
+          volleyDamage = 3.0;
+          fanStep = OVERDRIVE_SPREAD_RAD;
+        } else if (videoOverclock || precisionMode) {
+          // VIDEO overclock / precision lock: one extra barrel (min twin) at full volley weight
+          streams = Math.min(MAX_STREAMS, Math.max(2, levelStreams + (videoOverclock ? 1 : 0)));
+          volleyDamage = Math.max(volleyDamage, streams);
+          fanStep = streams >= 3 ? STREAM_FAN_STEP : videoOverclock ? 0 : PRECISION_SPREAD_RAD;
+        }
+        const boltDamage = (this.spitterOut.damage * volleyDamage) / streams;
+        const tint = overdriveActive ? 1 : artOverclock ? 2 : 0;
 
-          const bolt = this.spawner.spawnProjectile(
-            this.spitterOut.x + offsetX,
-            this.spitterOut.y + offsetY,
-            vx,
-            vy,
-            Faction.FRIENDLY,
-            this.spitterOut.life,
-            this.spitterOut.damage,
-            this.spitterOut.configId,
-            undefined,
-            { scaleX: 0.36 * girthMult, scaleY: 0.9 * girthMult }
-          );
-
-          setProjectileMeta(bolt, {
+        const perpX = -Math.sin(shotAngle);
+        const perpY = Math.cos(shotAngle);
+        const mid = (streams - 1) * 0.5;
+        for (let i = 0; i < streams; i++) {
+          const t = i - mid;
+          // Twin pairs fly parallel; odd counts keep a centre bolt on the target line
+          const angleOffset = streams === 2 ? (fanStep > 0 ? Math.sign(t) * fanStep : 0) : t * fanStep;
+          const lateral = t * (streams === 2 ? TWIN_BARREL_GAP : STREAM_BARREL_GAP);
+          this.spawnSpitterBolt(
+            perpX * lateral,
+            perpY * lateral,
+            shotAngle + angleOffset,
+            shotSpeed,
+            boltDamage,
+            girthMult,
+            effectiveGirth,
             pierceRemaining,
             preventSplit,
-            girth: effectiveGirth,
-          });
-
-          // Tint Overdrive / Piercing bolts for crisp visual feedback
-          if (overdriveActive) {
-            const model = bolt.getComponent<RenderModel>(ComponentType.RenderModel);
-            if (model) {
-              if (tintGold) {
-                model.r = 1.0;
-                model.g = 0.9;
-                model.b = 0.25;
-              } else {
-                model.r = 0.08;
-                model.g = 1.0;
-                model.b = 1.0;
-              }
-            }
-          } else if (artOverclock) {
-            // PIERCING overclock: gold-white bolts (overclock = gold; pink is enemy-bullet only)
-            const model = bolt.getComponent<RenderModel>(ComponentType.RenderModel);
-            if (model) {
-              model.r = 1.0;
-              model.g = 0.86;
-              model.b = 0.3;
-            }
-          }
-        };
-
-        const perpX = -Math.sin(shotAngle) * TWIN_BARREL_OFFSET;
-        const perpY = Math.cos(shotAngle) * TWIN_BARREL_OFFSET;
-
-        if (overdriveActive) {
-          // Overdrive Surge: blazing triple-spread salvo (center golden-white + flanking cyan bolts)
-          spawnSpitterBolt(0, 0, 0, true);
-          spawnSpitterBolt(perpX * 0.75, perpY * 0.75, OVERDRIVE_SPREAD_RAD, false);
-          spawnSpitterBolt(-perpX * 0.75, -perpY * 0.75, -OVERDRIVE_SPREAD_RAD, false);
-        } else if (videoOverclock || precisionMode) {
-          // Precision Lock / VIDEO overclock: Twin-Barrel rapid burst
-          const spread = videoOverclock ? 0 : PRECISION_SPREAD_RAD;
-          spawnSpitterBolt(perpX, perpY, spread);
-          spawnSpitterBolt(-perpX, -perpY, -spread);
-        } else {
-          spawnSpitterBolt(0, 0, 0);
+            tint,
+            overdriveActive && Math.abs(t) < 0.51
+          );
         }
 
         // Bright muzzle flash directional sparks at barrel tip (angle + PI so VFXSystem sprays forward)
@@ -409,6 +412,61 @@ export class WeaponSystem implements IGameSystem {
         }
         this.lastSnifferTime = time;
       }
+    }
+  }
+
+  /** One spitter bolt (zero closures: called per volley from the auto-fire loop). */
+  private spawnSpitterBolt(
+    offsetX: number,
+    offsetY: number,
+    angle: number,
+    speed: number,
+    damage: number,
+    girthMult: number,
+    effectiveGirth: number,
+    pierceRemaining: number,
+    preventSplit: boolean,
+    tint: number,
+    tintGold: boolean
+  ): void {
+    const bolt = this.spawner.spawnProjectile(
+      this.spitterOut.x + offsetX,
+      this.spitterOut.y + offsetY,
+      Math.cos(angle) * speed,
+      Math.sin(angle) * speed,
+      Faction.FRIENDLY,
+      this.spitterOut.life,
+      damage,
+      this.spitterOut.configId,
+      undefined,
+      { scaleX: 0.36 * girthMult, scaleY: 0.9 * girthMult }
+    );
+
+    setProjectileMeta(bolt, {
+      pierceRemaining,
+      preventSplit,
+      girth: effectiveGirth,
+    });
+
+    if (tint === 0) return;
+    // Tint Overdrive / Piercing bolts for crisp visual feedback
+    const model = bolt.getComponent<RenderModel>(ComponentType.RenderModel);
+    if (!model) return;
+    if (tint === 1) {
+      if (tintGold) {
+        model.r = 1.0;
+        model.g = 0.9;
+        model.b = 0.25;
+      } else {
+        model.r = 0.08;
+        model.g = 1.0;
+        model.b = 1.0;
+      }
+    } else {
+      // PIERCING overclock: gold-white bolts (overclock = gold; pink is enemy-bullet only)
+      model.r = 1.0;
+      model.g = 0.86;
+      model.b = 0.3;
     }
   }
 

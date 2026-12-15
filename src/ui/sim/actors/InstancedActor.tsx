@@ -18,14 +18,17 @@ interface InstancedActorProps {
   renderOrder?: number;
   /** Optional dark ground-layer outline drawn behind the bodies (shares the instance matrices). */
   outlineMaterial?: THREE.Material;
+  /** Optional additive neon halo billboard behind the bodies (shares matrices, colours, spawn). */
+  glowMaterial?: THREE.Material;
 }
 
 export const InstancedActor = ({ 
     geometry, material, maxCount, 
-    renderKey, renderOrder = 0, outlineMaterial
+    renderKey, renderOrder = 0, outlineMaterial, glowMaterial
 }: InstancedActorProps) => {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const outlineRef = useRef<THREE.InstancedMesh>(null);
+  const glowRef = useRef<THREE.InstancedMesh>(null);
 
   // Clone geometry so attaching per-actor instanced attributes never mutates shared AssetService geometry
   const localGeometry = useMemo(() => {
@@ -37,11 +40,25 @@ export const InstancedActor = ({
     return cloned;
   }, [geometry, maxCount]);
 
+  // Halo billboard: a flat quad that shares the body's per-instance spawnProgress attribute
+  const glowGeometry = useMemo(() => {
+    if (!glowMaterial) return null;
+    const quad = new THREE.PlaneGeometry(1, 1);
+    quad.setAttribute('spawnProgress', localGeometry.getAttribute('spawnProgress'));
+    return quad;
+  }, [glowMaterial, localGeometry]);
+
   useEffect(() => {
     return () => {
       localGeometry.dispose();
     };
   }, [localGeometry]);
+
+  useEffect(() => {
+    return () => {
+      glowGeometry?.dispose();
+    };
+  }, [glowGeometry]);
   
   useLayoutEffect(() => {
     if (meshRef.current && !meshRef.current.instanceColor) {
@@ -51,7 +68,11 @@ export const InstancedActor = ({
     if (meshRef.current && outlineRef.current) {
       outlineRef.current.instanceMatrix = meshRef.current.instanceMatrix;
     }
-  }, [maxCount, localGeometry, outlineMaterial]);
+    if (meshRef.current && glowRef.current) {
+      glowRef.current.instanceMatrix = meshRef.current.instanceMatrix;
+      glowRef.current.instanceColor = meshRef.current.instanceColor;
+    }
+  }, [maxCount, localGeometry, outlineMaterial, glowGeometry]);
 
   useFrame(() => {
     if (!meshRef.current || !renderKey) return;
@@ -63,6 +84,7 @@ export const InstancedActor = ({
     if (count === 0) {
         meshRef.current.count = 0;
         if (outlineRef.current) outlineRef.current.count = 0;
+        if (glowRef.current) glowRef.current.count = 0;
         return;
     }
 
@@ -134,6 +156,7 @@ export const InstancedActor = ({
     // Flag WebGL to upload only the active slice of each instanced attribute
     meshRef.current.count = count;
     if (outlineRef.current) outlineRef.current.count = count;
+    if (glowRef.current) glowRef.current.count = count;
 
     meshRef.current.instanceMatrix.clearUpdateRanges();
     meshRef.current.instanceMatrix.addUpdateRange(0, count * 16);
@@ -164,6 +187,14 @@ export const InstancedActor = ({
           args={[localGeometry, outlineMaterial, maxCount]}
           frustumCulled={false}
           renderOrder={renderOrder + 1}
+        />
+      )}
+      {glowMaterial && glowGeometry && (
+        <instancedMesh
+          ref={glowRef}
+          args={[glowGeometry, glowMaterial, maxCount]}
+          frustumCulled={false}
+          renderOrder={renderOrder + 2}
         />
       )}
     </>

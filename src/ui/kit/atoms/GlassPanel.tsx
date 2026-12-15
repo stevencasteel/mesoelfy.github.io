@@ -1,11 +1,10 @@
 import { clsx } from 'clsx';
 import { motion, AnimatePresence, useAnimation, MotionStyle } from 'framer-motion';
-import { ReactNode, useEffect as useReactEffect, useState as useReactState, useRef as useReactRef } from 'react';
+import { CSSProperties, ReactNode, useEffect as useReactEffect, useState as useReactState, useRef as useReactRef } from 'react';
 import { usePanelRegistry } from '@/ui/sim/hooks/usePanelRegistry';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { Skull } from 'lucide-react';
 import { PanelSparks } from './PanelSparks';
-import { useHeartbeat } from '@/ui/sim/hooks/useHeartbeat';
 import { RebootOverlay } from '@/ui/kit/molecules/panel/RebootOverlay';
 import { IntelligentHeader } from '@/ui/kit/molecules/panel/IntelligentHeader';
 import { BreachOverlay } from '@/ui/kit/molecules/panel/BreachOverlay';
@@ -25,7 +24,15 @@ const DEFAULT_MAX_HEALTH = 100;
 /** Hit reaction timings (simulation seconds). */
 const JOLT_S = 0.2;
 const JOLT_RETRIGGER_S = 0.12;
-const HIT_FLASH_S = 0.42;
+/**
+ * The red hit flash is a < 250 ms transient. Sustained contact (drillers parked on the rim, boss
+ * beams sweeping through) emits PANEL_DAMAGED every few ticks; it may re-flash at most once per
+ * refractory window, so a SECURE panel's frame never reads as "stuck red". The frame colour
+ * otherwise follows ONLY this panel's own state (secure green / hijack amber / overclock gold /
+ * damaged yellow / critical + offline red).
+ */
+const HIT_FLASH_S = 0.22;
+const HIT_FLASH_REFRACTORY_S = 0.9;
 
 const seedFromTitle = (title?: string): number => {
   let h = 7;
@@ -43,14 +50,6 @@ const panelVariants = {
     rotate: custom * 15,
     transition: { duration: 1.5, ease: "anticipate", delay: Math.abs(custom) * 0.1 }
   })
-};
-
-const pulseVariants = {
-    heartbeat: {
-        opacity: [0, 0.6, 0],
-        scale: [1, 1.005, 1], 
-        transition: { duration: 0.8, times: [0, 0.04, 1], ease: "easeOut" }
-    }
 };
 
 const CircuitLockOverlay = () => (
@@ -76,9 +75,7 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   const visualRef = useReactRef<HTMLDivElement>(null);
   // Boolean selectors: panels only re-render when the threshold flips, not on every integrity tick.
   const isGameOver = useGameStore(state => Math.floor(state.systemIntegrity) <= 0);
-  const isIntegrityCritical = useGameStore(state => state.systemIntegrity < 30);
   const isInteracting = useGameStore(state => !!(gameId && state.interactionTarget === gameId));
-  const isCriticalGlobal = isIntegrityCritical && !isGameOver;
   const panelState = useGameStore((state) => gameId ? state.panels[gameId] : null);
   
   const health = panelState ? panelState.health : maxHealth;
@@ -114,7 +111,6 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   const [showCircuitLock, setShowCircuitLock] = useReactState(false);
   const prevHealth = useReactRef(health);
   const shakeControls = useAnimation();
-  const heartbeatControls = useHeartbeat(); 
   const randSeed = (title?.length || 5) % 2 === 0 ? 1 : -1;
 
   useReactEffect(() => {
@@ -174,8 +170,11 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
         joltT0 = now;
         joltAmp = Math.min(4, 2 + amount / 6);
       }
-      flashPeak = Math.min(1, flashLevel(now) + 0.5 + amount / 25);
-      flashT0 = now;
+      // Fresh hit -> flash; continuous contact inside the refractory window only jolts.
+      if (flashT0 < 0 || now < flashT0 || now - flashT0 >= HIT_FLASH_REFRACTORY_S) {
+        flashPeak = Math.min(1, 0.55 + amount / 20);
+        flashT0 = now;
+      }
       SimBeat.start(task);
     });
 
@@ -243,7 +242,8 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   const isCircuitLockActive = showCircuitLock && health >= maxHealth && !isDestroyed && !isGameOver;
 
   let borderWidth = "border";
-  let borderColor = "border-primary-green-dim/30";
+  // SECURE frames read green (not near-black) so frame colour always mirrors the header state
+  let borderColor = "border-primary-green-dim/55";
   let shadowStyle: MotionStyle = {};
 
   if (isHijacked && !isGameOver) {
@@ -289,8 +289,12 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   if (transparent) bgClass = "bg-transparent";
   else if (isDestroyed) bgClass = "bg-black/20";
 
+  // Per-panel phase offset for the boss phase-III interference (CSS reads --meso-glitch-delay), so
+  // the five panels never glitch in lock-step.
+  const glitchStyle = { '--meso-glitch-delay': `${-((seedFromTitle(title) % 23) / 10).toFixed(1)}s` } as CSSProperties;
+
   return (
-    <div ref={gameId ? registryRef : undefined} data-panel-id={gameId} data-health-tier={healthTier} className={clsx("relative", className)}>
+    <div ref={gameId ? registryRef : undefined} data-panel-id={gameId} data-health-tier={healthTier} className={clsx("relative", className)} style={glitchStyle}>
       <motion.div 
         ref={visualRef} variants={panelVariants} initial="hidden" animate={shakeControls} custom={randSeed}
         className={clsx(
@@ -346,13 +350,6 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
             </>
         )}
         
-        {isCriticalGlobal && (
-            <motion.div 
-              className="absolute inset-0 pointer-events-none z-50 border-2 border-critical-red/60 shadow-[inset_0_0_30px_#FF3B30]"
-              animate={heartbeatControls} variants={pulseVariants} initial={{ opacity: 0 }}
-            />
-        )}
-
         {/* Hit flash: red border + inner glow, opacity driven per hit in game time */}
         <div
           ref={hitFlashRef}
@@ -360,6 +357,18 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
           className="absolute inset-0 pointer-events-none z-[48] border-2 border-[#FF3B30]"
           style={{ opacity: 0, boxShadow: 'inset 0 0 26px rgba(255,59,48,0.55), 0 0 18px rgba(255,59,48,0.6)' }}
         />
+
+        {/* BOSS PHASE III interference: shown only while <html data-meso-boss-phase="3"> (CSS). It is
+            colour-neutral -- brief brown-out flickers, a faint rolling scan band and thin torn slices --
+            so it never re-colours the panel's state (the title bar adds a jitter + RGB fringe). */}
+        {!isGameOver && (
+          <div aria-hidden="true" className="meso-p3-glitch absolute inset-0 pointer-events-none z-[47] overflow-hidden">
+            <div className="meso-p3-dropout absolute inset-0" />
+            <div className="meso-p3-roll absolute inset-x-0" />
+            <div className="meso-p3-tear absolute inset-x-0" />
+            <div className="meso-p3-tear-b absolute inset-x-0" />
+          </div>
+        )}
 
         {/* Border fractures + glitch at low health */}
         {!isDestroyed && !isGameOver && !isHijacked && (

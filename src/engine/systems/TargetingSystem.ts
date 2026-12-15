@@ -6,9 +6,9 @@ import { Tag } from '@/engine/ecs/types';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { EnemyTypes } from '@/engine/config/Identifiers';
-import { GameStream, StreamKey } from '@/engine/state/GameStream';
 import { SYS_LIMITS } from '@/engine/config/constants/SystemConstants';
 import { Query } from '@/engine/ecs/Query';
+import { pickLeechPanel } from '@/engine/handlers/ai/LeechLogic';
 
 export class TargetingSystem implements IGameSystem {
   private playerCache = { x: 0, y: 0, valid: false };
@@ -71,7 +71,7 @@ export class TargetingSystem implements IGameSystem {
         else if (target.type === 'PANEL') {
             const identity = entity.getComponent<IdentityData>(ComponentType.Identity);
             const bestPanel = identity?.variant === EnemyTypes.LEECH
-                ? this.findHighestHpUnhijackedPanel()
+                ? pickLeechPanel(this.panelSystem.getAllPanels(), transform.x, transform.y)
                 : this.findNearestPanel(transform.x, transform.y);
             if (bestPanel) {
                 target.id = bestPanel.id;
@@ -115,29 +115,6 @@ export class TargetingSystem implements IGameSystem {
               return;
           }
       }
-  }
-
-  private findHighestHpUnhijackedPanel() {
-      const panels = this.panelSystem.getAllPanels();
-      let bestUnhijacked: any = null;
-      let bestUnhijackedHp = -1;
-      let bestFallback: any = null;
-      let bestFallbackHp = -1;
-
-      for (const p of panels) {
-          if (p.isDestroyed) continue;
-          const hp = p.health ?? 0;
-          const isHijacked = GameStream.get(`PANEL_HIJACKED_${String(p.id).toUpperCase()}` as StreamKey) > 0;
-          if (!isHijacked && hp > bestUnhijackedHp) {
-              bestUnhijackedHp = hp;
-              bestUnhijacked = p;
-          }
-          if (hp > bestFallbackHp) {
-              bestFallbackHp = hp;
-              bestFallback = p;
-          }
-      }
-      return bestUnhijacked ?? bestFallback;
   }
 
   private findNearestPanel(x: number, y: number) {

@@ -345,9 +345,10 @@ export const createBossOverlord = () => {
     mount.translate(cos * 1.06, sin * 1.06, 0);
     parts.push(mount);
 
-    const spire = new THREE.ConeGeometry(0.24, 0.88, 4);
+    // Stubby armoured horn (Round 3): long thin spires read as aim indicators; these read as hull
+    const spire = new THREE.ConeGeometry(0.3, 0.6, 4);
     spire.rotateZ(angle - Math.PI / 2);
-    spire.translate(cos * 1.54, sin * 1.54, 0);
+    spire.translate(cos * 1.4, sin * 1.4, 0);
     parts.push(spire);
   }
 

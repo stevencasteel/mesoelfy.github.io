@@ -9,7 +9,7 @@ export const VISUAL_CONFIG = {
     PIXELS_PER_UNIT: 40
   },
   RENDER: {
-    FLASH_DECAY: 6.0,
+    FLASH_DECAY: 4.5, // ~0.22s hit flash: struck targets read white in a still frame
     SHUDDER_DECAY: 15.0,
     FLASH_COLOR: { r: 3.2, g: 3.2, b: 3.2 }
   },

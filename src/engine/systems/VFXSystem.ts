@@ -12,6 +12,7 @@ import {
   RING_STYLE_FLASH,
   RING_STYLE_SHOCK,
   RING_STYLE_NOVA,
+  RING_STYLE_CHROMA,
 } from './ParticleSystem';
 import { VFX_MANIFEST, VFXRecipe } from '@/engine/config/assets/VFXManifest';
 import { ParticleShape } from '@/engine/ecs/types';
@@ -44,7 +45,9 @@ const ENEMY_FX_COLOR: Record<string, string> = (() => {
 
 // Climax palettes
 const BOSS_MOLTEN = ['#FFFFFF', '#FFD166', '#FF8A1F', '#FF5A1F', '#FF2B1F'];
-const BOSS_SHARDS = ['#FFB347', '#FF5A1F', '#FF2B1F', '#FFF1C2'];
+// Armour debris: desaturated ash / ember tones, rendered as short spark LINES (never solid
+// triangles that could be mistaken for hunters or bullets)
+const BOSS_SHARDS = ['#C8A890', '#A88E7E', '#E0CFC0', '#B07A62'];
 const RESTORE_GREEN = '#78F654';
 
 /** Optional Core event (added in parallel by the Core builder); resolved by name so this compiles either way. */
@@ -59,6 +62,9 @@ export class VFXSystem implements IGameSystem {
   private killCounter = 0;
   /** BOSS_SPAWNED fires inside the sim tick; the entrance beat waits for the boss pose (RenderSystem). */
   private pendingBossEntrance = 0;
+  /** Phase 3 SYSTEM_MELTDOWN: sim-paced molten spark shedding + heat pulses through the arena. */
+  private meltdownSparkAcc = 0;
+  private meltdownPulseTimer = 0;
 
   constructor(
     private particleSystem: IParticleSystem,
@@ -155,7 +161,7 @@ export class VFXSystem implements IGameSystem {
             sys.spawnRing(p.x, p.y, '#FFD166', 12, 1.2, 0.07, RING_STYLE_SHOCK, 0.15);
         }
         this.burst(p.x, p.y, BOSS_MOLTEN, 120, 18, 52, 0.5, 1.2, 1.0, 1.6, 1);
-        this.burst(p.x, p.y, BOSS_SHARDS, 40, 6, 22, 2.2, 3.6, 1.1, 2.0, PARTICLE_SHAPE_SHARD);
+        this.burst(p.x, p.y, BOSS_SHARDS, 34, 12, 32, 0.45, 0.9, 1.0, 1.5, PARTICLE_SHAPE_SHARD);
         this.shakeSystem.addTrauma(0.9);
     }));
 
@@ -193,6 +199,7 @@ export class VFXSystem implements IGameSystem {
 
   update(_delta: number, _time: number): void {
       WorldFX.advance(_delta);
+      this.updateMeltdown(_delta);
 
       if (this.pendingBossEntrance > 0) {
           this.pendingBossEntrance--;
@@ -228,6 +235,42 @@ export class VFXSystem implements IGameSystem {
       }
   }
 
+  /**
+   * SYSTEM_MELTDOWN (boss phase 3) must out-shout overdrive: the swollen core sheds molten spark
+   * streaks off its hull and throbs a heat pulse through the arena (floor + dashboard distortion)
+   * every ~0.75s. Paced on the sim delta, so a frozen capture still shows the latest sparks.
+   */
+  private updateMeltdown(delta: number) {
+      if (!(delta > 0)) return;
+      const active = WorldFX.bossActive === 1 && GameStream.get('BOSS_PHASE') >= 3 && GameStream.get('BOSS_HP') > 0;
+      if (!active) {
+          this.meltdownSparkAcc = 0;
+          this.meltdownPulseTimer = 0;
+          return;
+      }
+      const bx = WorldFX.bossX;
+      const by = WorldFX.bossY;
+      const hullR = WorldFX.bossRadius * 1.3;
+      const interval = this.isPotato ? 0.12 : 0.045;
+      this.meltdownSparkAcc += Math.min(delta, 0.25);
+      while (this.meltdownSparkAcc >= interval) {
+          this.meltdownSparkAcc -= interval;
+          const a = Math.random() * Math.PI * 2;
+          const sp = this.randomRange(5, 12);
+          this.spawnHex(
+              bx + Math.cos(a) * hullR, by + Math.sin(a) * hullR,
+              BOSS_MOLTEN[1 + Math.floor(Math.random() * 3)],
+              Math.cos(a) * sp, Math.sin(a) * sp,
+              this.randomRange(0.3, 0.6), this.randomRange(0.8, 1.2), ParticleShape.SQUARE
+          );
+      }
+      this.meltdownPulseTimer -= delta;
+      if (this.meltdownPulseTimer <= 0) {
+          this.meltdownPulseTimer = 0.75;
+          WorldFX.pushImpulse(bx, by, WorldFX.bossRadius * 3.4, 0.75, '#FF5A1F', 1.1, IMPULSE_RIPPLE);
+      }
+  }
+
   private getPanelX(panelId: PanelId): number {
       const rect = this.panelSystem.getPanelRect(panelId);
       return rect ? rect.x : 0;
@@ -238,6 +281,8 @@ export class VFXSystem implements IGameSystem {
       this.unsubs = [];
       this.killCounter = 0;
       this.pendingBossEntrance = 0;
+      this.meltdownSparkAcc = 0;
+      this.meltdownPulseTimer = 0;
       WorldFX.reset();
   }
 
@@ -257,7 +302,7 @@ export class VFXSystem implements IGameSystem {
       // White-hot core bloom
       for (let i = 0; i < 4; i++) this.spawnHex(x, y, i % 2 ? '#FFFFFF' : '#FFD166', 0, 0, 0.4, 7.5, 0);
       this.burst(x, y, BOSS_MOLTEN, this.isPotato ? 40 : 110, 20, 50, 0.45, 1.1, 0.9, 1.5, 1);
-      this.burst(x, y, BOSS_SHARDS, this.isPotato ? 10 : 28, 5, 16, 1.6, 2.8, 1.0, 1.8, PARTICLE_SHAPE_SHARD);
+      this.burst(x, y, BOSS_SHARDS, this.isPotato ? 8 : 22, 10, 26, 0.35, 0.7, 0.9, 1.3, PARTICLE_SHAPE_SHARD);
       this.burst(x, y, BOSS_MOLTEN, this.isPotato ? 12 : 40, 2, 10, 1.0, 2.0, 0.5, 0.85, PARTICLE_SHAPE_EMBER);
       WorldFX.pushImpulse(x, y, 30, 2.0, PALETTE.ENEMY.BOSS, 2.8, IMPULSE_SLAM);
       this.events.emit(GameEvents.SHOCKWAVE, { x, y, radius: 28, color: '#FF8A1F', intensity: 1.6 });
@@ -275,11 +320,15 @@ export class VFXSystem implements IGameSystem {
           sys.spawnRing(x, y, '#FFFFFF', 6.0, 0.36, 0.2, RING_STYLE_FLASH);
           sys.spawnRing(x, y, '#FFFFFF', 11, 0.85, 0.04, RING_STYLE_NOVA);
           sys.spawnRing(x, y, hot, 8, 0.75, 0.07, RING_STYLE_FLASH, 0.1);
+          // Chromatic flash ring: the phase break tears the image apart (RGB-split shock)
+          const big = phase >= 3 ? 1.35 : 1.0;
+          sys.spawnRing(x, y, '#FFFFFF', 10 * big, 0.6, 0.03, RING_STYLE_CHROMA);
+          sys.spawnRing(x, y, '#FFFFFF', 17 * big, 0.9, 0.022, RING_STYLE_CHROMA, 0.14);
       }
       for (let i = 0; i < 3; i++) this.spawnHex(x, y, '#FFFFFF', 0, 0, 0.32, 6.5, 0);
       this.burst(x, y, BOSS_MOLTEN, this.isPotato ? 30 : 80, 16, 44, 0.4, 1.0, 0.9, 1.5, 1);
-      // Shattered armour plates drift and tumble for seconds after the break
-      this.burst(x, y, BOSS_SHARDS, this.isPotato ? 12 : 36, 7, 22, 2.2, 3.8, 1.1, 2.1, PARTICLE_SHAPE_SHARD);
+      // Shattered armour: a quick spray of ash spark lines (short-lived, never solid plates)
+      this.burst(x, y, BOSS_SHARDS, this.isPotato ? 10 : 28, 12, 30, 0.4, 0.8, 0.9, 1.4, PARTICLE_SHAPE_SHARD);
       this.burst(x, y, BOSS_MOLTEN, this.isPotato ? 10 : 34, 2, 9, 1.2, 2.6, 0.5, 0.9, PARTICLE_SHAPE_EMBER);
       WorldFX.pushImpulse(x, y, 26, 1.8, hot, 2.6, IMPULSE_SLAM);
       this.shakeSystem.addTrauma(0.55);
@@ -313,25 +362,31 @@ export class VFXSystem implements IGameSystem {
       const g = packedG(packed);
       const b = packedB(packed);
 
-      const rawCount = this.randomRange(5, 8);
-      const count = Math.max(2, Math.floor(rawCount * (this.isPotato ? 0.4 : 1.0)));
+      // HIT POP (Round 3): a white-hot flash dot on the struck hull plus a spray of hot white
+      // spark lines that live ~0.15-0.3s, so continuous fire leaves sparks visibly on the
+      // target in any still frame (the hull itself flashes white via RenderEffect)
+      this.spawnRGB(x, y, 1, 1, 1, 0, 0, this.randomRange(0.16, 0.24), this.randomRange(1.6, 2.1), ParticleShape.CIRCLE);
+
+      const rawCount = this.randomRange(6, 9);
+      const count = Math.max(3, Math.floor(rawCount * (this.isPotato ? 0.4 : 1.0)));
 
       for (let i = 0; i < count; i++) {
           const side = Math.random() > 0.5 ? 1 : -1;
-          const deflection = 0.35 + (Math.random() * 1.25);
+          const deflection = 0.3 + (Math.random() * 1.2);
           const angle = impactAngle + (side * deflection);
 
-          const speed = this.randomRange(10, 22);
+          const speed = this.randomRange(9, 20);
           const vx = Math.cos(angle) * speed;
           const vy = Math.sin(angle) * speed;
-          const life = this.randomRange(0.1, 0.22);
+          const life = this.randomRange(0.16, 0.3);
 
-          const tint = Math.random() * 0.6;
+          // mostly white-hot, faintly tinted by the shot (never a full-saturation player bolt)
+          const tint = 0.55 + Math.random() * 0.4;
           this.spawnRGB(
               x, y,
               r + (1 - r) * tint, g + (1 - g) * tint, b + (1 - b) * tint,
-              vx, vy, life, 0.6 + Math.random() * 0.3,
-              Math.random() > 0.5 ? ParticleShape.SQUARE : PARTICLE_SHAPE_EMBER
+              vx, vy, life, 0.75 + Math.random() * 0.4,
+              i % 3 === 2 ? PARTICLE_SHAPE_EMBER : ParticleShape.SQUARE
           );
       }
   }

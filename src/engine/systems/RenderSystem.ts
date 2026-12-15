@@ -6,6 +6,8 @@ import { TransformData } from '@/engine/ecs/components/TransformData';
 import { RenderModel } from '@/engine/ecs/components/RenderModel';
 import { RenderTransform } from '@/engine/ecs/components/RenderTransform';
 import { RenderEffect } from '@/engine/ecs/components/RenderEffect';
+import { MotionData } from '@/engine/ecs/components/MotionData';
+import { Tag } from '@/engine/ecs/types';
 import { MaterialFactory } from '@/engine/graphics/MaterialFactory';
 import { Query } from '@/engine/ecs/Query';
 import { MATERIAL_IDS } from '@/engine/config/AssetKeys';
@@ -20,6 +22,9 @@ const qAim = new THREE.Quaternion();
 const qFinal = new THREE.Quaternion();
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Phase 3 SYSTEM_MELTDOWN: the boss renders this much larger once fully transformed. */
+const BOSS_PHASE3_SCALE = 0.4;
 
 const lerpAngle = (a: number, b: number, t: number) => {
     const diff = b - a;
@@ -94,7 +99,7 @@ export class RenderSystem implements IGameSystem {
       }
 
       // --- 2. Scale (Interpolated) ---
-      let baseScale = lerp(transform.prevScale, transform.scale, alpha);
+      const baseScale = lerp(transform.prevScale, transform.scale, alpha);
       
       let sX = baseScale;
       let sY = baseScale;
@@ -110,7 +115,29 @@ export class RenderSystem implements IGameSystem {
       const visRot = visual ? visual.rotation : 0;
       
       // Interpolate physics rotation to avoid snapping
-      const physicsRot = lerpAngle(transform.prevRotation, transform.rotation, alpha);
+      let physicsRot = lerpAngle(transform.prevRotation, transform.rotation, alpha);
+
+      // Projectiles are aimed along their CURRENT velocity (homing / spiralling shots included)
+      // so needle bolts and hostile orb tails always point where the shot is going. The speed
+      // rides in the (unused, flat-quad) Z scale for the projectile shaders' tail length.
+      if (entity.hasTag(Tag.PROJECTILE)) {
+          const motion = entity.getComponent<MotionData>(ComponentType.Motion);
+          if (motion) {
+              const speedSq = motion.vx * motion.vx + motion.vy * motion.vy;
+              if (speedSq > 0.0025) {
+                  physicsRot = Math.atan2(motion.vy, motion.vx);
+                  sZ = Math.sqrt(speedSq);
+              } else {
+                  sZ = 0;
+              }
+          }
+      } else if (this.bossPhase3 > 0 && model.materialId === MATERIAL_IDS.BOSS_CORE) {
+          // SYSTEM_MELTDOWN: the transformed boss swells to dominate the arena
+          const grow = 1 + BOSS_PHASE3_SCALE * this.bossPhase3;
+          sX *= grow;
+          sY *= grow;
+          sZ *= grow;
+      }
 
       qSpin.setFromAxisAngle(axisY, visRot);
       qAim.setFromAxisAngle(axisZ, physicsRot - Math.PI/2);

@@ -162,14 +162,16 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
       ring: { radius: 1.5, life: 0.2, thickness: 0.16, style: 0, color: '#FFFFFF' }
   },
 
+  // Driller grinding sparks: short, deep indigo, few (never the blue-white streak fans that
+  // mimicked the player's cyan-white bolts)
   'DRILL_SPARKS':  {
       pattern: 'DIRECTIONAL',
-      colors: [...COLOR_SETS.DRILLER],
-      count: [5, 9],
-      speed: [12, 18],
-      life: [0.12, 0.24],
-      spread: 0.75,
-      size: [0.6, 0.95],
+      colors: [PALETTE.ENEMY.DRILLER, '#3A4FD8', '#5A6BFF'],
+      count: [2, 4],
+      speed: [5, 9],
+      life: [0.06, 0.12],
+      spread: 0.9,
+      size: [0.4, 0.6],
       shape: 1
   },
 

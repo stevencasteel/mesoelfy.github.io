@@ -260,6 +260,10 @@ export const WireframeFloor = () => {
     overdriveCell: new THREE.Color('#FFD700'),
     meltdownSection: new THREE.Color('#FF5A00'),
     meltdownCell: new THREE.Color('#FF1744'),
+    // Boss stage (from the moment the Overlord stage begins): crimson / molten arena, never the
+    // calm "safe" green
+    bossSection: new THREE.Color('#C0101C'),
+    bossCell: new THREE.Color('#FF4A12'),
   }), []);
 
   const currentSectionColor = useRef(new THREE.Color(colors.safe.section));
@@ -374,12 +378,20 @@ export const WireframeFloor = () => {
       currentSectionColor.current.setHSL(time % 1, 0.85, 0.28);
       currentCellColor.current.setHSL((time + 0.1) % 1, 0.9, 0.5);
     } else {
-      let target = colors.safe;
-      if (bootState === 'sandbox') target = colors.sandbox;
-      else if (systemIntegrity < 30) target = colors.critical;
-      else if (systemIntegrity < 60) target = colors.warning;
-      currentSectionColor.current.lerp(target.section, dt * 3.0);
-      currentCellColor.current.lerp(target.cell, dt * 3.0);
+      const bossStage =
+        bootState !== 'sandbox' &&
+        (GameStream.get('BOSS_PHASE') > 0 || GameStream.get('BOSS_HP') > 0 || WorldFX.bossActive === 1);
+      if (bossStage) {
+        currentSectionColor.current.lerp(colors.bossSection, Math.min(1, dt * 4.0));
+        currentCellColor.current.lerp(colors.bossCell, Math.min(1, dt * 4.0));
+      } else {
+        let target = colors.safe;
+        if (bootState === 'sandbox') target = colors.sandbox;
+        else if (systemIntegrity < 30) target = colors.critical;
+        else if (systemIntegrity < 60) target = colors.warning;
+        currentSectionColor.current.lerp(target.section, dt * 3.0);
+        currentCellColor.current.lerp(target.cell, dt * 3.0);
+      }
     }
 
     const section = _sectionLin;
@@ -480,10 +492,10 @@ export const WireframeFloor = () => {
       const s = floorScaleAt(WorldFX.bossX, WorldFX.bossY);
       const pt = _out;
       if (pt.ok) {
-        const phaseMul = bossPhase >= 3 ? 1.55 : bossPhase >= 2 ? 1.2 : 0.9;
+        const phaseMul = bossPhase >= 3 ? 2.3 : bossPhase >= 2 ? 1.3 : 0.95;
         const throb = 1 + 0.08 * Math.sin(elapsed * (bossPhase >= 3 ? 9 : 4));
         const depth = 0.05 * pt.dist * phaseMul * throb * wellLevelRef.current;
-        const radius = Math.max(3, WorldFX.bossRadius * 2.3 * s);
+        const radius = Math.max(3, WorldFX.bossRadius * (bossPhase >= 3 ? 2.8 : 2.3) * s);
         well.set(pt.x, pt.z, depth, radius);
       } else {
         well.z = 0;

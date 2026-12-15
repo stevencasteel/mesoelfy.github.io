@@ -20,6 +20,13 @@ const CHARGE_SPIN_TARGET = 22.0; // CCW
 
 /** Max release error (rad) on a hunter's charged shot (~8 degrees). */
 const HUNTER_AIM_ERROR = 0.14;
+/**
+ * Every charged release is a readable 3-way volley: the big charged orb down the lock plus two
+ * pellets opening +/- this angle (they fill the arena with hostile fire, but open wide enough
+ * that a ship parked on the lock line is not hit by all three).
+ */
+const HUNTER_FLANK_ANGLE = 0.3;
+const HUNTER_FLANK_SPEED = 0.85;
 
 export class RoamPanelZone extends BTNode {
   tick(entity: Entity, context: AIContext): NodeState {
@@ -42,6 +49,14 @@ export class RoamPanelZone extends BTNode {
     currentVel = THREE.MathUtils.lerp(currentVel, IDLE_SPIN_TARGET, context.delta * 3.0);
     state.data.spinVel = currentVel;
     visual.rotation += currentVel * context.delta;
+
+    // Hunters open fire from their (telegraphed) entry point, then start roaming the panels
+    if (!state.data.hunterDeployed) {
+        state.data.hunterDeployed = true;
+        motion.vx *= 0.5;
+        motion.vy *= 0.5;
+        return NodeState.SUCCESS;
+    }
 
     if (state.data.roamTargetX === undefined || state.data.roamTargetY === undefined) {
         const panels = context.getAllPanelRects();
@@ -261,6 +276,19 @@ export class AimAndFire extends BTNode {
 
             context.playSound('fx_enemy_fire', transform.x);
             context.spawnFX('HUNTER_RECOIL', transform.x + dirX, transform.y + dirY, transform.rotation);
+
+            for (let side = -1; side <= 1; side += 2) {
+                const fa = transform.rotation + side * HUNTER_FLANK_ANGLE;
+                const fx = Math.cos(fa);
+                const fy = Math.sin(fa);
+                const pellet = context.spawnProjectile(
+                    transform.x + fx * 0.9, transform.y + fy * 0.9,
+                    fx * projectileSpeed * HUNTER_FLANK_SPEED, fy * projectileSpeed * HUNTER_FLANK_SPEED,
+                    undefined, this.configId
+                );
+                const pelletData = pellet.getComponent<ProjectileData>(ComponentType.Projectile);
+                if (pelletData) pelletData.ownerId = -1;
+            }
         }
 
         state.data.chargingProjectileId = undefined;

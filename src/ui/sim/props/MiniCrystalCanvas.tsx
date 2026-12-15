@@ -9,7 +9,7 @@ import { useStore } from '@/engine/state/global/useStore';
 import { PALETTE } from '@/engine/config/Palette';
 import { useGameStream } from '@/ui/hooks/useGameStream';
 import { useDocumentHidden } from '@/ui/sim/hooks/useDocumentHidden';
-import { hpBand, HpBand, VITALS_COLORS } from '@/ui/kit/atoms/vitalsBands';
+import { displayHp, hpBand, HpBand, VITALS_COLORS } from '@/ui/kit/atoms/vitalsBands';
 
 // Crystal colour follows the same PLAYER_HP bands as the vitals ring + readout around it
 // (STABLE green / DAMAGED yellow / CRITICAL red), so the whole IDENTITY_CORE widget agrees.
@@ -46,7 +46,8 @@ const SpinningGem = () => {
 
   const syncBand = () => {
     const max = maxHpRef.current;
-    bandRef.current = hpBand(max > 0 ? Math.max(0, hpRef.current) / max : 1);
+    // Same floored HP as the readout, so crystal colour, ring and number flip bands together.
+    bandRef.current = hpBand(max > 0 ? displayHp(hpRef.current) / max : 1);
   };
 
   // Sync high-frequency state (HP band lives in a ref: no React re-render per tick)

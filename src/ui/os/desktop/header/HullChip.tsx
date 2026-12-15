@@ -13,6 +13,16 @@ const RESTORE_GLOW_S = 1.6;
 
 const SEGMENTS = 10;
 
+/**
+ * Hull readout that can never disagree with the segment bar: floor to one decimal (18.5 -> "18.5",
+ * 19.99 -> "19.9", 20 -> "20"). A live hull never reads 0.
+ */
+const formatHull = (v: number): string => {
+  if (!(v > 0)) return '0';
+  const tenth = Math.max(0.1, Math.floor(v * 10 + 1e-6) / 10);
+  return Number.isInteger(tenth) ? String(tenth) : tenth.toFixed(1);
+};
+
 type HullStatus = 'ok' | 'warn' | 'crit' | 'dead';
 
 const STATUS_STYLE: Record<Exclude<HullStatus, 'dead'>, { fill: string; glow: string; text: string; border: string }> = {
@@ -74,7 +84,7 @@ export const HullChip = memo(() => {
         el.style.transform = `scaleX(${f})`;
       }
       if (valueRef.current) {
-        valueRef.current.textContent = `${Math.max(0, Math.ceil(hp))}/${Math.ceil(safeMax)}`;
+        valueRef.current.textContent = `${formatHull(hp)}/${formatHull(safeMax)}`;
       }
       if (rootRef.current) rootRef.current.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
       const next: HullStatus = hp <= 0 ? 'dead' : ratio <= 0.25 ? 'crit' : ratio <= 0.5 ? 'warn' : 'ok';
@@ -161,7 +171,7 @@ export const HullChip = memo(() => {
 
       <span
         ref={valueRef}
-        className={clsx('tabular-nums min-w-[38px] text-right', isDead ? 'hidden' : style.text)}
+        className={clsx('tabular-nums min-w-[46px] text-right', isDead ? 'hidden' : style.text)}
       >
         0/0
       </span>

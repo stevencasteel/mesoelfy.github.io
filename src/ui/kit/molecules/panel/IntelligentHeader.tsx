@@ -169,10 +169,10 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
         )}
         <div className="relative flex items-center justify-between gap-2 px-3 h-9 min-w-0">
             <div className="flex items-center gap-2 min-w-0">
-                <span className={clsx("text-base md:text-[18px] leading-none font-header font-bold uppercase tracking-wider meso-hud-text-shadow transition-colors duration-300 truncate", mainColor)}>
+                <span className={clsx("meso-panel-title text-base md:text-[18px] leading-none font-header font-bold uppercase tracking-wider meso-hud-text-shadow transition-colors duration-300 truncate", mainColor)}>
                     {title}
                 </span>
-                <span className={clsx("text-[14px] leading-none font-tech font-bold tracking-[0.04em] shrink-0 meso-hud-text-shadow", mainColor)}>[{statusText}]</span>
+                <span className={clsx("meso-panel-title text-[14px] leading-none font-tech font-bold tracking-[0.04em] shrink-0 meso-hud-text-shadow", mainColor)}>[{statusText}]</span>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
@@ -197,11 +197,14 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
                 )}
 
                 {!isGameOver && !isHijacked && !isDestroyed && !isOverclocked && buffMeta && (
+                    // Positive passive bonus: an "up" badge, never a "BUFF -25%" that reads like a debuff
                     <span
-                        title={`Online Passive Bonus: ${buffMeta.passiveTag} | Full Repair Overclock: ${buffMeta.overclockLabel}`}
-                        className="hidden sm:inline-flex items-center px-1.5 py-[3px] rounded-sm bg-black/85 border border-primary-green/50 text-[#B4FB9F] text-[13px] leading-none font-tech font-semibold uppercase whitespace-nowrap"
+                        title={`Online passive bonus: ${buffMeta.passiveTag} | Full repair overclock: ${buffMeta.overclockLabel}`}
+                        aria-label={`Passive bonus ${buffMeta.passiveTag}`}
+                        className="hidden sm:inline-flex items-center gap-1 pl-1 pr-1.5 py-[3px] rounded-sm bg-[#0B1F06]/95 border border-primary-green-light/60 text-[#CFFFBE] text-[13px] leading-none font-tech font-bold uppercase whitespace-nowrap shadow-[0_0_8px_rgba(120,246,84,0.25)]"
                     >
-                        BUFF {buffMeta.passiveTag}
+                        <span aria-hidden="true" className="inline-flex items-center justify-center w-[13px] h-[13px] rounded-[2px] bg-primary-green-light text-black text-[9px] leading-none">▲</span>
+                        {buffMeta.passiveTag}
                     </span>
                 )}
 

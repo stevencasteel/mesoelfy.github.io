@@ -181,7 +181,7 @@ export const FeedAccessTerminal = () => {
             </span>
             <span className="text-gray-300">SYNC_OK</span>
           </div>
-          <div className="flex-1 min-h-0 overflow-hidden flex flex-col gap-[3px] justify-end">
+          <div className="flex-1 min-h-0 overflow-hidden flex flex-col gap-[3px] justify-end meso-hud-text-shadow">
             {logs.map((entry, idx) => {
               const colors = TONE_CLASSES[entry.tone];
               const isLatest = idx === logs.length - 1;

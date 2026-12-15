@@ -11,8 +11,9 @@ interface SnifferBadgeProps {
   onHoverCost: (cost: number | null) => void;
 }
 
-const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, onHoverCost, color = "bg-[#5B8CFF]", text = "text-[#8FB0FF]" }: any) => (
-    <div className="flex h-10 w-full bg-black/40 border border-white/5 relative group overflow-hidden">
+const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, onHoverCost, color = "bg-[#5B8CFF]", text = "text-[#A9C2FF]" }: any) => (
+    // Dark backing plate + text-shadow: the readout survives bullets / glow passing over it
+    <div className="flex h-10 w-full bg-black/85 border border-white/10 relative group overflow-hidden">
         <UpgradeButton 
             path={path}
             disabled={level >= max}
@@ -25,7 +26,7 @@ const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, on
         <div className="flex-1 flex items-center justify-between px-3 relative">
             <div className="flex items-center gap-2 z-10 shrink-0">
                 <Icon size={14} className={clsx(text, "opacity-90")} />
-                <span className={clsx("text-[12px] font-tech font-bold tracking-[0.1em]", text)}>
+                <span className={clsx("text-[12px] font-tech font-bold tracking-[0.1em] meso-hud-text-shadow", text)}>
                     {label}
                 </span>
             </div>
@@ -65,8 +66,8 @@ export const SnifferBadge = memo(({ isPanelDead, onHoverCost }: SnifferBadgeProp
     <div className={clsx("flex flex-col gap-3 transition-all duration-500", isPanelDead ? "opacity-30 grayscale pointer-events-none" : "opacity-100")}>
         
         {/* Header */}
-        <div className="flex items-center justify-between pl-1 border-l-2 border-[#5B8CFF]">
-            <h3 className="text-[15px] font-header font-black text-[#8FB0FF] tracking-widest uppercase ml-2">
+        <div className="flex items-center justify-between pl-1 pr-1.5 py-0.5 border-l-2 border-[#5B8CFF] bg-gradient-to-r from-black/85 to-black/40">
+            <h3 className="text-[15px] font-header font-black text-[#A9C2FF] tracking-widest uppercase ml-2 meso-hud-text-shadow">
                 SNIFFER
             </h3>
             <Radar size={14} className="text-[#8FB0FF] opacity-70" />
@@ -88,7 +89,7 @@ export const SnifferBadge = memo(({ isPanelDead, onHoverCost }: SnifferBadgeProp
             </div>
             
             {/* Radar Visual */}
-            <div className="w-10 h-10 border border-[#5B8CFF]/30 bg-black/40 relative rounded-sm flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 border border-[#5B8CFF]/30 bg-black/85 relative rounded-sm flex items-center justify-center shrink-0">
                 <div className="absolute inset-0 opacity-20 bg-[#5B8CFF]/10" />
                 <div className="relative w-6 h-6">
                     {slotMapping.map((mappedIndex, visualIndex) => {

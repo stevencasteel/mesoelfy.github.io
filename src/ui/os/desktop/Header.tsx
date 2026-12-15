@@ -20,7 +20,7 @@ export const Header = () => {
     <div className="relative w-full shrink-0 z-[85] flex flex-col">
       <header
         className={clsx(
-          "relative w-full h-12 bg-black/95 backdrop-blur-md flex items-center justify-between gap-2 px-4 shrink-0 border-b",
+          "meso-os-header relative w-full h-12 bg-black/95 backdrop-blur-md flex items-center justify-between gap-2 px-4 shrink-0 border-b",
           isOverdriveLive
             ? "border-[#FFD700]/70 shadow-[0_2px_20px_rgba(255,215,0,0.22),0_1px_12px_rgba(0,240,255,0.16)] transition-all duration-300"
             : clsx("border-white/5", vm.slowTransition)
@@ -43,6 +43,18 @@ export const Header = () => {
             />
           )}
         </AnimatePresence>
+
+        {/* BOSS PHASE III: molten meltdown underline (CSS-gated on <html data-meso-boss-phase="3">) */}
+        {!isOverdriveLive && !vm.isZenMode && (
+          <div
+            aria-hidden="true"
+            className="meso-meltdown-bar absolute inset-x-0 bottom-0 h-[2px] z-50 pointer-events-none meso-meltdown-pulse"
+            style={{
+              background: "linear-gradient(90deg, transparent 0%, #FF3B30 14%, #FF5A1F 38%, #FFD27A 50%, #FF5A1F 62%, #FF3B30 86%, transparent 100%)",
+              boxShadow: "0 0 14px rgba(255, 59, 48, 0.85), 0 2px 22px rgba(255, 59, 48, 0.35)",
+            }}
+          />
+        )}
 
         {/* PRISMATIC ZEN BAR (Fades In) */}
         <AnimatePresence>

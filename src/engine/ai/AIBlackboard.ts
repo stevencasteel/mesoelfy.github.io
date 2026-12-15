@@ -19,6 +19,8 @@ export interface AIBlackboard {
   chargingProjectileId?: number; // New field for Hunter charge
   treeState?: Record<string, number>;
   tetheredIds?: number[];
+  /** Aegis: recycled id buffer (double-buffered with tetheredIds, no per-tick allocation). */
+  tetheredScratch?: number[];
   tetherSourceId?: number;
   lockedAngle?: number;
   beamHitDone?: boolean;
@@ -33,4 +35,6 @@ export interface AIBlackboard {
   weavePhase?: number;
   /** Current flight heading (rad) for turn-rate-limited pursuers (kamikaze). */
   heading?: number;
+  /** Hunter: has taken up its first firing position (it opens fire on arrival, then roams). */
+  hunterDeployed?: boolean;
 }

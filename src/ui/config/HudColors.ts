@@ -1,3 +1,17 @@
+import { PanelId } from '@/engine/config/PanelConfig';
+
+/** Panel titles exactly as their headers print them (logs / tickers must use the same words). */
+export const PANEL_TITLES: Record<PanelId, string> = {
+  [PanelId.IDENTITY]: 'IDENTITY_CORE',
+  [PanelId.SOCIAL]: 'SOCIAL_UPLINK',
+  [PanelId.FEED]: 'LATEST_LOGS',
+  [PanelId.ART]: 'ART_DB',
+  [PanelId.VIDEO]: 'HOLO_COMM',
+};
+
+export const getPanelTitle = (id: string): string =>
+  PANEL_TITLES[id as PanelId] ?? String(id || 'SECTOR').toUpperCase();
+
 /**
  * HUD colour grammar (Round 2). Pink / magenta / violet is reserved for ENEMY BULLETS in the
  * arena, so no HUD chrome may use it.

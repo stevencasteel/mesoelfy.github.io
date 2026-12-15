@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHeadlessEngine, HeadlessEngine } from './helpers/headlessEngine';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
-import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
 import { HealthSystem } from '@/engine/systems/HealthSystem';
 import { Tag } from '@/engine/ecs/types';
 import { ComponentType } from '@/engine/ecs/ComponentType';
@@ -196,38 +195,7 @@ describe('Stage director / OVERLORD_CORE invariants', () => {
     expect(countOf(h, GameEvents.BOSS_DEFEATED)).toBe(0);
   });
 
-  it('every boss laser telegraphs (locking/locked) for >= 0.6s before firing', () => {
-    const { qa } = h;
-    h.setFlags({ godMode: true, panelGodMode: true });
-    for (const phase of [2, 3] as const) {
-      qa.restoreArena(true);
-      qa.setBossPhase(phase);
-      let telegraphStart = -1;
-      let prev: 'none' | 'tele' | 'firing' = 'none';
-      let firings = 0;
-      for (let i = 0; i < 60 * 12; i++) {
-        qa.stepSim(1 / 60);
-        const now = i / 60;
-        const boss = liveBosses()[0];
-        if (!boss) continue;
-        const bt = boss.getComponent<TransformData>(ComponentType.Transform)!;
-        let cur: 'none' | 'tele' | 'firing' = 'none';
-        for (const b of TelegraphBuffer.beams) {
-          // Boss beams originate at the core (it may have drifted a little since the AI tick)
-          if (Math.hypot(b.x1 - bt.x, b.y1 - bt.y) > 0.6) continue;
-          cur = b.phase === 'firing' ? 'firing' : cur === 'firing' ? 'firing' : 'tele';
-        }
-        if (cur === 'tele' && prev !== 'tele') telegraphStart = now;
-        if (cur === 'firing' && prev !== 'firing') {
-          firings++;
-          expect(prev).toBe('tele');
-          expect(now - telegraphStart).toBeGreaterThanOrEqual(0.6 - 1e-6);
-        }
-        prev = cur;
-      }
-      expect(firings).toBeGreaterThan(1);
-    }
-  });
+  // Laser telegraph contract (per-lane, staggered Phase III pairs): see tests/telegraphs.test.ts
 });
 
 describe('Player survivability & death rules', () => {
@@ -586,14 +554,19 @@ describe('Escalation ladder, climax reward & progression (Round 2)', () => {
     expect(qa.getTelemetry().playerHealth).toBeGreaterThan(10);
   });
 
-  it('opening wave: auto-fire is live from the start and drillers spread out along panel edges', () => {
+  it('opening wave: auto-fire opens on the first arrivals and drillers spread out along panel edges', () => {
     const { qa } = h;
     qa.restoreArena(true);
     h.moveMouse(0.5, 0.55);
     h.clearLog();
     qa.jumpScenario('MEM_LEAK_SWARM', true);
     qa.stepSim(1.6);
-    expect(countOf(h, GameEvents.PLAYER_FIRED)).toBeGreaterThanOrEqual(8);
+    // Arrivals are telegraphed (>= 0.7s warning + materialize tween), so fire opens ~1.1s in and
+    // is in full flow by the 01 still
+    expect(countOf(h, GameEvents.PLAYER_FIRED)).toBeGreaterThanOrEqual(3);
+    let bolts = 0;
+    for (const p of ServiceLocator.getRegistry().getByTag(Tag.PROJECTILE)) if (p.active && !p.hasTag(Tag.ENEMY)) bolts++;
+    expect(bolts).toBeGreaterThanOrEqual(2);
 
     qa.stepSim(1.4);
     const heads: Array<{ panel: string; x: number; y: number }> = [];

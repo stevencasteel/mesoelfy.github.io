@@ -4,7 +4,7 @@ import { clsx } from 'clsx';
 import { useGameStream } from '@/ui/hooks/useGameStream';
 import { memo, useId, useRef, useState } from 'react';
 import { UI_METRICS } from '@/engine/config/constants/UIConstants';
-import { hpBand, VITALS_COLORS } from './vitalsBands';
+import { formatHp, hpBand, litHpRatio, VITALS_COLORS } from './vitalsBands';
 import { useInteractionZone } from '@/ui/sim/hooks/useInteractionZone';
 import { motion } from 'framer-motion';
 
@@ -56,8 +56,8 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false,
     const root = rootRef.current;
     if (!root) return;
     const max = maxHpRef.current;
-    const hp = Math.max(0, hpRef.current);
-    const ratio = max > 0 ? Math.max(0, Math.min(1, hp / max)) : 0;
+    // Lit arc from the floored HP: the ring shows exactly the number in the readout (18.5 = 18.5 segments).
+    const ratio = litHpRatio(hpRef.current, max);
     const color = hpColor(ratio);
     root.style.setProperty('--hp-progress', ratio.toString());
     root.style.setProperty('--hp-color', color);
@@ -101,7 +101,7 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false,
   const segGap = segments > 24 ? 1.6 : 2.4;
   const segLen = Math.max(0.5, circHp / segments - segGap);
   const segDash = `${segLen} ${segGap}`;
-  const initialRatio = maxHealth > 0 ? Math.max(0, Math.min(1, health / maxHealth)) : 1;
+  const initialRatio = maxHealth > 0 ? litHpRatio(health, maxHealth) : 1;
 
   return (
     <div
@@ -216,11 +216,11 @@ export const VitalsReadout = memo(() => {
 
   const sync = () => {
     const max = maxRef.current;
-    const hp = Math.max(0, hpRef.current);
-    const ratio = max > 0 ? Math.max(0, Math.min(1, hp / max)) : 0;
+    // Floored to one decimal (never rounded up): engine 18.5 reads "18.5", same as the ring + HULL chip.
+    const ratio = litHpRatio(hpRef.current, max);
     rootRef.current?.style.setProperty('--hp-color', hpColor(ratio));
-    if (hpTextRef.current) hpTextRef.current.textContent = Math.ceil(hp).toString();
-    if (hpMaxTextRef.current) hpMaxTextRef.current.textContent = Math.round(max).toString();
+    if (hpTextRef.current) hpTextRef.current.textContent = formatHp(hpRef.current);
+    if (hpMaxTextRef.current) hpMaxTextRef.current.textContent = formatHp(max);
     if (hpStatusRef.current) hpStatusRef.current.textContent = hpStatus(ratio);
   };
 
@@ -237,8 +237,9 @@ export const VitalsReadout = memo(() => {
 
   return (
     <div ref={rootRef} className="relative w-full h-8" style={{ '--hp-color': VITALS_COLORS.STABLE } as React.CSSProperties} role="status" aria-live="polite">
-      <div className={clsx('absolute inset-0 flex items-center justify-between gap-3 px-3 border border-white/15 bg-black/70', isDead ? 'invisible' : 'visible')}>
-        <span className="font-tech font-bold text-[12px] tracking-[0.18em] text-gray-300">PLAYER_HP</span>
+      {/* Dark backing plate + text-shadow so the readout survives entities / glow passing over it */}
+      <div className={clsx('absolute inset-0 flex items-center justify-between gap-3 px-3 border border-white/20 bg-black/90 meso-hud-text-shadow', isDead ? 'invisible' : 'visible')}>
+        <span className="font-tech font-bold text-[12px] tracking-[0.18em] text-gray-200">PLAYER_HP</span>
         <span className="font-header font-black text-[18px] leading-none tabular-nums" style={{ color: 'var(--hp-color)' }}>
           <span ref={hpTextRef}>100</span>
           <span className="text-gray-400 text-[13px] font-bold">{' / '}</span>

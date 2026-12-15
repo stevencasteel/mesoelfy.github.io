@@ -240,6 +240,148 @@ html[data-meso-combat='live'] .meso-panel-body[data-dim='1']:has(:focus-visible)
   animation: meso-scanline-roll 2.8s linear infinite;
 }
 
+/* ------------------------------------------------------------------
+   BOSS CLIMAX (BossClimaxOverlay sets the <html> flags)
+   data-meso-boss-stage="1"  whole boss stage (crimson backdrop mood)
+   data-meso-boss-phase="n"  live boss phase; "3" = SYSTEM_MELTDOWN
+   data-meso-chroma="1|2"    ~0.4 sim-s RGB split on a phase escalation
+   Panel interference is COLOUR-NEUTRAL: brief brown-out flickers, a
+   rolling scan band and thin neutral tears; it never re-tints state.
+   ------------------------------------------------------------------ */
+@keyframes meso-crimson-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes meso-meltdown-pulse {
+  0%, 100% { opacity: 0.68; }
+  50% { opacity: 1; }
+}
+
+@keyframes meso-meltdown-breathe {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@keyframes meso-p3-header-glitch {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(-3px, 0, 0) skewX(-6deg); }
+  19.5% { transform: translate3d(3px, 0, 0); }
+  21% { transform: translate3d(0, 0, 0); }
+  57% { transform: translate3d(2px, -1px, 0); }
+  58.5% { transform: translate3d(-4px, 0, 0) skewX(5deg); }
+  60% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes meso-p3-title-split {
+  0%, 100% { text-shadow: 1px 0 rgba(255, 59, 48, 0.7), -1px 0 rgba(0, 240, 255, 0.55), 0 1px 2px #000; }
+  18% { text-shadow: 4px 0 rgba(255, 59, 48, 0.95), -4px 0 rgba(0, 240, 255, 0.85), 0 1px 2px #000; }
+  21% { text-shadow: 1px 0 rgba(255, 59, 48, 0.7), -1px 0 rgba(0, 240, 255, 0.55), 0 1px 2px #000; }
+  57% { text-shadow: -3px 0 rgba(255, 59, 48, 0.9), 3px 0 rgba(0, 240, 255, 0.8), 0 1px 2px #000; }
+  60% { text-shadow: 1px 0 rgba(255, 59, 48, 0.7), -1px 0 rgba(0, 240, 255, 0.55), 0 1px 2px #000; }
+}
+
+/* Brown-out flicker: a few frames where the panel dips */
+@keyframes meso-p3-dropout {
+  0%, 100% { opacity: 0; }
+  11% { opacity: 1; }
+  13% { opacity: 0; }
+  15% { opacity: 0.9; }
+  17% { opacity: 0; }
+  46% { opacity: 0; }
+  48% { opacity: 1; }
+  51% { opacity: 0; }
+  79% { opacity: 0.85; }
+  81% { opacity: 0; }
+}
+
+@keyframes meso-p3-roll {
+  0% { transform: translateY(-120%); }
+  100% { transform: translateY(520%); }
+}
+
+@keyframes meso-p3-tear {
+  0%, 100% { top: 18%; opacity: 0; transform: translateX(0); }
+  9% { top: 18%; opacity: 1; transform: translateX(-10px); }
+  13% { top: 57%; opacity: 0.85; transform: translateX(7px); }
+  17% { opacity: 0; }
+  52% { top: 34%; opacity: 0; }
+  55% { top: 34%; opacity: 1; transform: translateX(12px); }
+  59% { top: 81%; opacity: 0.8; transform: translateX(-6px); }
+  63% { opacity: 0; }
+}
+
+.meso-crimson-in { animation: meso-crimson-in 0.9s ease-out 1 both; }
+.meso-meltdown-pulse { animation: meso-meltdown-pulse 0.95s ease-in-out infinite; }
+.meso-meltdown-breathe { animation: meso-meltdown-breathe 2.4s ease-in-out infinite; }
+
+.meso-p3-glitch,
+.meso-meltdown-bar { display: none; }
+
+html[data-meso-boss-phase='3'] .meso-p3-glitch,
+html[data-meso-boss-phase='3'] .meso-meltdown-bar { display: block; }
+
+/* Brief brown-out: the whole panel (frame glow, title bar, body) dips for a few frames */
+.meso-p3-dropout {
+  opacity: 0;
+  background: rgba(0, 0, 0, 0.34);
+  box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.9), inset 0 0 22px rgba(0, 0, 0, 0.6);
+  animation: meso-p3-dropout 2.3s steps(1, end) infinite;
+  animation-delay: var(--meso-glitch-delay, 0s);
+}
+
+.meso-p3-roll {
+  top: 0;
+  height: 22%;
+  background:
+    linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.045) 35%, rgba(255, 255, 255, 0.09) 50%, rgba(255, 255, 255, 0.045) 65%, transparent),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.05) 0px, rgba(255, 255, 255, 0.05) 1px, transparent 1px, transparent 3px);
+  animation: meso-p3-roll 3.6s linear infinite;
+  animation-delay: var(--meso-glitch-delay, 0s);
+  will-change: transform;
+}
+
+.meso-p3-tear,
+.meso-p3-tear-b {
+  top: 18%;
+  opacity: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, rgba(235, 235, 235, 0.55) 14%, rgba(255, 255, 255, 0.8) 46%, rgba(235, 235, 235, 0.5) 78%, transparent 100%);
+  box-shadow: 2px 0 0 rgba(255, 59, 48, 0.55), -2px 0 0 rgba(0, 240, 255, 0.5);
+  animation: meso-p3-tear 2.1s steps(1, end) infinite;
+  animation-delay: var(--meso-glitch-delay, 0s);
+}
+
+.meso-p3-tear-b {
+  height: 1px;
+  animation-duration: 2.9s;
+  animation-direction: reverse;
+}
+
+html[data-meso-boss-phase='3'] .meso-panel-header {
+  animation: meso-p3-header-glitch 2.6s steps(1, end) infinite;
+  animation-delay: var(--meso-glitch-delay, 0s);
+}
+
+html[data-meso-boss-phase='3'] .meso-panel-header .meso-panel-title {
+  animation: meso-p3-title-split 2.6s steps(1, end) infinite;
+  animation-delay: var(--meso-glitch-delay, 0s);
+}
+
+/* Escalation flash: RGB split on the HUD chrome (panels + header text) for ~0.4 sim-s */
+html[data-meso-chroma='2'] .meso-panel {
+  filter: drop-shadow(5px 0 0 rgba(255, 40, 30, 0.55)) drop-shadow(-5px 0 0 rgba(0, 240, 255, 0.45));
+}
+
+html[data-meso-chroma='1'] .meso-panel {
+  filter: drop-shadow(2px 0 0 rgba(255, 40, 30, 0.45)) drop-shadow(-2px 0 0 rgba(0, 240, 255, 0.35));
+}
+
+html[data-meso-chroma] .meso-panel-title,
+html[data-meso-chroma] .meso-os-header span {
+  text-shadow: 3px 0 rgba(255, 40, 30, 0.85), -3px 0 rgba(0, 240, 255, 0.75), 0 1px 2px #000 !important;
+}
+
 /* Legible HUD text over busy WebGL backgrounds */
 .meso-hud-text-shadow {
   text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.95);
@@ -271,8 +413,24 @@ body > div[data-nextjs-dialog-overlay],
   .meso-scanline-roll,
   .meso-overclock-sheen,
   .meso-target-ping,
-  .meso-crack-flicker {
+  .meso-crack-flicker,
+  .meso-meltdown-pulse,
+  .meso-meltdown-breathe {
     animation: none !important;
+  }
+
+  /* Phase-III interference: keep the steady state, drop the motion */
+  html[data-meso-boss-phase='3'] .meso-panel-header,
+  html[data-meso-boss-phase='3'] .meso-panel-header .meso-panel-title {
+    animation: none !important;
+  }
+
+  .meso-p3-roll,
+  .meso-p3-tear,
+  .meso-p3-tear-b,
+  .meso-p3-dropout {
+    animation: none !important;
+    display: none !important;
   }
 
   .meso-panel-glitch-slice,

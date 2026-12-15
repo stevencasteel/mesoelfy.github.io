@@ -19,6 +19,8 @@ import { Faction, Tag } from '@/engine/ecs/types';
 import { VFXKey } from '@/engine/config/AssetKeys';
 import { Query } from '@/engine/ecs/Query';
 import { HealthSystem } from './HealthSystem';
+import type { WaveSystem } from './WaveSystem';
+import { ServiceLocator } from '@/engine/services/ServiceLocator';
 
 export class BehaviorSystem implements IGameSystem {
   private unsubs: (() => void)[] = [];
@@ -106,6 +108,12 @@ export class BehaviorSystem implements IGameSystem {
         this.events.emit(GameEvents.PLAYER_HIT, { damage: dmg });
       },
       spawnEnemy: (type, x, y) => this.spawner.spawnEnemy(type as ArchetypeID, x, y),
+      spawnEnemyTelegraphed: (type, x, y) => {
+        const director = this.getStageDirector();
+        if (!director || !director.requestTelegraphedSpawn(type as ArchetypeID, x, y)) {
+          this.spawner.spawnEnemy(type as ArchetypeID, x, y);
+        }
+      },
       emitEvent: (ev, payload) => {
         this.events.emit(ev, payload);
       },
@@ -121,6 +129,18 @@ export class BehaviorSystem implements IGameSystem {
         orbital.angle = Math.random() * Math.PI * 2;
       }
     }));
+  }
+
+  private stageDirector: WaveSystem | null = null;
+
+  private getStageDirector(): WaveSystem | null {
+    if (this.stageDirector) return this.stageDirector;
+    try {
+      this.stageDirector = ServiceLocator.getSystem<WaveSystem>('WaveSystem');
+    } catch {
+      this.stageDirector = null;
+    }
+    return this.stageDirector;
   }
 
   private refreshCaches(): void {

@@ -73,7 +73,7 @@ export const IdentityHUD = () => {
       
       {/* HEADER: Points Display (single compact row) */}
       <div className="flex-none px-5 pt-3 pb-3 border-b border-primary-green/10 bg-black/20">
-          <div className={clsx("flex h-11 w-full bg-black/50 border relative group overflow-hidden transition-colors duration-300", hasPoints ? "border-primary-green/40" : "border-white/10")}>
+          <div className={clsx("flex h-11 w-full bg-black/85 border relative group overflow-hidden transition-colors duration-300 meso-hud-text-shadow", hasPoints ? "border-primary-green/50" : "border-white/15")}>
               {/* Left Indicator */}
               <div className={clsx("w-10 h-full flex items-center justify-center border-r transition-colors duration-300", hasPoints ? "bg-primary-green/15 border-primary-green/30" : "bg-white/5 border-white/10")}>
                   <Cpu size={16} className={clsx("transition-colors duration-300", hasPoints ? "text-primary-green-light" : "text-gray-400")} />

@@ -13,7 +13,7 @@ import { AITimerID } from '@/engine/ai/AITimerID';
 import { EnemyTypes } from '@/engine/config/Identifiers';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { GameEvents } from '@/engine/signals/GameEvents';
-import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
+import { TelegraphBuffer, BeamTelegraph } from '@/engine/graphics/TelegraphBuffer';
 import { ViewportHelper, WorldRect } from '@/engine/math/ViewportHelper';
 
 const spawnPhase = new SpawnPhase();
@@ -28,6 +28,36 @@ const BEAM_FIRE = '#FF5A1F';
  */
 const LOCK_STAGGER_SECONDS = 1.15;
 /** Lock skew range (rad): the frozen corridor lands near, not exactly on, the ship it tracked. */
+/** The lethal corridor ('locked', exact lane) is always on screen at least this long before firing. */
+const MIN_LOCKED_SECONDS = 0.6;
+
+// Zero-allocation beam pool (reset per fixed tick; one beam per splicer per tick)
+const beamPool: BeamTelegraph[] = [];
+let beamPoolTick = -1;
+let beamPoolCursor = 0;
+const pushSplicerBeam = (
+  time: number, x1: number, y1: number, x2: number, y2: number, width: number, color: string,
+  opacity: number, phase: BeamTelegraph['phase']
+) => {
+  if (time !== beamPoolTick) {
+    beamPoolTick = time;
+    beamPoolCursor = 0;
+  }
+  if (beamPoolCursor >= beamPool.length) {
+    beamPool.push({ x1: 0, y1: 0, x2: 0, y2: 0, width: 0, color, opacity: 0, phase });
+  }
+  const b = beamPool[beamPoolCursor++];
+  b.x1 = x1;
+  b.y1 = y1;
+  b.x2 = x2;
+  b.y2 = y2;
+  b.width = width;
+  b.color = color;
+  b.opacity = opacity;
+  b.phase = phase;
+  TelegraphBuffer.pushBeam(b);
+};
+
 const LOCK_SKEW_MIN = 0.045;
 const LOCK_SKEW_RANGE = 0.06;
 let lastLockStartTime = -Infinity;
@@ -107,7 +137,7 @@ export const SplicerLogic: EnemyLogic = {
     const anchorMax = params.anchorMaxDist ?? 13.0;
     const moveSpeed = params.moveSpeed ?? 7.5;
     const lockDuration = params.lockDuration ?? 0.55;
-    const lockedDuration = params.lockedDuration ?? 0.50;
+    const lockedDuration = Math.max(MIN_LOCKED_SECONDS, params.lockedDuration ?? MIN_LOCKED_SECONDS);
     const beamDuration = params.beamDuration ?? 0.36;
     const cooldownDuration = params.cooldownDuration ?? 0.72;
     const beamLength = params.beamLength ?? 42.0;
@@ -145,18 +175,14 @@ export const SplicerLogic: EnemyLogic = {
         const x2 = transform.x + Math.cos(nextAngle) * beamLength;
         const y2 = transform.y + Math.sin(nextAngle) * beamLength;
 
-        TelegraphBuffer.pushBeam({
-          x1: transform.x,
-          y1: transform.y,
-          x2,
-          y2,
-          width: 0.38,
-          color: BEAM_WARN,
-          opacity: 0.92 + progress * 0.08,
-          phase: 'locking',
-        });
+        pushSplicerBeam(
+          ctx.time, transform.x, transform.y, x2, y2, 0.38, BEAM_WARN,
+          0.92 + progress * 0.08, 'locking'
+        );
 
-        if (timer <= 0) {
+        // Post-hit mercy: keep tracking (early-warning line stays up) but never commit a lethal
+        // corridor while the ship is recovering
+        if (timer <= 0 && ctx.mercy <= 0) {
           state.current = AI_STATE.LOCKED;
           state.timers[AITimerID.LOCK] = lockedDuration;
           // The tracking jitters as it freezes: the locked corridor (which is what the telegraph
@@ -184,16 +210,10 @@ export const SplicerLogic: EnemyLogic = {
         const x2 = transform.x + Math.cos(angle) * beamLength;
         const y2 = transform.y + Math.sin(angle) * beamLength;
 
-        TelegraphBuffer.pushBeam({
-          x1: transform.x,
-          y1: transform.y,
-          x2,
-          y2,
-          width: 0.68,
-          color: BEAM_WARN,
-          opacity: 0.98,
-          phase: 'locked',
-        });
+        pushSplicerBeam(
+          ctx.time, transform.x, transform.y, x2, y2, 0.68, BEAM_WARN,
+          0.98, 'locked'
+        );
 
         if (timer <= 0) {
           state.current = AI_STATE.FIRE_BEAM;
@@ -251,16 +271,10 @@ export const SplicerLogic: EnemyLogic = {
         state.timers[AITimerID.BEAM] = timer;
         const beamFrac = Math.max(0.35, timer / beamDuration);
 
-        TelegraphBuffer.pushBeam({
-          x1: transform.x,
-          y1: transform.y,
-          x2,
-          y2,
-          width: 1.32 * (0.6 + beamFrac * 0.4),
-          color: BEAM_FIRE,
-          opacity: 1.0,
-          phase: 'firing',
-        });
+        pushSplicerBeam(
+          ctx.time, transform.x, transform.y, x2, y2, 1.32 * (0.6 + beamFrac * 0.4), BEAM_FIRE,
+          1.0, 'firing'
+        );
 
         if (timer <= 0) {
           state.current = AI_STATE.COOLDOWN;
@@ -310,8 +324,9 @@ export const SplicerLogic: EnemyLogic = {
 
         // Sim time restarts with a fresh engine: never let a stale token block the new run
         if (ctx.time < lastLockStartTime) lastLockStartTime = -Infinity;
-        // Attack token + post-hit mercy: no fresh lock-on while the ship is recovering from a hit
-        const tokenFree = ctx.time - lastLockStartTime >= LOCK_STAGGER_SECONDS && ctx.mercy <= 0;
+        // Attack token: lock-ons are staggered. (Post-hit mercy is enforced at LOCKING -> LOCKED:
+        // a splicer may start its early-warning track, but cannot commit a corridor during mercy.)
+        const tokenFree = ctx.time - lastLockStartTime >= LOCK_STAGGER_SECONDS;
 
         if (waitTimer <= 0 && tokenFree && (inBand || pinnedAtPerimeter || overdue)) {
           lastLockStartTime = ctx.time;

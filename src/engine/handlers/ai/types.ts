@@ -49,6 +49,11 @@ export interface AIContext {
   getPlayerPos: () => { x: number; y: number } | null;
   damagePlayer: (dmg: number) => void;
   spawnEnemy: (type: EnemyType | ArchetypeID, x: number, y: number) => Entity;
+  /**
+   * Telegraphed arrival: a warning ring sits on (x, y) for >= 0.7s before the enemy materializes
+   * (same stage-director pipeline as scenario waves). Use for every AI-summoned escort / add.
+   */
+  spawnEnemyTelegraphed: (type: EnemyType | ArchetypeID, x: number, y: number) => void;
   emitEvent: <T extends GameEvents>(ev: T, payload: GameEventPayloads[T]) => void;
   
   config: typeof ConfigService;

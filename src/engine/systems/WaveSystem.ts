@@ -6,7 +6,7 @@ import { GameEvents, GameEventPayloads } from '@/engine/signals/GameEvents';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 import { AI_STATE } from '@/engine/ai/AIStateTypes';
 import { GameStream } from '@/engine/state/GameStream';
-import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
+import { TelegraphBuffer, RingTelegraph } from '@/engine/graphics/TelegraphBuffer';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { Tag } from '@/engine/ecs/types';
 import { Entity } from '@/engine/ecs/Entity';
@@ -31,6 +31,7 @@ import {
   STAGE_BREATHER_SECONDS,
   VICTORY_BREATHER_SECONDS,
   SPAWN_TELEGRAPH_SECONDS,
+  MIN_SPAWN_TELEGRAPH_SECONDS,
   BOSS_TELEGRAPH_SECONDS,
   CAP_DEFER_SECONDS,
   BOSS_SPAWN_POS,
@@ -45,7 +46,6 @@ interface QueuedSpawn {
   time: number;
   x: number;
   y: number;
-  telegraph: boolean;
   telegraphDuration: number;
   accentColor: string;
   isBoss: boolean;
@@ -60,7 +60,22 @@ interface PendingTelegraphedSpawn {
   radius: number;
   color: string;
   isBoss: boolean;
+  /** Warning ring at the exact spawn point (owned by this pending spawn: no per-frame allocation). */
+  ring: RingTelegraph;
+  /** Boss only: fast inner counter-ring. */
+  innerRing: RingTelegraph | null;
+  /** Panel-latched opening drillers: initial facing (they skip the spawn tween). */
+  panelDrillerRotation: number | null;
 }
+
+/** Options for an AI-requested (e.g. Overlord escort) telegraphed spawn. */
+export interface TelegraphedSpawnRequest {
+  duration?: number;
+  color?: string;
+}
+
+/** Escort / add warning colour (stage-agnostic warning yellow-white). */
+const ESCORT_WARNING_COLOR = '#FFE45C';
 
 export interface CurrentScenarioInfo {
   sector: number;
@@ -88,6 +103,12 @@ const BOSS_PHASE_HP_RATIO: Record<1 | 2 | 3, number> = {
 };
 
 const DEFAULT_BOSS_BASE_HP = 360;
+/**
+ * The Overlord's hull is reinforced on top of its archetype HP: with threat-level multi-stream
+ * auto-fire (and player fire passing through its orb patterns) the core needs ~1.5x the pool to
+ * remain a ~25s three-phase climax instead of melting in its opening phase.
+ */
+const BOSS_HP_MULT = 1.5;
 
 /** Single canonical boss name used by every log / HUD surface. */
 export const BOSS_DISPLAY_NAME = 'OVERLORD_CORE';
@@ -242,7 +263,7 @@ export class WaveSystem implements IGameSystem {
           const boss = this.materializeBoss(bx, by);
           this.snapBossActive(boss);
         } else {
-          this.queueTelegraphedSpawn(EnemyTypes.BOSS_OVERLORD, bx, by, 0.45, '#FFD700', true);
+          this.queueTelegraphedSpawn(EnemyTypes.BOSS_OVERLORD, bx, by, BOSS_TELEGRAPH_SECONDS, '#FFD700', true);
         }
       } else {
         this.queueScenarioEvent(nextEvent, target.accentColor);
@@ -537,9 +558,11 @@ export class WaveSystem implements IGameSystem {
         ? event.count
         : Math.max(1, Math.round(event.count * scaling.spawnCountMult));
 
-    const useTelegraph = event.telegraph !== false && event.formation !== 'perimeter' && event.formation !== 'surge';
-    const telegraphDuration =
-      event.telegraphDuration ?? (isBoss ? BOSS_TELEGRAPH_SECONDS : SPAWN_TELEGRAPH_SECONDS);
+    // Every arrival is telegraphed (no formation / event may opt out)
+    const telegraphDuration = Math.max(
+      MIN_SPAWN_TELEGRAPH_SECONDS,
+      event.telegraphDuration ?? (isBoss ? BOSS_TELEGRAPH_SECONDS : SPAWN_TELEGRAPH_SECONDS)
+    );
 
     for (let i = 0; i < rawCount; i++) {
       const pos = event.fixedPos
@@ -551,7 +574,6 @@ export class WaveSystem implements IGameSystem {
         time: this.stageTimer + i * event.interval,
         x: pos.x,
         y: pos.y,
-        telegraph: useTelegraph,
         telegraphDuration,
         accentColor: isBoss ? '#FFD700' : stageAccent,
         isBoss,
@@ -559,39 +581,64 @@ export class WaveSystem implements IGameSystem {
     }
   }
 
+  private countPendingNonBossTelegraphs(): number {
+    let n = 0;
+    for (let i = 0; i < this.telegraphedSpawns.length; i++) {
+      if (!this.telegraphedSpawns[i].isBoss) n++;
+    }
+    return n;
+  }
+
   private processSpawnQueue(): void {
-    let activeCount = this.getActiveEnemyCount();
-    let pendingNonBossTelegraphs = this.telegraphedSpawns.reduce((acc, s) => acc + (s.isBoss ? 0 : 1), 0);
+    const activeCount = this.getActiveEnemyCount();
+    let pendingNonBossTelegraphs = this.countPendingNonBossTelegraphs();
 
-    for (let i = this.spawnQueue.length - 1; i >= 0; i--) {
+    // Oldest first, so a burst's warnings appear in the order its members will arrive
+    let w = 0;
+    for (let i = 0; i < this.spawnQueue.length; i++) {
       const item = this.spawnQueue[i];
-      if (this.stageTimer < item.time) continue;
-
-      if (!item.isBoss && activeCount + pendingNonBossTelegraphs >= MAX_ACTIVE_ENEMIES) {
-        item.time = this.stageTimer + CAP_DEFER_SECONDS;
-        continue;
-      }
-
-      if (item.telegraph) {
-        this.queueTelegraphedSpawn(
-          item.type,
-          item.x,
-          item.y,
-          item.telegraphDuration,
-          item.accentColor,
-          item.isBoss
-        );
-        if (!item.isBoss) pendingNonBossTelegraphs++;
-      } else {
-        if (item.isBoss) this.materializeBoss(item.x, item.y);
-        else {
-          this.materializeEnemy(item.type, item.x, item.y);
-          activeCount++;
+      if (this.stageTimer >= item.time) {
+        if (!item.isBoss && activeCount + pendingNonBossTelegraphs >= MAX_ACTIVE_ENEMIES) {
+          item.time = this.stageTimer + CAP_DEFER_SECONDS;
+        } else {
+          this.queueTelegraphedSpawn(
+            item.type,
+            item.x,
+            item.y,
+            item.telegraphDuration,
+            item.accentColor,
+            item.isBoss
+          );
+          if (!item.isBoss) pendingNonBossTelegraphs++;
+          continue; // consumed
         }
       }
-
-      this.spawnQueue.splice(i, 1);
+      this.spawnQueue[w++] = item;
     }
+    this.spawnQueue.length = w;
+  }
+
+  /**
+   * Telegraphed spawn requested by an enemy AI (the Overlord's escorts / adds). Goes through the
+   * same warning-ring pipeline as every scenario arrival.
+   */
+  public requestTelegraphedSpawn(type: ArchetypeID, x: number, y: number, opts?: TelegraphedSpawnRequest): boolean {
+    // The stage director is idle in zen / sandbox: the caller spawns directly there
+    if (type === EnemyTypes.BOSS_OVERLORD || this.isZenMode || this.isSandbox) return false;
+    this.queueTelegraphedSpawn(
+      type,
+      x,
+      y,
+      opts?.duration ?? SPAWN_TELEGRAPH_SECONDS,
+      opts?.color ?? ESCORT_WARNING_COLOR,
+      false
+    );
+    return true;
+  }
+
+  /** Pending (telegraphed, not yet materialized) arrivals, for QA / tests. */
+  public getPendingSpawnCount(): number {
+    return this.telegraphedSpawns.length;
   }
 
   private queueTelegraphedSpawn(
@@ -612,31 +659,41 @@ export class WaveSystem implements IGameSystem {
       this.events.emit(GameEvents.TRAUMA_ADDED, { amount: 0.35 });
     }
 
+    const radius = isBoss ? 2.4 : 0.85;
     this.telegraphedSpawns.push({
       type,
       x,
       y,
       elapsed: 0,
-      duration: Math.max(0.1, duration),
-      radius: isBoss ? 2.4 : 0.85,
+      duration: Math.max(MIN_SPAWN_TELEGRAPH_SECONDS, duration),
+      radius,
       color,
       isBoss,
+      ring: { x, y, radius, progress: 0, color, opacity: isBoss ? 0.92 : 0.82 },
+      innerRing: isBoss ? { x, y, radius: radius * 0.58, progress: 0, color: '#FF003C', opacity: 0.8 } : null,
+      panelDrillerRotation: null,
     });
   }
 
   private updateTelegraphedSpawns(delta: number): void {
     let activeCount = this.getActiveEnemyCount();
+    // The boss materializes after the sweep: materializeBoss() rebuilds telegraphedSpawns
+    let dueBoss: PendingTelegraphedSpawn | null = null;
 
+    // `elapsed` = time the warning ring has actually been on screen: it is pushed first and only
+    // then advanced, so an arrival materializes after >= `duration` of visible warning.
     for (let i = this.telegraphedSpawns.length - 1; i >= 0; i--) {
       const pending = this.telegraphedSpawns[i];
-      pending.elapsed += delta;
 
-      if (pending.elapsed >= pending.duration) {
+      if (pending.elapsed >= pending.duration - 1e-6) {
         if (!pending.isBoss && activeCount >= MAX_ACTIVE_ENEMIES) {
           pending.elapsed = Math.max(0, pending.duration - CAP_DEFER_SECONDS);
         } else {
-          if (pending.isBoss) this.materializeBoss(pending.x, pending.y);
-          else {
+          if (pending.isBoss) dueBoss = pending;
+          else if (pending.panelDrillerRotation !== null) {
+            this.materializePanelDriller(pending.x, pending.y, pending.panelDrillerRotation);
+            activeCount++;
+          } else {
             this.materializeEnemy(pending.type, pending.x, pending.y);
             activeCount++;
           }
@@ -646,26 +703,17 @@ export class WaveSystem implements IGameSystem {
       }
 
       const progress = Math.max(0, Math.min(1, pending.elapsed / pending.duration));
-      TelegraphBuffer.pushRing({
-        x: pending.x,
-        y: pending.y,
-        radius: pending.radius,
-        progress,
-        color: pending.color,
-        opacity: pending.isBoss ? 0.92 : 0.78,
-      });
+      pending.ring.progress = progress;
+      TelegraphBuffer.pushRing(pending.ring);
 
-      if (pending.isBoss) {
-        TelegraphBuffer.pushRing({
-          x: pending.x,
-          y: pending.y,
-          radius: pending.radius * 0.58,
-          progress: (progress * 2) % 1,
-          color: '#FF003C',
-          opacity: 0.8,
-        });
+      if (pending.innerRing) {
+        pending.innerRing.progress = (progress * 2) % 1;
+        TelegraphBuffer.pushRing(pending.innerRing);
       }
+      pending.elapsed += delta;
     }
+
+    if (dueBoss) this.materializeBoss(dueBoss.x, dueBoss.y);
   }
 
   private materializeEnemy(type: ArchetypeID, x: number, y: number): Entity {
@@ -700,12 +748,12 @@ export class WaveSystem implements IGameSystem {
 
     const health = entity.getComponent<HealthData>(ComponentType.Health);
     if (health) {
-      const scaledMax = Math.max(1, Math.round(health.max * scaling.enemyHpMult));
+      const scaledMax = Math.max(1, Math.round(health.max * scaling.enemyHpMult * BOSS_HP_MULT));
       health.max = scaledMax;
       health.current = scaledMax;
     }
 
-    const maxHp = health ? health.max : Math.round(DEFAULT_BOSS_BASE_HP * scaling.enemyHpMult);
+    const maxHp = health ? health.max : Math.round(DEFAULT_BOSS_BASE_HP * scaling.enemyHpMult * BOSS_HP_MULT);
     const currentHp = health ? health.current : maxHp;
     this.activeBossId = entity.id as number;
 
@@ -844,12 +892,13 @@ export class WaveSystem implements IGameSystem {
     GameStream.set('BOSS_PHASE', 0);
   }
 
+  /** Live hostile units (hostile bullets also carry Tag.ENEMY but never count toward the cap). */
   private getActiveEnemyCount(): number {
     const registry = this.getRegistry();
     if (!registry) return 0;
     let count = 0;
     for (const entity of registry.getByTag(Tag.ENEMY)) {
-      if (entity.active) count++;
+      if (entity.active && !entity.hasTag(Tag.PROJECTILE)) count++;
     }
     return count;
   }
@@ -983,17 +1032,19 @@ export class WaveSystem implements IGameSystem {
 
       case 'perimeter':
       default: {
+        // Just inside the visible edge, so the arrival's warning ring (and the renderer's edge
+        // chevron) is on screen for the whole telegraph
         const edge = Math.floor(Math.random() * 4);
-        const pad = 1.8;
+        const inset = 1.1;
         switch (edge) {
           case 0:
-            return { x: (Math.random() - 0.5) * vpW, y: halfH + pad };
+            return { x: (Math.random() - 0.5) * (vpW - 2 * inset), y: halfH - inset };
           case 1:
-            return { x: (Math.random() - 0.5) * vpW, y: -halfH - pad };
+            return { x: (Math.random() - 0.5) * (vpW - 2 * inset), y: -halfH + inset };
           case 2:
-            return { x: -halfW - pad, y: (Math.random() - 0.5) * vpH };
+            return { x: -halfW + inset, y: (Math.random() - 0.5) * (vpH - 2 * inset) };
           default:
-            return { x: halfW + pad, y: (Math.random() - 0.5) * vpH };
+            return { x: halfW - inset, y: (Math.random() - 0.5) * (vpH - 2 * inset) };
         }
       }
     }
@@ -1101,15 +1152,21 @@ export class WaveSystem implements IGameSystem {
       const spawnY = panel.y + edgeY + normalY * offset;
       const angle = Math.atan2(-normalY, -normalX);
 
-      this.spawner.spawn(EnemyTypes.DRILLER, {
-        [ComponentType.Transform]: { x: spawnX, y: spawnY, scale: 1.0, rotation: angle },
-        [ComponentType.State]: {
-          current: 'ACTIVE',
-          timers: { spawn: 0, drillAudio: Math.random() * 0.2 },
-        },
-        [ComponentType.RenderTransform]: { scale: 1.0 },
-      });
+      // Telegraphed like every other arrival; materializes already latched onto the panel edge
+      this.queueTelegraphedSpawn(EnemyTypes.DRILLER, spawnX, spawnY, SPAWN_TELEGRAPH_SECONDS, '#FF003C', false);
+      this.telegraphedSpawns[this.telegraphedSpawns.length - 1].panelDrillerRotation = angle;
     }
+  }
+
+  private materializePanelDriller(x: number, y: number, rotation: number): Entity {
+    return this.spawner.spawn(EnemyTypes.DRILLER, {
+      [ComponentType.Transform]: { x, y, scale: 1.0, rotation },
+      [ComponentType.State]: {
+        current: 'ACTIVE',
+        timers: { spawn: 0, drillAudio: Math.random() * 0.2 },
+      },
+      [ComponentType.RenderTransform]: { scale: 1.0 },
+    });
   }
 
   private handleBreaches(delta: number) {
@@ -1119,8 +1176,7 @@ export class WaveSystem implements IGameSystem {
     const deadPanels = allPanels.filter((p) => p.isDestroyed && p.width > 0);
     if (deadPanels.length === 0) return;
 
-    const activeAndPending =
-      this.getActiveEnemyCount() + this.telegraphedSpawns.reduce((acc, s) => acc + (s.isBoss ? 0 : 1), 0);
+    const activeAndPending = this.getActiveEnemyCount() + this.countPendingNonBossTelegraphs();
     if (activeAndPending >= MAX_ACTIVE_ENEMIES) return;
 
     const enemiesPerSecondPerPanel = Math.min(0.7, 0.2 + this.totalElapsed * 0.004);

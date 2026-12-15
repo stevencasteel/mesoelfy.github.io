@@ -2,7 +2,7 @@
 
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { Skull, Zap, ShieldAlert, Infinity as InfinityIcon, ChevronsUp, Plus, Radio } from 'lucide-react';
+import { Skull, Zap, ShieldAlert, Infinity as InfinityIcon, ChevronsUp, Plus, Radio, Layers } from 'lucide-react';
 import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { GameStream } from '@/engine/state/GameStream';
@@ -17,6 +17,7 @@ import {
   overdriveElapsed,
   overdriveRemaining,
 } from '@/ui/config/OverdriveTimeline';
+import { PanelStatusStrip } from '@/ui/kit/molecules/PanelStatusStrip';
 import {
   BossHealthBar,
   BOSS_NAME,
@@ -54,7 +55,7 @@ const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
  * the "catch" flash are written straight from the stream in sim time; only visibility goes
  * through React.
  */
-const OverdriveBandChip = memo(({ active }: { active: boolean }) => {
+const OverdriveBandChip = memo(({ active, compact = false }: { active: boolean; compact?: boolean }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -118,7 +119,8 @@ const OverdriveBandChip = memo(({ active }: { active: boolean }) => {
         style={{ opacity: 0, background: 'radial-gradient(ellipse at 50% 50%, rgba(255,255,235,0.95), rgba(255,215,0,0.6) 60%, rgba(255,215,0,0.15))' }}
       />
       <Zap size={12} className="relative z-10 text-[#FFD700] fill-[#FFD700]" aria-hidden="true" />
-      <span className="relative z-10 text-[#FFF6C2] meso-hud-text-shadow">OVERDRIVE</span>
+      {/* Boss mode: icon + countdown only, so the centred boss bar and the panel strip both fit */}
+      {!compact && <span className="relative z-10 text-[#FFF6C2] meso-hud-text-shadow">OVERDRIVE</span>}
       <span ref={timeRef} className="relative z-10 text-white tabular-nums min-w-[34px] text-right meso-hud-text-shadow">
         5.5s
       </span>
@@ -273,25 +275,25 @@ export const ScenarioBanner: React.FC = () => {
         const next = v > 0;
         setOverdriveActive((prev) => (prev === next ? prev : next));
       }),
+      // The persistent STAGE n/5 chip already names the stage, so beat callouts say what HAPPENED.
       GameEventBus.subscribe(GameEvents.SCENARIO_CHANGED, (p) => {
         clearClearedTimer();
         setClearedSector(null);
         const stage = getScenarioByIndex(p.index);
-        const total = SECTOR_SCENARIOS.length;
-        const stageNo = Math.max(1, Math.floor(p.index) + 1);
         fireBeat(getStageAccent(p.id || stage.id, p.accentColor), {
           kind: 'stage',
-          text: stage.isBossStage ? `FINAL STAGE ${stageNo}/${total} // KERNEL BREACH` : `STAGE ${stageNo}/${total} // NEW BREACH`,
+          text: stage.isBossStage ? 'FINAL STAGE // KERNEL BREACH' : 'NEW BREACH INBOUND',
           priority: 1,
           hold: HOLD_STAGE_S,
         });
       }),
+      // Phase beats outrank the climax "restored" chip: once the Overlord engages, the band says so.
       GameEventBus.subscribe(GameEvents.BOSS_PHASE_CHANGED, (p) => {
         const ph = Math.max(1, Math.min(3, Math.round(p.phase || 1)));
         fireBeat(getBossPhaseColor(ph), {
           kind: 'phase',
-          text: ph <= 1 ? `BOSS ENGAGED // PHASE ${ROMAN[ph]}` : `ESCALATION // PHASE ${ROMAN[ph]}`,
-          priority: ph <= 1 ? 2 : 4,
+          text: ph <= 1 ? `BOSS ENGAGED // PHASE ${ROMAN[ph]}` : ph >= 3 ? `MELTDOWN // PHASE ${ROMAN[ph]}` : `ESCALATION // PHASE ${ROMAN[ph]}`,
+          priority: ph <= 1 ? 3 : 4,
           hold: HOLD_PHASE_S,
         });
       }),
@@ -308,7 +310,7 @@ export const ScenarioBanner: React.FC = () => {
       GameEventBus.subscribe(GameEvents.SECTOR_CLIMAX, () => {
         fireBeat(HUD_COLORS.SECURE, {
           kind: 'climax',
-          text: 'SECTOR CLIMAX // HULL & PANELS RESTORED',
+          text: 'HULL & PANELS RESTORED',
           priority: 3,
           hold: HOLD_CLIMAX_S,
         });
@@ -323,6 +325,8 @@ export const ScenarioBanner: React.FC = () => {
   }, []);
 
   const stage = getScenarioByIndex(scenarioIndex);
+  const stageTotal = SECTOR_SCENARIOS.length;
+  const stageNo = Math.max(1, Math.min(stageTotal, Math.floor(scenarioIndex) + 1));
 
   let mode: BandMode = 'stage';
   if (isZenMode) mode = 'zen';
@@ -361,9 +365,11 @@ export const ScenarioBanner: React.FC = () => {
   }
 
   // One overdrive readout only: while the surge is live, the stage modifier chip steps aside so
-  // "+50% OVERDRIVE"-style labels never sit next to the countdown.
+  // "+50% OVERDRIVE"-style labels never compete with the countdown.
   const showModifier = !!modifier && !overdriveActive;
   const showCallout = callout !== null && mode !== 'zen' && mode !== 'failure';
+  const showStageChip = mode !== 'zen';
+  const isMeltdown = mode === 'boss' && bossPhase >= 3;
 
   const phaseLabel = getBossPhaseLabel(bossPhase);
   const contentKey = `${mode}-${scenarioIndex}-${bossPhase}-${sector}`;
@@ -376,7 +382,9 @@ export const ScenarioBanner: React.FC = () => {
         borderColor: `${accent}70`,
         background:
           mode === 'boss'
-            ? `linear-gradient(90deg, rgba(40,6,0,0.96) 0%, rgba(8,4,2,0.96) 30%, rgba(8,4,2,0.96) 70%, rgba(40,6,0,0.96) 100%)`
+            ? isMeltdown
+              ? `linear-gradient(90deg, rgba(70,6,0,0.97) 0%, rgba(18,3,1,0.97) 30%, rgba(18,3,1,0.97) 70%, rgba(70,6,0,0.97) 100%)`
+              : `linear-gradient(90deg, rgba(40,6,0,0.96) 0%, rgba(8,4,2,0.96) 30%, rgba(8,4,2,0.96) 70%, rgba(40,6,0,0.96) 100%)`
             : 'rgba(5,6,10,0.95)',
         boxShadow: `0 4px 18px rgba(0,0,0,0.65), inset 0 -10px 18px -14px ${accent}`,
       }}
@@ -386,18 +394,26 @@ export const ScenarioBanner: React.FC = () => {
     >
       {/* Accent hairline */}
       <div
-        className="absolute inset-x-0 top-0 h-px"
+        className={clsx('absolute inset-x-0 top-0 h-px', isMeltdown && 'meso-danger-pulse-fast')}
         style={{ background: `linear-gradient(90deg, transparent, ${accent}AA 20%, ${accent} 50%, ${accent}AA 80%, transparent)` }}
       />
+      {/* Phase III: molten under-glow pulsing along the band floor */}
+      {isMeltdown && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-[2px] meso-danger-pulse-fast"
+          style={{ background: 'linear-gradient(90deg, #FF3B30, #FF5A1F 30%, #FFD27A 50%, #FF5A1F 70%, #FF3B30)', boxShadow: '0 0 12px rgba(255,59,48,0.9)' }}
+        />
+      )}
       {/* CRT scanlines */}
       <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.28)_50%)] bg-[length:100%_3px] opacity-40" />
       {/* Beat flash + white sweep (sim-time driven) */}
       <div ref={flashRef} className="absolute inset-0" style={{ opacity: 0 }} />
       <div ref={sweepRef} className="absolute inset-0 will-change-transform" style={{ opacity: 0, transform: 'translateX(-100%)' }} />
 
-      <div className="relative z-10 h-full w-full max-w-[1600px] mx-auto px-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3 font-tech">
-        {/* LEFT: sector + eyebrow / escalation callout */}
-        <div className="flex items-center gap-2 min-w-0 text-[11px] font-bold tracking-[0.14em] uppercase whitespace-nowrap">
+      <div className="relative z-10 h-full w-full max-w-[1600px] mx-auto px-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 font-tech">
+        {/* LEFT: sector + persistent STAGE n/5 + (escalation callout | modifier / boss phase) */}
+        <div className="flex items-center gap-2 min-w-0 overflow-hidden text-[11px] font-bold tracking-[0.14em] uppercase whitespace-nowrap">
           {mode === 'boss' || mode === 'failure' ? (
             <ShieldAlert size={13} style={{ color: accent }} className="shrink-0 meso-danger-pulse-fast" aria-hidden="true" />
           ) : mode === 'zen' ? (
@@ -411,6 +427,24 @@ export const ScenarioBanner: React.FC = () => {
           <span className="meso-hud-text-shadow shrink-0" style={{ color: accent }}>
             {sectorLabel}
           </span>
+          {showStageChip && (
+            <span
+              className="inline-flex items-center gap-1 h-[20px] px-1.5 shrink-0 border tabular-nums tracking-[0.08em] text-white meso-hud-text-shadow"
+              style={{ borderColor: `${accent}B3`, backgroundColor: `${accent}26`, boxShadow: `inset 0 0 8px ${accent}33` }}
+              aria-label={`Stage ${stageNo} of ${stageTotal}${stage.isBossStage ? ', boss stage' : ''}`}
+              data-testid="stage-counter"
+            >
+              {stage.isBossStage ? (
+                <Skull size={11} strokeWidth={2.5} style={{ color: accent }} className="shrink-0" aria-hidden="true" />
+              ) : (
+                <Layers size={11} strokeWidth={2.5} style={{ color: accent }} className="shrink-0" aria-hidden="true" />
+              )}
+              <span>STAGE</span>
+              <span style={{ color: accent }}>
+                {stageNo}/{stageTotal}
+              </span>
+            </span>
+          )}
           {showCallout && callout ? (
             <span
               key={`callout-${callout.seq}`}
@@ -427,63 +461,67 @@ export const ScenarioBanner: React.FC = () => {
               )}
               <span className="truncate">{callout.text}</span>
             </span>
-          ) : (
+          ) : mode === 'boss' ? (
+            <span
+              className={clsx('truncate min-w-0 tracking-[0.1em]', isMeltdown && 'meso-signal-flicker')}
+              style={{ color: accent, textShadow: `0 0 8px ${accent}99, 0 1px 2px #000` }}
+            >
+              {phaseLabel}
+            </span>
+          ) : showModifier ? (
+            <span
+              className="inline-flex items-center h-[20px] px-2 min-w-0 tracking-wider border truncate"
+              style={{
+                color: accent,
+                borderColor: `${accent}99`,
+                backgroundColor: `${accent}1F`,
+                textShadow: `0 0 8px ${accent}66, 0 1px 2px #000`,
+              }}
+            >
+              {modifier}
+            </span>
+          ) : mode === 'failure' || mode === 'zen' ? (
             <>
               <span className="hidden xl:inline text-white/35">{'//'}</span>
               <span className="hidden xl:inline text-white/80 meso-hud-text-shadow truncate">{eyebrow}</span>
             </>
-          )}
+          ) : null}
         </div>
 
-        {/* CENTER: title (never truncated — band is sized for the longest label) */}
-        <div
-          key={contentKey}
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          className="flex items-center justify-center gap-2.5 whitespace-nowrap meso-band-title-in"
-        >
+        {/* CENTER: stage title, or the boss name + its HP meter (classic centred boss bar) */}
+        <div className="flex items-center justify-center gap-2.5 whitespace-nowrap min-w-0">
           {mode === 'boss' && (
-            <Skull size={14} className="shrink-0" style={{ color: accent, filter: `drop-shadow(0 0 6px ${accent})` }} aria-hidden="true" />
+            <Skull
+              size={14}
+              className={clsx('shrink-0', isMeltdown && 'meso-danger-pulse-fast')}
+              style={{ color: accent, filter: `drop-shadow(0 0 6px ${accent})` }}
+              aria-hidden="true"
+            />
           )}
           <span
-            className="font-header font-black text-[14px] tracking-[0.12em] uppercase text-white leading-none"
+            key={contentKey}
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="font-header font-black text-[14px] tracking-[0.12em] uppercase text-white leading-none meso-band-title-in"
             style={{ textShadow: `0 0 10px ${accent}88, 0 1px 2px #000` }}
           >
             {title}
+            {mode === 'boss' && <span className="sr-only">{` — ${phaseLabel}`}</span>}
           </span>
-          {mode === 'boss' && (
-            <>
-              <span className="text-white/30 text-[12px]">|</span>
-              <span
-                className={clsx('font-tech font-bold text-[12px] tracking-[0.1em] leading-none', bossPhase >= 3 && 'meso-signal-flicker')}
-                style={{ color: accent, textShadow: `0 0 8px ${accent}99, 0 1px 2px #000` }}
-              >
-                {phaseLabel}
-              </span>
-            </>
-          )}
+          {mode === 'boss' && <BossHealthBar phase={bossPhase} />}
         </div>
 
-        {/* RIGHT: overdrive countdown + modifier / boss HP */}
+        {/* RIGHT: overdrive countdown + HUD-level copy of the five panel states */}
         <div className="flex items-center justify-end gap-2.5 min-w-0">
-          <OverdriveBandChip active={overdriveActive} />
-          {mode === 'boss' ? (
-            <BossHealthBar phase={bossPhase} />
-          ) : (
-            showModifier && (
-              <span
-                className="inline-flex items-center h-[20px] px-2 text-[11px] font-bold tracking-wider uppercase border whitespace-nowrap shrink-0"
-                style={{
-                  color: accent,
-                  borderColor: `${accent}99`,
-                  backgroundColor: `${accent}1F`,
-                  textShadow: `0 0 8px ${accent}66, 0 1px 2px #000`,
-                }}
-              >
-                {modifier}
-              </span>
-            )
+          <OverdriveBandChip active={overdriveActive} compact={mode === 'boss'} />
+          {mode !== 'zen' && (
+            <div className="flex items-center justify-end min-w-0 overflow-hidden" data-testid="panel-status-slot">
+              {/* Full size from 1280px up; scaled (from the right edge) on narrower desktops */}
+              <div className="origin-right max-xl:scale-[0.84]">
+                <PanelStatusStrip />
+              </div>
+            </div>
           )}
         </div>
       </div>

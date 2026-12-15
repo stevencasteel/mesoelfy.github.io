@@ -54,6 +54,16 @@ export interface MesoQATelemetry {
   playerReboot: number;
   panelHijacks: PanelId[];
   panelOverclocks: PanelId[];
+  /** Live warning language at this instant (what a still shows before it can hurt you). */
+  telegraphs: {
+    /** Arrivals announced by a warning ring that have not materialized yet. */
+    pendingSpawns: number;
+    laserLocking: number;
+    laserLocked: number;
+    laserFiring: number;
+    /** Non-lethal links (aegis shields, leech drains). */
+    tethers: number;
+  };
   fps: number;
   avgFrameMs: number;
 }
@@ -255,6 +265,15 @@ export function createEngineQA(opts: EngineQAOptions) {
 
     const health = trySystem<HealthSystem>('HealthSystem');
 
+    let laserLocking = 0;
+    let laserLocked = 0;
+    let laserFiring = 0;
+    for (const b of TelegraphBuffer.beams) {
+      if (b.phase === 'locking') laserLocking++;
+      else if (b.phase === 'locked') laserLocked++;
+      else laserFiring++;
+    }
+
     return {
       activeEntities,
       enemiesByType,
@@ -279,6 +298,13 @@ export function createEngineQA(opts: EngineQAOptions) {
       playerReboot: health ? health.playerRebootProgress : GameStream.get('PLAYER_REBOOT'),
       panelHijacks,
       panelOverclocks,
+      telegraphs: {
+        pendingSpawns: waveSys ? waveSys.getPendingSpawnCount() : 0,
+        laserLocking,
+        laserLocked,
+        laserFiring,
+        tethers: TelegraphBuffer.tethers.length,
+      },
     };
   };
 

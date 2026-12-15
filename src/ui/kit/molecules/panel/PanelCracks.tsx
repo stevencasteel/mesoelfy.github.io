@@ -103,7 +103,7 @@ export const PanelCracks = memo(({ level, seed, headerOffset = 41 }: PanelCracks
         preserveAspectRatio="none"
       >
         {critical && (
-          <g stroke={HUD_COLORS.CRITICAL} strokeOpacity={0.45} strokeWidth={5} fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <g stroke={HUD_COLORS.CRITICAL} strokeOpacity={0.7} strokeWidth={7} fill="none" strokeLinecap="round" strokeLinejoin="round">
             {hairlines.concat(fractures).map((d, i) => (
               <path key={`g${i}`} d={d} vectorEffect="non-scaling-stroke" />
             ))}
@@ -111,7 +111,7 @@ export const PanelCracks = memo(({ level, seed, headerOffset = 41 }: PanelCracks
         )}
         <g
           stroke={critical ? '#FFE3DE' : 'rgba(255,248,220,0.55)'}
-          strokeWidth={critical ? 1.6 : 1.1}
+          strokeWidth={critical ? 2.4 : 1.1}
           fill="none"
           strokeLinecap="round"
           strokeLinejoin="round"

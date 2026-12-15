@@ -20,6 +20,10 @@ import { HealthSystem } from './HealthSystem';
 
 export interface PanelBuffMeta {
   id: PanelId;
+  /**
+   * Online passive, shown as "BUFF <tag>". Always phrased as an unambiguous gain (no bare minus
+   * signs: "DASH-25%" read as a debuff when it meant a 25% shorter dash cooldown).
+   */
   passiveTag: string;
   overclockLabel: string;
   accentColor: string;
@@ -28,32 +32,32 @@ export interface PanelBuffMeta {
 export const PANEL_BUFF_META: Record<PanelId, PanelBuffMeta> = {
   [PanelId.IDENTITY]: {
     id: PanelId.IDENTITY,
-    passiveTag: 'DASH-25%',
+    passiveTag: 'FASTER DASH',
     overclockLabel: '+4 HP SHIELD',
     accentColor: '#78F654',
   },
   [PanelId.SOCIAL]: {
     id: PanelId.SOCIAL,
-    passiveTag: 'HOMING+25%',
+    passiveTag: 'HOMING +25%',
     overclockLabel: 'GHOST DAEMON',
     accentColor: '#00F0FF',
   },
   [PanelId.FEED]: {
     id: PanelId.FEED,
-    passiveTag: 'XP+25%',
+    passiveTag: 'XP +25%',
     overclockLabel: '+20% OVERDRIVE',
     accentColor: '#FFD700',
   },
   [PanelId.ART]: {
     id: PanelId.ART,
-    passiveTag: 'SPITTER+20%',
+    passiveTag: 'FIRE RATE +20%',
     overclockLabel: 'PIERCING 6S',
     accentColor: '#FF9F45',
   },
   [PanelId.VIDEO]: {
     id: PanelId.VIDEO,
-    passiveTag: 'SCORE+25%',
-    overclockLabel: 'TWIN-BARREL 6S',
+    passiveTag: 'SCORE +25%',
+    overclockLabel: '+1 BARREL 6S',
     accentColor: '#B8FF00',
   },
 };
@@ -355,7 +359,7 @@ export class PanelBuffSystem implements IGameSystem {
         break;
       }
       case PanelId.VIDEO: {
-        // 6s TWIN-BARREL is driven via PANEL_OVERCLOCK_VIDEO stream
+        // 6s +1 BARREL (min twin) is driven via PANEL_OVERCLOCK_VIDEO stream (WeaponSystem)
         break;
       }
     }

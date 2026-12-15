@@ -14,8 +14,9 @@ import { EnemyTypes, WeaponIDs } from '@/engine/config/Identifiers';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { GameStream, StreamKey } from '@/engine/state/GameStream';
-import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
+import { TelegraphBuffer, TetherTelegraph, RingTelegraph } from '@/engine/graphics/TelegraphBuffer';
 import { getNearestPointOnRect } from '@/engine/math/GeometryUtils';
+import { ViewportHelper } from '@/engine/math/ViewportHelper';
 
 const spawnPhase = new SpawnPhase();
 
@@ -25,23 +26,131 @@ export const HIJACK_AMBER = '#FFB000';
 const hijackKey = (id: string): StreamKey =>
   `PANEL_HIJACKED_${id.toUpperCase()}` as StreamKey;
 
-const pickBestPanel = (panels: PanelRectInfo[]): PanelRectInfo | null => {
+/**
+ * A latched leech hovers this far off the panel's nearest edge, so its drain link is a visible
+ * leech -> panel-edge connection that ends exactly ON the hijacked panel's border.
+ */
+export const LEECH_STANDOFF = 2.0;
+const LATCH_RANGE = LEECH_STANDOFF + 0.6;
+
+// Zero-allocation link pools (reset per fixed tick; one tether + one siphon ring per leech)
+const tetherPool: TetherTelegraph[] = [];
+const siphonPool: RingTelegraph[] = [];
+let poolTick = -1;
+let poolCursor = 0;
+const nextLink = (time: number): number => {
+  if (time !== poolTick) {
+    poolTick = time;
+    poolCursor = 0;
+  }
+  if (poolCursor >= tetherPool.length) {
+    tetherPool.push({ x1: 0, y1: 0, x2: 0, y2: 0, color: HIJACK_AMBER, opacity: 0 });
+    siphonPool.push({ x: 0, y: 0, radius: 1.05, progress: 0, color: HIJACK_AMBER, opacity: 0.78 });
+  }
+  return poolCursor++;
+};
+
+const EDGE_NX = [-1, 1, 0, 0] as const;
+const EDGE_NY = [0, 0, 1, -1] as const;
+/** Keep the hover point off the panel corners so the link reads as "into this edge". */
+const EDGE_CORNER_INSET = 0.7;
+const hoverOut = { x: 0, y: 0 };
+
+const insideOtherPanel = (x: number, y: number, self: PanelRectInfo, panels: PanelRectInfo[]) => {
+  for (let i = 0; i < panels.length; i++) {
+    const p = panels[i];
+    if (p === self || p.id === self.id || p.isDestroyed || p.width <= 0) continue;
+    if (x > p.left - 0.4 && x < p.right + 0.4 && y > p.bottom - 0.4 && y < p.top + 0.4) return true;
+  }
+  return false;
+};
+
+/**
+ * Hover point for a latched leech: LEECH_STANDOFF off the nearest panel edge whose hover point is
+ * exposed (on screen, clear of the HUD bars and not over a neighbouring panel), so the drain link
+ * unambiguously runs into the panel it hijacks. Written into `hoverOut`.
+ */
+const pickHoverPoint = (x: number, y: number, panel: PanelRectInfo, panels: PanelRectInfo[]) => {
+  const hw = ViewportHelper.viewport.width > 2 ? ViewportHelper.viewport.width * 0.5 - 0.9 : 15;
+  const hh = ViewportHelper.viewport.height > 2 ? ViewportHelper.viewport.height * 0.5 - 1.5 : 7.5;
+  let best = -1;
+  let bestD = Infinity;
+  const spanX0 = Math.min(panel.left + EDGE_CORNER_INSET, panel.x);
+  const spanX1 = Math.max(panel.right - EDGE_CORNER_INSET, panel.x);
+  const spanY0 = Math.min(panel.bottom + EDGE_CORNER_INSET, panel.y);
+  const spanY1 = Math.max(panel.top - EDGE_CORNER_INSET, panel.y);
+  for (let e = 0; e < 4; e++) {
+    const ex = e === 0 ? panel.left : e === 1 ? panel.right : Math.max(spanX0, Math.min(spanX1, x));
+    const ey = e === 2 ? panel.top : e === 3 ? panel.bottom : Math.max(spanY0, Math.min(spanY1, y));
+    const hx = ex + EDGE_NX[e] * LEECH_STANDOFF;
+    const hy = ey + EDGE_NY[e] * LEECH_STANDOFF;
+    if (Math.abs(hx) > hw || Math.abs(hy) > hh) continue;
+    if (insideOtherPanel(hx, hy, panel, panels)) continue;
+    const d = Math.hypot(x - ex, y - ey);
+    if (d < bestD) {
+      bestD = d;
+      best = e;
+      hoverOut.x = hx;
+      hoverOut.y = hy;
+    }
+  }
+  if (best < 0) {
+    // Boxed in: hover off the nearest edge, clamped on screen (shorter, still visible link)
+    const anchor = getNearestPointOnRect(x, y, panel);
+    hoverOut.x = Math.max(-hw, Math.min(hw, anchor.x + Math.cos(anchor.angle) * LEECH_STANDOFF));
+    hoverOut.y = Math.max(-hh, Math.min(hh, anchor.y + Math.sin(anchor.angle) * LEECH_STANDOFF));
+  }
+  return hoverOut;
+};
+
+/** Amber drain link from the leech to the nearest point on the panel's rect edge. */
+const pushDrainLink = (
+  ctx: AIContext, x: number, y: number, panel: PanelRectInfo, opacity: number, withSiphonRing: boolean
+) => {
+  const edge = getNearestPointOnRect(x, y, panel);
+  const li = nextLink(ctx.time);
+  const tether = tetherPool[li];
+  tether.x1 = x;
+  tether.y1 = y;
+  tether.x2 = edge.x;
+  tether.y2 = edge.y;
+  tether.color = HIJACK_AMBER;
+  tether.opacity = opacity;
+  TelegraphBuffer.pushTether(tether);
+  if (withSiphonRing) {
+    const ring = siphonPool[li];
+    ring.x = x;
+    ring.y = y;
+    ring.progress = (ctx.time * 1.4) % 1;
+    TelegraphBuffer.pushRing(ring);
+  }
+};
+
+/** HP points a panel must lead by to be worth one extra world unit of flight. */
+const PANEL_DISTANCE_WEIGHT = 1.5;
+
+/**
+ * Healthiest un-hijacked panel, with distance as the tie-breaker (a raid that warps in beside a
+ * panel latches onto THAT panel instead of crossing the arena to an equally healthy one).
+ */
+export const pickLeechPanel = (panels: PanelRectInfo[], x: number, y: number): PanelRectInfo | null => {
   let bestUnhijacked: PanelRectInfo | null = null;
-  let bestUnhijackedHp = -1;
+  let bestUnhijackedScore = -Infinity;
   let bestFallback: PanelRectInfo | null = null;
-  let bestFallbackHp = -1;
+  let bestFallbackScore = -Infinity;
 
   for (let i = 0; i < panels.length; i++) {
     const p = panels[i];
     if (p.isDestroyed) continue;
-    const hp = p.health ?? 0;
+    const edge = getNearestPointOnRect(x, y, p);
+    const score = (p.health ?? 0) - Math.hypot(edge.x - x, edge.y - y) * PANEL_DISTANCE_WEIGHT;
     const isHijacked = GameStream.get(hijackKey(p.id)) > 0;
-    if (!isHijacked && hp > bestUnhijackedHp) {
-      bestUnhijackedHp = hp;
+    if (!isHijacked && score > bestUnhijackedScore) {
+      bestUnhijackedScore = score;
       bestUnhijacked = p;
     }
-    if (hp > bestFallbackHp) {
-      bestFallbackHp = hp;
+    if (score > bestFallbackScore) {
+      bestFallbackScore = score;
       bestFallback = p;
     }
   }
@@ -116,13 +225,12 @@ export const LeechLogic: EnemyLogic = {
       // Ensure hijacked stream stays asserted while latched
       GameStream.set(hijackKey(panelId), 1);
 
-      // Anchor smoothly to the panel perimeter edge
+      // Hover a fixed standoff off an exposed edge of the panel (outward normal)
+      const hover = pickHoverPoint(transform.x, transform.y, panel, panels);
+      motion.vx = (hover.x - transform.x) * 6.0;
+      motion.vy = (hover.y - transform.y) * 6.0;
       const anchor = getNearestPointOnRect(transform.x, transform.y, panel);
-      const adx = anchor.x - transform.x;
-      const ady = anchor.y - transform.y;
-      motion.vx = adx * 8.0;
-      motion.vy = ady * 8.0;
-      transform.rotation = Math.atan2(panel.y - transform.y, panel.x - transform.x);
+      transform.rotation = Math.atan2(anchor.y - transform.y, anchor.x - transform.x);
 
       // Drain 2.5 HP/s
       ctx.damagePanel(panelId, drainPerSec * ctx.delta, {
@@ -130,24 +238,9 @@ export const LeechLogic: EnemyLogic = {
         source: { x: transform.x, y: transform.y },
       });
 
-      // Pulsing amber siphon tether (non-lethal drain link) to the hijacked panel center
+      // Pulsing amber siphon link (non-lethal drain) ending exactly on the panel's border
       const pulse = 0.5 + 0.5 * Math.sin(ctx.time * 12.0);
-      TelegraphBuffer.pushTether({
-        x1: transform.x,
-        y1: transform.y,
-        x2: panel.x,
-        y2: panel.y,
-        color: HIJACK_AMBER,
-        opacity: 0.78 + pulse * 0.2,
-      });
-      TelegraphBuffer.pushRing({
-        x: transform.x,
-        y: transform.y,
-        radius: 1.05,
-        progress: (ctx.time * 1.4) % 1,
-        color: HIJACK_AMBER,
-        opacity: 0.78,
-      });
+      pushDrainLink(ctx, transform.x, transform.y, panel, 0.78 + pulse * 0.2, true);
 
       // Fire 4-way LEECH_PULSE
       if (state.timers[AITimerID.PULSE] === undefined) {
@@ -173,7 +266,7 @@ export const LeechLogic: EnemyLogic = {
       }
     }
     if (!chosenPanel) {
-      chosenPanel = pickBestPanel(panels);
+      chosenPanel = pickLeechPanel(panels, transform.x, transform.y);
     }
 
     if (!chosenPanel) {
@@ -208,7 +301,7 @@ export const LeechLogic: EnemyLogic = {
     const dy = edge.y - transform.y;
     const distToEdge = Math.hypot(dx, dy);
 
-    if (distToEdge <= 1.3) {
+    if (distToEdge <= LATCH_RANGE) {
       // Latch onto panel
       motion.vx = 0;
       motion.vy = 0;
@@ -216,14 +309,7 @@ export const LeechLogic: EnemyLogic = {
       state.data.hijackedPanelId = chosenPanel.id;
       state.timers[AITimerID.PULSE] = pulseInterval * 0.45;
       GameStream.set(hijackKey(chosenPanel.id), 1);
-      TelegraphBuffer.pushTether({
-        x1: transform.x,
-        y1: transform.y,
-        x2: chosenPanel.x,
-        y2: chosenPanel.y,
-        color: HIJACK_AMBER,
-        opacity: 0.96,
-      });
+      pushDrainLink(ctx, transform.x, transform.y, chosenPanel, 0.96, false);
       ctx.emitEvent(GameEvents.PANEL_HIJACKED, {
         id: chosenPanel.id as PanelId,
         leechId: entity.id as number,

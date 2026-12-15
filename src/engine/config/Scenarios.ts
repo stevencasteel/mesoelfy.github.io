@@ -33,7 +33,7 @@ export interface ScenarioSpawnEvent {
   count: number;
   interval: number;
   formation: SpawnFormation;
-  telegraph?: boolean;
+  /** Warning-ring time before materializing (clamped to >= MIN_SPAWN_TELEGRAPH_SECONDS). */
   telegraphDuration?: number;
   fixedPos?: { readonly x: number; readonly y: number };
   scaleWithSector?: boolean;
@@ -60,7 +60,14 @@ export interface SectorScaling {
 export const MAX_ACTIVE_ENEMIES = 65;
 export const STAGE_BREATHER_SECONDS = 3.5;
 export const VICTORY_BREATHER_SECONDS = 4.5;
-export const SPAWN_TELEGRAPH_SECONDS = 0.45;
+/**
+ * Every enemy entrance is announced by a warning ring at its exact spawn point for at least
+ * MIN_SPAWN_TELEGRAPH_SECONDS before it materializes (scenario waves, trickles, breach spawns and
+ * the Overlord's escorts alike). Stills taken at any moment of a stage therefore routinely show
+ * the next arrivals as pending warnings.
+ */
+export const MIN_SPAWN_TELEGRAPH_SECONDS = 0.7;
+export const SPAWN_TELEGRAPH_SECONDS = 0.8;
 export const BOSS_TELEGRAPH_SECONDS = 0.85;
 export const CAP_DEFER_SECONDS = 0.5;
 export const BOSS_SPAWN_POS = { x: 0, y: 2.6 } as const;
@@ -72,6 +79,43 @@ export const DEFAULT_SCENARIO_MODIFIERS: Readonly<ScenarioModifiers> = {
   scoreMult: 1.0,
   overdriveMult: 1.0,
 };
+
+type TrickleEntry = { type: EnemyType; formation: SpawnFormation };
+
+/**
+ * Steady trickle: one telegraphed arrival every `every` seconds over [from, to), cycling through
+ * `entries`. With `every` shorter than the spawn telegraph there is always a warning on screen
+ * between the set-piece waves (no "one burst, then silence").
+ */
+const trickle = (
+  from: number,
+  to: number,
+  every: number,
+  entries: readonly TrickleEntry[]
+): ScenarioSpawnEvent[] => {
+  const out: ScenarioSpawnEvent[] = [];
+  let k = 0;
+  for (let t = from; t < to - 1e-6; t += every) {
+    const e = entries[k % entries.length];
+    out.push({ at: Math.round(t * 100) / 100, type: e.type, count: 1, interval: 0, formation: e.formation });
+    k++;
+  }
+  return out;
+};
+
+/** The stage director walks events with a cursor, so timelines must be sorted by `at`. */
+const timeline = (...groups: ScenarioSpawnEvent[][]): readonly ScenarioSpawnEvent[] =>
+  groups.flat().sort((a, b) => a.at - b.at);
+
+const ev = (
+  at: number,
+  type: EnemyType,
+  count: number,
+  interval: number,
+  formation: SpawnFormation
+): ScenarioSpawnEvent => ({ at, type, count, interval, formation });
+
+const { DRILLER, KAMIKAZE, HUNTER, MITOSIS, AEGIS, SPLICER, LEECH } = EnemyTypes;
 
 export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
   {
@@ -89,104 +133,31 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
       scoreMult: 1.0,
       overdriveMult: 1.0,
     },
-    events: [
-      {
-        at: 0.0,
-        type: EnemyTypes.DRILLER,
-        count: 8,
-        interval: 0.12,
-        formation: 'opposing_corners',
-        telegraph: false,
-      },
-      {
-        at: 0.1,
-        type: EnemyTypes.MITOSIS,
-        count: 3,
-        interval: 0.15,
-        formation: 'flank',
-        telegraph: true,
-      },
-      {
-        at: 0.2,
-        type: EnemyTypes.KAMIKAZE,
-        count: 3,
-        interval: 0.15,
-        formation: 'pincer',
-        telegraph: false,
-      },
-      {
-        at: 0.4,
-        type: EnemyTypes.LEECH,
-        count: 1,
-        interval: 0,
-        formation: 'panel_raid',
-        telegraph: true,
-      },
-      {
-        at: 2.4,
-        type: EnemyTypes.KAMIKAZE,
-        count: 3,
-        interval: 0.2,
-        formation: 'surge',
-        telegraph: false,
-      },
-      {
-        at: 3.8,
-        type: EnemyTypes.MITOSIS,
-        count: 2,
-        interval: 0.25,
-        formation: 'pincer',
-        telegraph: true,
-      },
-      {
-        at: 5.5,
-        type: EnemyTypes.DRILLER,
-        count: 8,
-        interval: 0.22,
-        formation: 'opposing_corners',
-        telegraph: true,
-      },
-      {
-        at: 8.5,
-        type: EnemyTypes.MITOSIS,
-        count: 3,
-        interval: 0.45,
-        formation: 'opposing_corners',
-        telegraph: true,
-      },
-      {
-        at: 11.5,
-        type: EnemyTypes.LEECH,
-        count: 2,
-        interval: 0.35,
-        formation: 'panel_raid',
-        telegraph: true,
-      },
-      {
-        at: 14.5,
-        type: EnemyTypes.KAMIKAZE,
-        count: 5,
-        interval: 0.22,
-        formation: 'pincer',
-        telegraph: true,
-      },
-      {
-        at: 18.0,
-        type: EnemyTypes.MITOSIS,
-        count: 4,
-        interval: 0.4,
-        formation: 'flank',
-        telegraph: true,
-      },
-      {
-        at: 21.5,
-        type: EnemyTypes.DRILLER,
-        count: 8,
-        interval: 0.2,
-        formation: 'perimeter',
-        telegraph: false,
-      },
-    ],
+    // Opening: drillers stream in corner by corner (one warning every 0.2s), a leech raids a panel
+    events: timeline(
+      [
+        ev(0.0, DRILLER, 10, 0.12, 'opposing_corners'),
+        ev(0.1, MITOSIS, 2, 0.45, 'flank'),
+        ev(0.3, LEECH, 1, 0, 'panel_raid'),
+        ev(0.6, KAMIKAZE, 3, 0.35, 'pincer'),
+        ev(1.2, DRILLER, 2, 0.2, 'opposing_corners'),
+        ev(1.9, MITOSIS, 1, 0, 'flank'),
+        ev(2.4, KAMIKAZE, 3, 0.3, 'surge'),
+        ev(3.3, DRILLER, 4, 0.25, 'opposing_corners'),
+        ev(4.2, MITOSIS, 2, 0.35, 'pincer'),
+        ev(5.5, DRILLER, 8, 0.22, 'opposing_corners'),
+        ev(8.5, MITOSIS, 3, 0.45, 'opposing_corners'),
+        ev(11.5, LEECH, 2, 0.35, 'panel_raid'),
+        ev(14.5, KAMIKAZE, 5, 0.22, 'pincer'),
+        ev(18.0, MITOSIS, 4, 0.4, 'flank'),
+        ev(21.5, DRILLER, 8, 0.2, 'perimeter'),
+      ],
+      trickle(5.0, 27.0, 1.1, [
+        { type: KAMIKAZE, formation: 'perimeter' },
+        { type: DRILLER, formation: 'opposing_corners' },
+        { type: DRILLER, formation: 'perimeter' },
+      ])
+    ),
   },
   {
     id: 'FIREWALL_LOCKDOWN',
@@ -205,105 +176,33 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
       scoreMult: 1.0,
       overdriveMult: 1.0,
     },
-    events: [
-      {
-        // Splicers enter from the flanks (not the corners) and strafe into their firing band
-        at: 0.0,
-        type: EnemyTypes.SPLICER,
-        count: 3,
-        interval: 0.1,
-        formation: 'flank',
-        telegraph: false,
-      },
-      {
-        at: 0.15,
-        type: EnemyTypes.HUNTER,
-        count: 3,
-        interval: 0.15,
-        formation: 'perimeter',
-        telegraph: false,
-      },
-      {
-        at: 0.25,
-        type: EnemyTypes.KAMIKAZE,
-        count: 6,
-        interval: 0.12,
-        formation: 'pincer',
-        telegraph: true,
-      },
-      {
-        at: 0.5,
-        type: EnemyTypes.DRILLER,
-        count: 4,
-        interval: 0.12,
-        formation: 'opposing_corners',
-        telegraph: false,
-      },
-      {
-        at: 2.6,
-        type: EnemyTypes.KAMIKAZE,
-        count: 3,
-        interval: 0.15,
-        formation: 'surge',
-        telegraph: false,
-      },
-      {
-        at: 3.6,
-        type: EnemyTypes.HUNTER,
-        count: 2,
-        interval: 0.3,
-        formation: 'flank',
-        telegraph: true,
-      },
-      {
-        at: 5.2,
-        type: EnemyTypes.SPLICER,
-        count: 1,
-        interval: 0,
-        formation: 'pincer',
-        telegraph: true,
-      },
-      {
-        at: 6.5,
-        type: EnemyTypes.SPLICER,
-        count: 3,
-        interval: 0.3,
-        formation: 'crossfire',
-        telegraph: true,
-      },
-      {
-        at: 10.5,
-        type: EnemyTypes.HUNTER,
-        count: 4,
-        interval: 0.35,
-        formation: 'flank',
-        telegraph: true,
-      },
-      {
-        at: 14.5,
-        type: EnemyTypes.KAMIKAZE,
-        count: 8,
-        interval: 0.2,
-        formation: 'pincer',
-        telegraph: true,
-      },
-      {
-        at: 19.0,
-        type: EnemyTypes.SPLICER,
-        count: 3,
-        interval: 0.3,
-        formation: 'crossfire',
-        telegraph: true,
-      },
-      {
-        at: 23.0,
-        type: EnemyTypes.HUNTER,
-        count: 5,
-        interval: 0.28,
-        formation: 'perimeter',
-        telegraph: false,
-      },
-    ],
+    // Escalation over stage 1: a ranged firing line (splicers + hunter volleys) opens at once and a
+    // denser rush keeps arriving, so the screen holds more hostiles AND more hostile fire.
+    events: timeline(
+      [
+        ev(0.0, SPLICER, 3, 0.3, 'flank'),
+        ev(0.1, HUNTER, 4, 0.2, 'perimeter'),
+        ev(0.2, DRILLER, 6, 0.12, 'opposing_corners'),
+        ev(0.3, KAMIKAZE, 6, 0.15, 'pincer'),
+        ev(0.6, LEECH, 1, 0, 'panel_raid'),
+        ev(1.6, HUNTER, 2, 0.3, 'flank'),
+        ev(2.2, KAMIKAZE, 4, 0.2, 'surge'),
+        ev(2.8, MITOSIS, 2, 0.3, 'flank'),
+        ev(3.4, HUNTER, 3, 0.3, 'crossfire'),
+        ev(4.1, KAMIKAZE, 4, 0.15, 'pincer'),
+        ev(5.2, SPLICER, 1, 0, 'pincer'),
+        ev(6.5, SPLICER, 3, 0.3, 'crossfire'),
+        ev(10.5, HUNTER, 4, 0.35, 'flank'),
+        ev(14.5, KAMIKAZE, 8, 0.2, 'pincer'),
+        ev(19.0, SPLICER, 3, 0.3, 'crossfire'),
+        ev(23.0, HUNTER, 5, 0.28, 'perimeter'),
+      ],
+      trickle(5.0, 29.0, 0.9, [
+        { type: KAMIKAZE, formation: 'perimeter' },
+        { type: HUNTER, formation: 'perimeter' },
+        { type: DRILLER, formation: 'opposing_corners' },
+      ])
+    ),
   },
   {
     id: 'ROOTKIT_SIEGE',
@@ -320,96 +219,30 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
       scoreMult: 1.0,
       overdriveMult: 1.0,
     },
-    events: [
-      {
-        at: 0.0,
-        type: EnemyTypes.AEGIS,
-        count: 3,
-        interval: 0.1,
-        formation: 'phalanx',
-        telegraph: false,
-      },
-      {
-        at: 0.0,
-        type: EnemyTypes.LEECH,
-        count: 2,
-        interval: 0.1,
-        formation: 'panel_raid',
-        telegraph: false,
-      },
-      {
-        at: 0.05,
-        type: EnemyTypes.DRILLER,
-        count: 8,
-        interval: 0.08,
-        formation: 'phalanx',
-        telegraph: false,
-      },
-      {
-        at: 0.2,
-        type: EnemyTypes.MITOSIS,
-        count: 3,
-        interval: 0.15,
-        formation: 'flank',
-        telegraph: true,
-      },
-      {
-        at: 7.0,
-        type: EnemyTypes.AEGIS,
-        count: 2,
-        interval: 0.2,
-        formation: 'phalanx',
-        telegraph: true,
-      },
-      {
-        at: 7.2,
-        type: EnemyTypes.DRILLER,
-        count: 6,
-        interval: 0.16,
-        formation: 'phalanx',
-        telegraph: true,
-      },
-      {
-        at: 11.5,
-        type: EnemyTypes.LEECH,
-        count: 2,
-        interval: 0.25,
-        formation: 'panel_raid',
-        telegraph: true,
-      },
-      {
-        at: 15.0,
-        type: EnemyTypes.MITOSIS,
-        count: 4,
-        interval: 0.35,
-        formation: 'flank',
-        telegraph: true,
-      },
-      {
-        at: 19.5,
-        type: EnemyTypes.AEGIS,
-        count: 2,
-        interval: 0.25,
-        formation: 'phalanx',
-        telegraph: true,
-      },
-      {
-        at: 19.8,
-        type: EnemyTypes.DRILLER,
-        count: 8,
-        interval: 0.15,
-        formation: 'phalanx',
-        telegraph: true,
-      },
-      {
-        at: 23.5,
-        type: EnemyTypes.LEECH,
-        count: 2,
-        interval: 0.3,
-        formation: 'panel_raid',
-        telegraph: true,
-      },
-    ],
+    // One shield bearer per wave (Round 2: stacked aegis bubbles + link chains read as blobs)
+    events: timeline(
+      [
+        ev(0.0, AEGIS, 1, 0, 'phalanx'),
+        ev(0.0, LEECH, 2, 0.3, 'panel_raid'),
+        ev(0.1, DRILLER, 8, 0.1, 'phalanx'),
+        ev(0.3, MITOSIS, 3, 0.2, 'flank'),
+        ev(0.9, KAMIKAZE, 3, 0.25, 'pincer'),
+        ev(2.0, HUNTER, 2, 0.3, 'flank'),
+        ev(3.2, KAMIKAZE, 4, 0.2, 'surge'),
+        ev(7.0, AEGIS, 1, 0, 'phalanx'),
+        ev(7.2, DRILLER, 6, 0.16, 'phalanx'),
+        ev(11.5, LEECH, 2, 0.25, 'panel_raid'),
+        ev(15.0, MITOSIS, 4, 0.35, 'flank'),
+        ev(19.5, AEGIS, 1, 0, 'phalanx'),
+        ev(19.8, DRILLER, 8, 0.15, 'phalanx'),
+        ev(23.5, LEECH, 2, 0.3, 'panel_raid'),
+      ],
+      trickle(4.5, 29.0, 0.85, [
+        { type: DRILLER, formation: 'perimeter' },
+        { type: KAMIKAZE, formation: 'perimeter' },
+        { type: MITOSIS, formation: 'flank' },
+      ])
+    ),
   },
   {
     id: 'KERNEL_PANIC',
@@ -426,128 +259,34 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
       scoreMult: 2.0,
       overdriveMult: 1.5,
     },
-    events: [
-      {
-        at: 0.0,
-        type: EnemyTypes.SPLICER,
-        count: 3,
-        interval: 0.1,
-        formation: 'crossfire',
-        telegraph: false,
-      },
-      {
-        at: 0.05,
-        type: EnemyTypes.AEGIS,
-        count: 2,
-        interval: 0.1,
-        formation: 'phalanx',
-        telegraph: false,
-      },
-      {
-        at: 0.1,
-        type: EnemyTypes.DRILLER,
-        count: 8,
-        interval: 0.08,
-        formation: 'surge',
-        telegraph: false,
-      },
-      {
-        at: 0.2,
-        type: EnemyTypes.MITOSIS,
-        count: 3,
-        interval: 0.15,
-        formation: 'flank',
-        telegraph: true,
-      },
-      {
-        at: 0.25,
-        type: EnemyTypes.LEECH,
-        count: 2,
-        interval: 0.15,
-        formation: 'panel_raid',
-        telegraph: false,
-      },
-      {
-        at: 0.35,
-        type: EnemyTypes.KAMIKAZE,
-        count: 4,
-        interval: 0.12,
-        formation: 'pincer',
-        telegraph: false,
-      },
-      {
-        at: 2.2,
-        type: EnemyTypes.KAMIKAZE,
-        count: 5,
-        interval: 0.14,
-        formation: 'surge',
-        telegraph: false,
-      },
-      {
-        at: 3.4,
-        type: EnemyTypes.HUNTER,
-        count: 4,
-        interval: 0.3,
-        formation: 'perimeter',
-        telegraph: false,
-      },
-      {
-        at: 5.2,
-        type: EnemyTypes.SPLICER,
-        count: 2,
-        interval: 0.25,
-        formation: 'pincer',
-        telegraph: true,
-      },
-      {
-        at: 9.0,
-        type: EnemyTypes.KAMIKAZE,
-        count: 6,
-        interval: 0.2,
-        formation: 'pincer',
-        telegraph: true,
-      },
-      {
-        at: 12.0,
-        type: EnemyTypes.SPLICER,
-        count: 3,
-        interval: 0.2,
-        formation: 'crossfire',
-        telegraph: true,
-      },
-      {
-        at: 14.5,
-        type: EnemyTypes.AEGIS,
-        count: 2,
-        interval: 0.2,
-        formation: 'phalanx',
-        telegraph: true,
-      },
-      {
-        at: 14.7,
-        type: EnemyTypes.DRILLER,
-        count: 6,
-        interval: 0.15,
-        formation: 'phalanx',
-        telegraph: true,
-      },
-      {
-        at: 18.0,
-        type: EnemyTypes.MITOSIS,
-        count: 3,
-        interval: 0.35,
-        formation: 'opposing_corners',
-        telegraph: true,
-      },
-      {
-        at: 20.5,
-        type: EnemyTypes.LEECH,
-        count: 2,
-        interval: 0.25,
-        formation: 'panel_raid',
-        telegraph: true,
-      },
-    ],
+    events: timeline(
+      [
+        ev(0.0, SPLICER, 3, 0.2, 'crossfire'),
+        ev(0.05, AEGIS, 1, 0, 'phalanx'),
+        ev(0.1, DRILLER, 8, 0.1, 'surge'),
+        ev(0.2, MITOSIS, 3, 0.15, 'flank'),
+        ev(0.25, LEECH, 2, 0.15, 'panel_raid'),
+        ev(0.35, KAMIKAZE, 4, 0.12, 'pincer'),
+        ev(2.2, KAMIKAZE, 5, 0.14, 'surge'),
+        ev(3.4, HUNTER, 4, 0.3, 'perimeter'),
+        ev(5.2, SPLICER, 2, 0.25, 'pincer'),
+        ev(6.6, HUNTER, 2, 0.3, 'crossfire'),
+        ev(7.0, KAMIKAZE, 3, 0.3, 'pincer'),
+        ev(7.8, DRILLER, 4, 0.15, 'opposing_corners'),
+        ev(9.0, KAMIKAZE, 6, 0.2, 'pincer'),
+        ev(12.0, SPLICER, 3, 0.2, 'crossfire'),
+        ev(14.5, AEGIS, 1, 0, 'phalanx'),
+        ev(14.7, DRILLER, 6, 0.15, 'phalanx'),
+        ev(18.0, MITOSIS, 3, 0.35, 'opposing_corners'),
+        ev(20.5, LEECH, 2, 0.25, 'panel_raid'),
+      ],
+      trickle(3.9, 25.5, 0.75, [
+        { type: KAMIKAZE, formation: 'perimeter' },
+        { type: DRILLER, formation: 'perimeter' },
+        { type: HUNTER, formation: 'perimeter' },
+        { type: KAMIKAZE, formation: 'flank' },
+      ])
+    ),
   },
   {
     id: 'BOSS_OVERLORD',
@@ -564,14 +303,14 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
       scoreMult: 1.0,
       overdriveMult: 1.0,
     },
-    events: [
+    // The Overlord summons its own escorts (telegraphed through the stage director)
+    events: timeline([
       {
         at: 0.0,
         type: EnemyTypes.BOSS_OVERLORD,
         count: 1,
         interval: 0,
         formation: 'boss_throne',
-        telegraph: true,
         telegraphDuration: BOSS_TELEGRAPH_SECONDS,
         fixedPos: BOSS_SPAWN_POS,
         scaleWithSector: false,
@@ -582,12 +321,11 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
         count: 2,
         interval: 0.25,
         formation: 'crossfire',
-        telegraph: true,
         scaleWithSector: false,
       },
-    ],
+    ]),
   },
-] as const;
+];
 
 export const SECTOR_MODIFIERS: readonly ScenarioModifiers[] = SECTOR_SCENARIOS.map(
   (stage) => stage.modifiers

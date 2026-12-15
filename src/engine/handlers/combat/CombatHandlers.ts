@@ -8,7 +8,8 @@ import { CombatData } from '@/engine/ecs/components/CombatData';
 import { RenderModel } from '@/engine/ecs/components/RenderModel';
 import { RenderEffect } from '@/engine/ecs/components/RenderEffect';
 import { MotionData } from '@/engine/ecs/components/MotionData';
-import { EnemyTypes, EnemyType } from '@/engine/config/Identifiers';
+import { EnemyTypes, EnemyType, WeaponIDs } from '@/engine/config/Identifiers';
+import { ProjectileData } from '@/engine/ecs/components/ProjectileData';
 import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 import { VFXKey } from '@/engine/config/AssetKeys';
@@ -363,7 +364,15 @@ export const handleEnemyHit = (enemy: Entity, bullet: Entity, ctx: CombatContext
   if (soundKey) ctx.playSpatialAudio(soundKey, ePos ? ePos.x : 0);
 };
 
+const isOverlordOrb = (e: Entity): boolean => {
+  const id = e.getComponent<ProjectileData>(ComponentType.Projectile)?.configId;
+  return id === WeaponIDs.BOSS_ORB || id === WeaponIDs.BOSS_ORB_SOLID;
+};
+
 export const handleBulletClash = (bulletA: Entity, bulletB: Entity, ctx: CombatContext) => {
+  // Overlord patterns are dodged, not shot: player fire passes through its orbs, so the rings and
+  // spirals stay crisp geometric figures and the stream visibly reaches (and sparks on) the core.
+  if (isOverlordOrb(bulletA) || isOverlordOrb(bulletB)) return;
   handleMassExchange(bulletA, bulletB, ctx, 'CLASH_YELLOW');
 };
 

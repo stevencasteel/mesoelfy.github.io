@@ -43,7 +43,7 @@ const RING_VERT = /* glsl */ `
   }
 `;
 
-// aRing = (progress 0..1, unused, thickness fraction, style)
+// aRing = (progress 0..1, unused, thickness fraction, style: 0 flash, 1 shock, 2 nova, 3 chroma)
 const RING_FRAG = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vColor;
@@ -77,6 +77,20 @@ const RING_FRAG = /* glsl */ `
       float trail = smoothstep(R - band * 3.0, R, r) * inside * 0.28;
       alpha = (ring * 0.8 + trail + lead * 0.5) * fade;
       col = mix(vColor, vec3(1.0), clamp(lead * 0.75, 0.0, 1.0));
+    } else if (style > 2.5) {
+      // CHROMA: chromatic-aberration flash ring (boss phase change): R / G / B bands split
+      // radially around a white-hot leading edge + a brief full white flash disc
+      float split = band * 1.35 + 0.02;
+      float rr = 1.0 - smoothstep(0.0, band, abs(r - R - split));
+      float rg = 1.0 - smoothstep(0.0, band, abs(r - R));
+      float rb = 1.0 - smoothstep(0.0, band, abs(r - R + split));
+      // warm-to-cold split (red / yellow-green / pale ice-blue): reads as an RGB tear while
+      // staying out of the pink-magenta range reserved for enemy bullets
+      vec3 chroma = vec3(1.0, 0.18, 0.06) * rr + vec3(0.8, 1.0, 0.25) * rg + vec3(0.55, 0.72, 1.0) * rb;
+      float disc = (1.0 - smoothstep(R * 0.6, R, r)) * (1.0 - smoothstep(0.0, 0.22, p)) * 0.55;
+      alpha = clamp(max(max(rr, rg), rb) * fade + disc, 0.0, 1.0);
+      col = clamp(chroma * 1.2 + vec3(disc * 1.5), 0.0, 1.0);
+
     } else {
       // NOVA: double ring + radial spokes + strong early flash
       float R2 = R * 0.74;
@@ -215,15 +229,23 @@ export const ParticleActor = () => {
         let scaleY: number;
 
         if (shape === PARTICLE_SHAPE_SHARD) {
-            // Tumbling hull shard: spins, holds size then shrinks late
-            const seed = getSpinSeed(i);
-            const angle = seed * 6.283 + (maxLife - life) * (5.0 + 9.0 * seed);
-            cos = Math.cos(angle);
-            sin = Math.sin(angle);
-            scaleX = baseSize * (0.35 + 0.65 * Math.pow(lifeScale, 0.35));
-            scaleY = scaleX;
+            // Debris spark LINE (never a solid triangle): thin streak along its flight that
+            // shortens as it cools; slow pieces tumble so they still read as lines
+            if (speedSq > 0.0025) {
+                const speed = Math.sqrt(speedSq);
+                cos = vx / speed;
+                sin = vy / speed;
+                scaleX = baseSize * Math.min(3.6, 2.0 + speed * 0.08) * (0.35 + 0.65 * lifeScale);
+            } else {
+                const seed = getSpinSeed(i);
+                const angle = seed * 6.283 + (maxLife - life) * (3.0 + 5.0 * seed);
+                cos = Math.cos(angle);
+                sin = Math.sin(angle);
+                scaleX = baseSize * 1.8 * (0.35 + 0.65 * lifeScale);
+            }
+            scaleY = baseSize * 0.34;
         } else if (shape === PARTICLE_SHAPE_EMBER) {
-            scaleX = baseSize * (0.3 + 0.7 * Math.sqrt(lifeScale));
+            scaleX = baseSize * 0.8 * (0.3 + 0.7 * Math.sqrt(lifeScale));
             scaleY = scaleX;
         } else if (shape === PARTICLE_SHAPE_FLARE) {
             // Muzzle flare: oriented along its (tiny) velocity, pops big then shrinks fast

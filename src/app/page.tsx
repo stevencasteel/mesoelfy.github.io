@@ -43,6 +43,7 @@ const HoloBackground = dynamic(() => import('@/ui/os/apps/sandbox/layout/HoloBac
 const OverdriveOverlay = dynamic(() => import('@/ui/os/overlays/OverdriveOverlay').then((m) => m.OverdriveOverlay), { ssr: false });
 const DeathOverlay = dynamic(() => import('@/ui/os/overlays/DeathOverlay').then((m) => m.DeathOverlay), { ssr: false });
 const DangerOverlay = dynamic(() => import('@/ui/os/overlays/DangerOverlay').then((m) => m.DangerOverlay), { ssr: false });
+const BossClimaxOverlay = dynamic(() => import('@/ui/os/overlays/BossClimaxOverlay').then((m) => m.BossClimaxOverlay), { ssr: false });
 
 // Vertical budget for the scaled dashboard (desktop). The header row + docked stage band are
 // reserved at the top so the stage banner never sits on panel title bars.
@@ -252,6 +253,7 @@ export default function Home() {
             {bootState === 'active' && !isSandbox && (
               <>
                 <CombatGroundLayer />
+                <BossClimaxOverlay />
                 <DangerOverlay />
                 <OverdriveOverlay />
                 <DeathOverlay />

@@ -12,7 +12,7 @@ import { AI_STATE } from '@/engine/ai/AIStateTypes';
 import { AITimerID } from '@/engine/ai/AITimerID';
 import { EnemyTypes } from '@/engine/config/Identifiers';
 import { PALETTE } from '@/engine/config/Palette';
-import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
+import { TelegraphBuffer, TetherTelegraph, RingTelegraph } from '@/engine/graphics/TelegraphBuffer';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 
 const spawnPhase = new SpawnPhase();
@@ -26,6 +26,40 @@ interface TetherCandidate {
 }
 
 const candidatePool: TetherCandidate[] = [];
+const tetherPool: TetherTelegraph[] = [];
+const shieldRingPool: RingTelegraph[] = [];
+let poolTick = -1;
+let poolCursor = 0;
+
+/**
+ * Readability caps (Round 2: stacked bubbles + link chains clumped into unreadable blobs):
+ * each Aegis shields at most two allies, an ally is linked to one Aegis at a time, and Aegis
+ * keep their distance from one another.
+ */
+const MAX_SHIELD_LINKS = 2;
+const AEGIS_SPACING = 7.5;
+const AEGIS_SPACING_SQ = AEGIS_SPACING * AEGIS_SPACING;
+
+/** Index of a free (tether, shield ring) pair for this tick; the pools only grow to the peak. */
+const nextLink = (time: number): number => {
+  if (time !== poolTick) {
+    poolTick = time;
+    poolCursor = 0;
+  }
+  if (poolCursor >= tetherPool.length) {
+    tetherPool.push({ x1: 0, y1: 0, x2: 0, y2: 0, color: PALETTE.COBALT.LIGHT, opacity: 0 });
+    shieldRingPool.push({ x: 0, y: 0, radius: 0, progress: 0, color: PALETTE.COBALT.LIGHT, opacity: 0 });
+  }
+  return poolCursor++;
+};
+
+const isLinkedElsewhere = (allyState: AIStateData, selfId: number, ctx: AIContext): boolean => {
+  const src = allyState.data.tetherSourceId;
+  if (src === undefined || src === selfId) return false;
+  const source = ctx.getEntity(src);
+  if (!source || !source.active) return false;
+  return source.getComponent<IdentityData>(ComponentType.Identity)?.variant === EnemyTypes.AEGIS;
+};
 
 export const AegisLogic: EnemyLogic = {
   update: (entity: Entity, ctx: AIContext) => {
@@ -44,7 +78,7 @@ export const AegisLogic: EnemyLogic = {
     const orbitSpeed = params.orbitSpeed ?? 5.5;
     const tetherRange = params.tetherRange ?? 9.0;
     const tetherRangeSq = tetherRange * tetherRange;
-    const maxTethers = params.maxTethers ?? 4;
+    const maxTethers = Math.min(MAX_SHIELD_LINKS, params.maxTethers ?? MAX_SHIELD_LINKS);
     const shieldAmount = params.shieldAmount ?? 3;
     const spinSpeed = params.spinSpeed ?? 2.4;
 
@@ -79,6 +113,24 @@ export const AegisLogic: EnemyLogic = {
 
     let steerX = nx * radial + tx * 0.9;
     let steerY = ny * radial + ty * 0.9;
+
+    // Spread out: shield bearers repel each other so bubbles + links never stack into one blob
+    const allies = ctx.getAllEnemies();
+    for (let i = 0; i < allies.length; i++) {
+      const other = allies[i];
+      if (other === entity || !other.active) continue;
+      if (other.getComponent<IdentityData>(ComponentType.Identity)?.variant !== EnemyTypes.AEGIS) continue;
+      const ot = other.getComponent<TransformData>(ComponentType.Transform);
+      if (!ot) continue;
+      const sx = transform.x - ot.x;
+      const sy = transform.y - ot.y;
+      const dSq = sx * sx + sy * sy;
+      if (dSq >= AEGIS_SPACING_SQ) continue;
+      const d = Math.sqrt(dSq) || 0.001;
+      const push = (1 - d / AEGIS_SPACING) * 2.2;
+      steerX += (sx / d) * push;
+      steerY += (sy / d) * push;
+    }
 
     // Gentle arena bounds containment so Aegis remains reachable
     const halfW = ViewportHelper.viewport.width > 2 ? ViewportHelper.viewport.width * 0.5 - 1.4 : 14.5;
@@ -118,6 +170,7 @@ export const AegisLogic: EnemyLogic = {
 
       const allyState = ally.getComponent<AIStateData>(ComponentType.State);
       if (!allyState || allyState.current === AI_STATE.SPAWN) continue;
+      if (isLinkedElsewhere(allyState, entity.id as number, ctx)) continue;
 
       const allyT = ally.getComponent<TransformData>(ComponentType.Transform);
       if (!allyT) continue;
@@ -133,7 +186,9 @@ export const AegisLogic: EnemyLogic = {
     candidatePool.sort((a, b) => a.distSq - b.distSq);
     const chosenCount = Math.min(maxTethers, candidatePool.length);
 
-    const newTetheredIds: number[] = [];
+    const newTetheredIds: number[] = state.data.tetheredScratch ?? [];
+    state.data.tetheredScratch = state.data.tetheredIds;
+    newTetheredIds.length = 0;
 
     for (let i = 0; i < chosenCount; i++) {
       const c = candidatePool[i];
@@ -146,23 +201,22 @@ export const AegisLogic: EnemyLogic = {
         c.state.data.shieldHP = Math.max(c.state.data.shieldHP ?? 0, shieldAmount);
       }
 
-      TelegraphBuffer.pushTether({
-        x1: transform.x,
-        y1: transform.y,
-        x2: c.x,
-        y2: c.y,
-        color: PALETTE.COBALT.LIGHT,
-        opacity: 0.95,
-      });
+      const li = nextLink(ctx.time);
+      const tether = tetherPool[li];
+      tether.x1 = transform.x;
+      tether.y1 = transform.y;
+      tether.x2 = c.x;
+      tether.y2 = c.y;
+      tether.opacity = 0.95;
+      TelegraphBuffer.pushTether(tether);
 
-      TelegraphBuffer.pushRing({
-        x: c.x,
-        y: c.y,
-        radius: 0.95,
-        progress: 0.5 + 0.45 * Math.sin(ctx.time * 4.5 + i),
-        color: PALETTE.COBALT.LIGHT,
-        opacity: 0.78,
-      });
+      const ring = shieldRingPool[li];
+      ring.x = c.x;
+      ring.y = c.y;
+      ring.radius = 0.95;
+      ring.progress = 0.5 + 0.45 * Math.sin(ctx.time * 4.5 + i);
+      ring.opacity = 0.78;
+      TelegraphBuffer.pushRing(ring);
     }
 
     // Release allies that moved out of tether range

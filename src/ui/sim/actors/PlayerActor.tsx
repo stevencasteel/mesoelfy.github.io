@@ -58,6 +58,9 @@ const RO_HULL = 91;
 const RO_FORK = 96;
 const RO_MUZZLE = 98;
 const MUZZLE_FLASH_SECONDS = 0.11;
+// Sustained gun-tip glow while the ship keeps firing (sim-paced, so it is visible in stills)
+const MUZZLE_HOLD_SECONDS = 0.55;
+const MUZZLE_HOLD_LEVEL = 0.62;
 
 const ID_CORE = '#E8FFFF';
 const ID_HALO = '#00F0FF';
@@ -1142,14 +1145,17 @@ export const PlayerActor = () => {
     // --- MUZZLE FLASH (gun tip, along the ship heading) ---
     if (muzzleRef.current) {
       const fireAge = WorldFX.simTime - lastFireSimRef.current;
-      const level = !isDeadVisual && fireAge >= 0 && fireAge < MUZZLE_FLASH_SECONDS ? 1 - fireAge / MUZZLE_FLASH_SECONDS : 0;
+      const flash = fireAge >= 0 && fireAge < MUZZLE_FLASH_SECONDS ? 1 - fireAge / MUZZLE_FLASH_SECONDS : 0;
+      // Persistent hot glow at the gun tip while firing (each shot re-arms it), flash on top
+      const hold = fireAge >= 0 && fireAge < MUZZLE_HOLD_SECONDS ? MUZZLE_HOLD_LEVEL * (1 - Math.pow(fireAge / MUZZLE_HOLD_SECONDS, 3)) : 0;
+      const level = isDeadVisual ? 0 : Math.max(flash, hold * (0.88 + 0.12 * Math.sin(time * 47)));
       muzzleRef.current.visible = level > 0.01;
       if (level > 0.01) {
         const heading = shipHeadingRef.current;
         const tip = 1.12 * shipPulse;
         muzzleRef.current.position.set(-Math.sin(heading) * tip, Math.cos(heading) * tip, 0.2);
         muzzleRef.current.rotation.z = heading;
-        const grow = 0.75 + 0.35 * level;
+        const grow = 0.8 + 0.4 * level;
         muzzleRef.current.scale.set(1.35 * grow, 2.3 * grow, 1);
         materials.muzzle.uniforms.uLevel.value = Math.min(1, level * 1.25);
         (materials.muzzle.uniforms.uColor.value as THREE.Color).copy(isOverdrive ? COL_OVERDRIVE_GOLD : COL_EDGE);

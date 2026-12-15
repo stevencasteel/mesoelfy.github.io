@@ -37,7 +37,8 @@ const BOOT_CSS = `
 .boot-bar-fill { transform-origin: left center; animation: boot-bar-fill 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .boot-fade-in { animation: boot-fade-in 0.35s ease-out both; }
 .boot-rise-in { animation: boot-rise-in 0.35s ease-out both; }
-.boot-hex-scroll { animation: boot-hex-scroll 26s linear infinite; }
+/* MEM_DUMP ticks one whole row (1/24 of a copy) per step, so rows never sit half-scrolled */
+.boot-hex-scroll { animation: boot-hex-scroll 12s steps(24, end) infinite; }
 .boot-grid-scroll { animation: boot-grid-scroll 1.6s linear infinite; }
 .boot-blink { animation: boot-blink 1s steps(1) infinite; }
 .boot-sheen { animation: boot-sheen 2.8s ease-in-out infinite; }

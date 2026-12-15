@@ -103,8 +103,8 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
               isPanelDead ? 'opacity-30 grayscale pointer-events-none' : 'opacity-100'
             )}
           >
-            <div className="flex items-center justify-between pl-1 border-l-2 border-service-cyan">
-              <h3 className="text-[15px] font-header font-black text-service-cyan tracking-widest uppercase ml-2">
+            <div className="flex items-center justify-between pl-1 pr-1.5 py-0.5 border-l-2 border-service-cyan bg-gradient-to-r from-black/85 to-black/40">
+              <h3 className="text-[15px] font-header font-black text-service-cyan tracking-widest uppercase ml-2 meso-hud-text-shadow">
                 TACTICAL
               </h3>
               <Orbit size={14} className="text-service-cyan opacity-60" aria-hidden="true" />
@@ -140,7 +140,7 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
                     }}
                     onBlur={() => onHoverCost(null)}
                     className={clsx(
-                      'group relative flex items-center justify-between gap-1.5 px-2 py-1.5 border bg-black/55 rounded-sm transition-all duration-200 overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2',
+                      'group relative flex items-center justify-between gap-1.5 px-2 py-1.5 border bg-black/85 rounded-sm transition-all duration-200 overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2',
                       mod.focusRing,
                       canAfford
                         ? clsx('cursor-pointer', mod.accentBorder, mod.accentText, mod.accentBgHover, mod.accentGlow)
@@ -152,7 +152,7 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
                         {/* Same icon either way: modules are never "locked", only unaffordable */}
                         <Icon size={14} strokeWidth={2.2} aria-hidden="true" />
                       </div>
-                      <div className="flex flex-col leading-tight">
+                      <div className="flex flex-col leading-tight meso-hud-text-shadow group-hover:[text-shadow:none]">
                         <span className="text-[13px] font-header font-black tracking-wider whitespace-nowrap">
                           {mod.name}
                         </span>

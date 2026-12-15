@@ -13,10 +13,11 @@ interface SpitterBadgeProps {
 
 const StatRow = ({ 
     label, icon: Icon, level, max, path, canAfford, onUpgrade, onHoverCost, 
-    color = "bg-primary-green", text = "text-primary-green",
+    color = "bg-primary-green", text = "text-primary-green-light",
     barMaxWidth = "max-w-[120px]" 
 }: any) => (
-    <div className="flex h-10 w-full bg-black/40 border border-white/5 relative group overflow-hidden">
+    // Dark backing plate + text-shadow: the readout survives bullets / glow passing over it
+    <div className="flex h-10 w-full bg-black/85 border border-white/10 relative group overflow-hidden">
         {/* Left: Injector Button */}
         <UpgradeButton 
             path={path}
@@ -33,7 +34,7 @@ const StatRow = ({
             {/* Label */}
             <div className="flex items-center gap-2 z-10 shrink-0">
                 <Icon size={14} className={clsx(text, "opacity-90")} />
-                <span className={clsx("text-[12px] font-tech font-bold tracking-[0.1em]", text)}>
+                <span className={clsx("text-[12px] font-tech font-bold tracking-[0.1em] meso-hud-text-shadow", text)}>
                     {label}
                 </span>
             </div>
@@ -73,8 +74,8 @@ export const SpitterBadge = memo(({ isPanelDead, onHoverCost }: SpitterBadgeProp
     <div className={clsx("flex flex-col gap-3 transition-all duration-500", isPanelDead ? "opacity-30 grayscale pointer-events-none" : "opacity-100")}>
         
         {/* Header */}
-        <div className="flex items-center justify-between pl-1 border-l-2 border-primary-green">
-            <h3 className="text-[15px] font-header font-black text-primary-green-light tracking-widest uppercase ml-2">
+        <div className="flex items-center justify-between pl-1 pr-1.5 py-0.5 border-l-2 border-primary-green bg-gradient-to-r from-black/85 to-black/40">
+            <h3 className="text-[15px] font-header font-black text-primary-green-light tracking-widest uppercase ml-2 meso-hud-text-shadow">
                 SPITTER
             </h3>
             <Crosshair size={14} className="text-primary-green opacity-50" />
