@@ -142,7 +142,8 @@ export const FeedAccessTerminal = () => {
         pushEntry('[OVC]', `${p.id.toUpperCase()} // ${p.buffLabel}`, 'amber');
       }),
       GameEventBus.subscribe(GameEvents.SECTOR_CLIMAX, (p) => {
-        pushEntry('[SYS]', (p.label || 'SECTOR CLIMAX // HULL & PANELS RESTORED').toUpperCase(), 'green');
+        const label = (p.label || 'SECTOR CLIMAX // HULL & PANELS RESTORED').replace(/^\s*\[[A-Z]+\]\s*/, '');
+        pushEntry('[SYS]', label.toUpperCase(), 'green');
       }),
       GameEventBus.subscribe(GameEvents.OVERDRIVE_ACTIVATED, () => {
         pushEntry('[OVR]', 'OVERDRIVE ENGAGED // HYPER-CYCLE', 'amber');
