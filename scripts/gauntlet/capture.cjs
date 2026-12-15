@@ -119,10 +119,19 @@ async function main() {
   const qa = (fn, arg) => page.evaluate(fn, arg);
   const telemetry = () => qa(() => (window.__MESO_QA__ ? window.__MESO_QA__.getTelemetry() : null));
 
+  // Freeze the real-time engine loop (rendering continues) so the HUD, the
+  // screenshot and the telemetry all describe the same simulation instant.
+  const freeze = (on) =>
+    qa((v) => {
+      const b = window.__MESO_QA__;
+      if (b && typeof b.setRealtimeFrozen === 'function') b.setRealtimeFrozen(v);
+    }, on);
+
   const snap = async (name, description) => {
     const file = path.join(OUT_DIR, `${name}.png`);
-    await page.screenshot({ path: file });
+    await settle(6);
     const t = await telemetry();
+    await page.screenshot({ path: file });
     shots.push({ file: `${name}.png`, description, telemetry: t });
     console.log(`captured ${name}`);
   };
@@ -136,6 +145,8 @@ async function main() {
   await page.waitForFunction(() => !!window.__MESO_QA__, null, { timeout: 30000 });
   await qa(() => window.__MESO_QA__.skipBoot());
   await page.waitForTimeout(2500);
+  // From here on the simulation advances only through fixed-step stepSim calls.
+  await freeze(true);
   await qa(() => window.__MESO_QA__.restoreArena(true));
   await page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height * 0.55);
   await qa(() => window.__MESO_QA__.jumpScenario('MEM_LEAK_SWARM', true));
@@ -185,6 +196,7 @@ async function main() {
     capturedAt: new Date().toISOString(),
     viewport: VIEWPORT,
     renderer: 'headless chromium, SwiftShader software WebGL',
+    simulation: 'after boot, real-time engine updates are frozen; the sim advances only via fixed 1/60s stepSim ticks so HUD, screenshot and telemetry share one instant',
     wallClockSeconds: Math.round((Date.now() - t0) / 100) / 10,
     consoleErrorCount: consoleErrors.length,
     pageErrorCount: pageErrors.length,
