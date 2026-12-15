@@ -138,8 +138,8 @@ async function main() {
 
   const t0 = Date.now();
   await page.goto(`${base}/?qa=1`, { waitUntil: 'load' });
+  await page.mouse.move(VIEWPORT.width - 40, VIEWPORT.height - 40);
   await page.waitForTimeout(3500);
-  await page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height / 2);
   await snap('00_boot_sequence', 'Cold load: intro boot sequence before the player initializes the OS.');
 
   await page.waitForFunction(() => !!window.__MESO_QA__, null, { timeout: 30000 });
@@ -161,14 +161,17 @@ async function main() {
   await settle();
   await snap('02_mid_combat', 'Stage 2 (FIREWALL_LOCKDOWN) mid-combat ~4.5s in, player auto-firing.');
 
+  // Walk the ladder in order: ROOTKIT_SIEGE (stage 3) plays briefly before KERNEL_PANIC (stage 4).
   await qa(() => window.__MESO_QA__.restoreArena(true));
+  await qa(() => window.__MESO_QA__.jumpScenario('ROOTKIT_SIEGE', true));
+  await qa(() => window.__MESO_QA__.stepSim(1.5));
   await qa(() => window.__MESO_QA__.jumpScenario('KERNEL_PANIC', true));
   await page.mouse.move(VIEWPORT.width * 0.58, VIEWPORT.height * 0.5);
   await qa(() => window.__MESO_QA__.stepSim(7));
   await qa(() => window.__MESO_QA__.triggerOverclock('identity'));
   await qa(() => window.__MESO_QA__.stepSim(0.25));
   await settle();
-  await snap('03_escalation_panel_pressure', 'Stage 4 (KERNEL_PANIC) ~7s in: panel raids/hijacks under pressure + IDENTITY overclock just triggered.');
+  await snap('03_escalation_panel_pressure', 'Stage 3 (ROOTKIT_SIEGE) played 1.5s, then Stage 4 (KERNEL_PANIC) ~7s in: panel raids/hijacks under pressure + IDENTITY overclock just triggered.');
 
   await qa(() => window.__MESO_QA__.setOverdrive(100));
   await page.keyboard.down('KeyQ');
@@ -186,10 +189,13 @@ async function main() {
   await settle();
   await snap('05_boss_phase1', 'Boss stage (BOSS_OVERLORD) phase 1, ~2.2s after materialization.');
 
+  // Pass through phase II on the way to the phase III climax.
+  await qa(() => window.__MESO_QA__.setBossPhase(2));
+  await qa(() => window.__MESO_QA__.stepSim(1.5));
   await qa(() => window.__MESO_QA__.setBossPhase(3));
   await qa(() => window.__MESO_QA__.stepSim(2.6));
   await settle();
-  await snap('06_boss_phase3_climax', 'Boss phase 3 climax ~2.6s after phase change.');
+  await snap('06_boss_phase3_climax', 'Boss phase 2 for 1.5s, then phase 3 climax ~2.6s after that phase change.');
 
   const finalTelemetry = await telemetry();
   const report = {
