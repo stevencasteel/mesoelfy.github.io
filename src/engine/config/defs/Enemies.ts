@@ -28,7 +28,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   [EnemyTypes.HUNTER]: {
     id: EnemyTypes.HUNTER,
-    health: 3, damage: 10, score: 300, xp: 30,
+    health: 3, damage: 3, score: 300, xp: 30,
     ai: 'hunter',
     physics: { radius: 0.74, mass: 1.2, friction: 0.0 },
     visual: { 
@@ -54,7 +54,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ai: EnemyTypes.AEGIS,
     physics: { radius: 0.9, mass: 2.0, friction: 0.0 },
     visual: {
-      model: 'CYLINDER', color: PALETTE.CYAN.PRIMARY, scale: [1.3, 1.3, 1.3], material: 'ENEMY_BASE'
+      // Cobalt bulwark (cyan / white-cyan is reserved for the player ship)
+      model: 'CYLINDER', color: PALETTE.COBALT.PRIMARY, scale: [1.3, 1.3, 1.3], material: 'ENEMY_BASE'
     },
     params: {
       spawnDuration: 0.45,
@@ -87,7 +88,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   [EnemyTypes.MITOSIS_SHARD]: {
     id: EnemyTypes.MITOSIS_SHARD,
-    health: 2, damage: 1.5, score: 100, xp: 10,
+    health: 2, damage: 1, score: 100, xp: 10,
     ai: EnemyTypes.MITOSIS_SHARD,
     physics: { radius: 0.42, mass: 0.5, friction: 0.0 },
     visual: {
@@ -104,7 +105,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   [EnemyTypes.SPLICER]: {
     id: EnemyTypes.SPLICER,
-    health: 11, damage: 6, score: 500, xp: 45,
+    health: 11, damage: 3, score: 500, xp: 45,
     ai: EnemyTypes.SPLICER,
     physics: { radius: 0.75, mass: 1.5, friction: 0.0 },
     visual: {
@@ -120,7 +121,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       beamDuration: 0.36,
       cooldownDuration: 0.72,
       beamLength: 42.0,
-      playerDamage: 4,
+      playerDamage: 3,
       panelDamage: 5
     },
     deathFX: 'EXPLOSION_MAGENTA', deathFXDir: 'EXPLOSION_MAGENTA'
@@ -145,7 +146,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   [EnemyTypes.BOSS_OVERLORD]: {
     id: EnemyTypes.BOSS_OVERLORD,
-    health: 420, damage: 8, score: 5000, xp: 250,
+    health: 360, damage: 4, score: 5000, xp: 250,
     ai: EnemyTypes.BOSS_OVERLORD,
     physics: { radius: 2.5, mass: 20.0, friction: 0.0 },
     visual: {

@@ -24,17 +24,28 @@ const COLORS = {
   // Revive Colors (Dark Yellow)
   REVIVE_BASE: new THREE.Color('#8A7000'),
   REVIVE_EMISSIVE: new THREE.Color('#665200'),
+  // Player down (SIGNAL_LOST): hot red so the reboot target reads at a glance
+  DEAD_BASE: new THREE.Color(PALETTE.RED.CRITICAL),
+  DEAD_EMISSIVE: new THREE.Color('#5a0014'),
 };
+
+/** Instance type of drei's <MeshDistortMaterial> (the class itself is not exported). */
+type DistortMaterial = React.ComponentRef<typeof MeshDistortMaterial>;
 
 const SpinningGem = () => {
   const meshRef = useRef<THREE.Mesh>(null);
-  const materialRef = useRef<any>(null);
+  const materialRef = useRef<DistortMaterial | null>(null);
   
   const integrity = useGameStore(state => state.systemIntegrity);
   const [interactionState, setInteractionState] = useState(0);
+  const [isDead, setIsDead] = useState(false);
 
   // Sync high-frequency state
   useGameStream('PLAYER_INTERACTION_STATE', setInteractionState);
+  useGameStream('PLAYER_HEALTH', (hp) => {
+    const dead = hp <= 0;
+    setIsDead((prev) => (prev === dead ? prev : dead));
+  });
 
   const currentColor = useRef(COLORS.SAFE.clone());
   const currentEmissive = useRef(COLORS.EMISSIVE_SAFE.clone());
@@ -71,6 +82,12 @@ const SpinningGem = () => {
         speed = 0.05;
         distort = 1.0; // Extreme distortion
         wireframe = false; // SOLID
+    } else if (isDead) { // SIGNAL_LOST: red, slow, glitchy — "hover me to reboot"
+        targetColor = COLORS.DEAD_BASE;
+        targetEmissive = COLORS.DEAD_EMISSIVE;
+        speed = 0.025;
+        distort = 0.55;
+        shake = 0.04;
     } else {
         // IDLE Logic
         if (integrity < 30) {

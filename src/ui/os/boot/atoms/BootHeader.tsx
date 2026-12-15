@@ -10,7 +10,7 @@ export const BootHeader = ({ step }: BootHeaderProps) => {
   const isDecrypted = step === 5;
   const isCaution = step >= 6;
 
-  let color = "text-primary-green-dim";
+  let color = "text-primary-green-light";
   let statusText = "ESTABLISHING...";
   
   let bgClass = "bg-primary-green/5 border-primary-green/20";
@@ -37,15 +37,15 @@ export const BootHeader = ({ step }: BootHeaderProps) => {
 
   // FIXED: Removed 'mb-2' to allow body content to sit flush against the header border
   return (
-    <div className={`flex shrink-0 items-center justify-between border-b px-3 py-2 select-none relative z-20 transition-all duration-300 ${bgClass}`}>
+    <div className={`flex shrink-0 items-center justify-between border-b px-4 py-2.5 select-none relative z-20 transition-all duration-300 ${bgClass}`}>
       <div className="flex flex-col leading-none gap-1.5 mt-0.5">
-          <span className={`text-[10px] font-mono tracking-widest uppercase ${color} transition-colors duration-300 font-bold`}>
+          <span className={`text-[13px] font-tech tracking-[0.22em] uppercase ${color} transition-colors duration-300 font-bold`}>
             BOOT_LOADER.SYS
           </span>
-          <span className="text-[8px] text-gray-500 font-mono tracking-wider opacity-80">{statusText}</span>
+          <span className="text-[11px] text-gray-400 font-tech tracking-[0.16em]">{statusText}</span>
       </div>
       
-      <div className="flex gap-1 items-end h-3">
+      <div className="flex gap-1 items-end h-4">
         {[0, 1, 2, 3].map(i => {
            let barClass = "bg-primary-green";
            if (isUnsafe) barClass = "bg-critical-red";
@@ -112,7 +112,7 @@ export const BootHeader = ({ step }: BootHeaderProps) => {
            return (
                <motion.div 
                  key={i} 
-                 className={`w-1 rounded-sm ${barClass}`}
+                 className={`w-1.5 rounded-sm ${barClass}`}
                  initial={{ height: initialHeight }}
                  animate={animate}
                  transition={transition}

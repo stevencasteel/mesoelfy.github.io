@@ -15,26 +15,28 @@ interface TacticalLogEntry {
   tag: string;
   message: string;
   tone: LogTone;
+  /** How many times this exact line fired in a row / within the visible window. */
+  count: number;
 }
 
-const MAX_LOG_LINES = 4;
+const MAX_LOG_LINES = 6;
 
 const TONE_CLASSES: Record<LogTone, { tag: string; msg: string }> = {
   green: {
     tag: 'text-[#78F654]',
-    msg: 'text-[#C8FACC]',
+    msg: 'text-[#D4FBD0]',
   },
   cyan: {
     tag: 'text-[#00F0FF]',
-    msg: 'text-[#C7F9FF]',
+    msg: 'text-[#D2FAFF]',
   },
   amber: {
     tag: 'text-[#FFD700]',
-    msg: 'text-[#FFF1B5]',
+    msg: 'text-[#FFF3C4]',
   },
   crimson: {
-    tag: 'text-[#FF3366]',
-    msg: 'text-[#FFD6E0]',
+    tag: 'text-[#FF4D6D]',
+    msg: 'text-[#FFDCE4]',
   },
 };
 
@@ -49,28 +51,26 @@ const formatTimestamp = (elapsedSec: number): string => {
 };
 
 const INITIAL_LOGS: TacticalLogEntry[] = [
-  {
-    id: 1,
-    time: '00:00',
-    tag: '[OK]',
-    message: 'KERNEL_FIREWALL // ONLINE',
-    tone: 'green',
-  },
-  {
-    id: 2,
-    time: '00:01',
-    tag: '[SYS]',
-    message: 'DAEMON_WATCHDOG // ARMED',
-    tone: 'cyan',
-  },
-  {
-    id: 3,
-    time: '00:02',
-    tag: '[NET]',
-    message: 'SECTOR_01_UPLINK // SYNCED',
-    tone: 'green',
-  },
+  { id: 1, time: '00:00', tag: '[OK]', message: 'KERNEL_FIREWALL // ONLINE', tone: 'green', count: 1 },
+  { id: 2, time: '00:01', tag: '[SYS]', message: 'DAEMON_WATCHDOG // ARMED', tone: 'cyan', count: 1 },
+  { id: 3, time: '00:01', tag: '[OK]', message: 'PANEL_MATRIX // 5/5 NODES MOUNTED', tone: 'green', count: 1 },
+  { id: 4, time: '00:02', tag: '[NET]', message: 'SECTOR_01_UPLINK // SYNCED', tone: 'green', count: 1 },
+  { id: 5, time: '00:02', tag: '[SYS]', message: 'THREAT_SCAN // PERIMETER ARMED', tone: 'cyan', count: 1 },
 ];
+
+/**
+ * Pure reducer for the rolling feed. Identical lines are never shown twice: a repeat of the
+ * latest line bumps its ×N counter, and a repeat of an older visible line is pulled down to
+ * the bottom (with its counter bumped) instead of being printed again.
+ */
+const appendLogEntry = (prev: TacticalLogEntry[], entry: TacticalLogEntry, maxLines = MAX_LOG_LINES): TacticalLogEntry[] => {
+  const idx = prev.findIndex((e) => e.tag === entry.tag && e.message === entry.message);
+  if (idx === -1) return [...prev.slice(-(maxLines - 1)), entry];
+  const existing = prev[idx];
+  const merged: TacticalLogEntry = { ...existing, time: entry.time, count: existing.count + 1 };
+  if (idx === prev.length - 1) return [...prev.slice(0, -1), merged];
+  return [...prev.slice(0, idx), ...prev.slice(idx + 1), merged];
+};
 
 export const FeedAccessTerminal = () => {
   const openModal = useStore((s) => s.openModal);
@@ -80,7 +80,6 @@ export const FeedAccessTerminal = () => {
   const [logs, setLogs] = useState<TacticalLogEntry[]>(INITIAL_LOGS);
   const nextIdRef = useRef<number>(INITIAL_LOGS.length + 1);
   const mountTimeRef = useRef<number>(0);
-  const lastEntryRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
 
   useEffect(() => {
     mountTimeRef.current = Date.now();
@@ -89,29 +88,16 @@ export const FeedAccessTerminal = () => {
       const normalizedMessage = message.trim();
       if (!normalizedMessage) return;
 
-      const now = Date.now();
-      const text = `${tag} ${normalizedMessage}`;
-      const prevEntry = lastEntryRef.current;
-      if (prevEntry.text === text) {
-        return;
-      }
-      lastEntryRef.current = { text, at: now };
-
-      const elapsedSec = Math.max(0, Math.floor((now - mountTimeRef.current) / 1000));
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - mountTimeRef.current) / 1000));
       const entry: TacticalLogEntry = {
         id: nextIdRef.current++,
         time: formatTimestamp(elapsedSec),
         tag,
         message: normalizedMessage,
         tone,
+        count: 1,
       };
-      setLogs((prev) => {
-        const latest = prev[prev.length - 1];
-        if (latest && `${latest.tag} ${latest.message}` === text) {
-          return prev;
-        }
-        return [...prev.slice(-(MAX_LOG_LINES - 1)), entry];
-      });
+      setLogs((prev) => appendLogEntry(prev, entry));
     };
 
     const unsubs = [
@@ -125,7 +111,7 @@ export const FeedAccessTerminal = () => {
       GameEventBus.subscribe(GameEvents.BOSS_SPAWNED, (p) => {
         pushEntry(
           '[BOS]',
-          `SECTOR_0${p.sector} WARDEN // HP:${Math.round(p.maxHp)}`,
+          `SECTOR_0${p.sector} ${p.name || 'OVERLORD_CORE'} // HP:${Math.round(p.maxHp)}`,
           'crimson'
         );
       }),
@@ -156,26 +142,26 @@ export const FeedAccessTerminal = () => {
   return (
     <div
       className={clsx(
-        'w-full h-full flex items-center justify-center p-2.5 transition-all duration-500',
+        'w-full h-full flex items-stretch p-1 transition-all duration-500',
         isDestroyed ? 'opacity-10 pointer-events-none blur-sm grayscale' : 'opacity-100 blur-0'
       )}
     >
-      <div className="flex flex-col items-stretch justify-center gap-2.5 bg-[#040807]/85 p-3.5 w-full max-w-lg border border-primary-green-dim/25 marching-ants [--ant-color:rgba(27,185,48,0.28)]">
-        {/* Live 4-line tactical combat & OS event log */}
+      <div className="flex items-stretch gap-3 bg-[#040807]/85 p-2.5 w-full min-h-0 border border-primary-green-dim/30 marching-ants [--ant-color:rgba(27,185,48,0.32)]">
+        {/* Live tactical combat & OS event log */}
         <div
           role="log"
           aria-live="polite"
           aria-label="Live tactical OS event log"
-          className="w-full rounded-[2px] bg-black/80 border border-primary-green-dim/30 px-2.5 py-2 font-mono"
+          className="flex-1 min-w-0 min-h-0 flex flex-col rounded-[2px] bg-black/85 border border-primary-green-dim/35 px-3 py-2 font-tech"
         >
-          <div className="flex items-center justify-between border-b border-primary-green-dim/20 pb-1 mb-1.5 text-[8.5px] tracking-[0.18em] text-primary-green-dim uppercase">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#78F654] animate-pulse shadow-[0_0_6px_#78F654]" />
+          <div className="flex shrink-0 items-center justify-between border-b border-primary-green-dim/30 pb-1.5 mb-1.5 text-[11px] font-bold tracking-[0.2em] text-primary-green-light uppercase">
+            <span className="inline-flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#78F654] animate-pulse shadow-[0_0_6px_#78F654]" />
               LIVE_KERNEL_FEED
             </span>
-            <span className="text-[#78F654]/80">SYNC_OK</span>
+            <span className="text-gray-300">SYNC_OK</span>
           </div>
-          <div className="flex flex-col gap-1 min-h-[58px] justify-end">
+          <div className="flex-1 min-h-0 overflow-hidden flex flex-col gap-[3px] justify-end">
             {logs.map((entry, idx) => {
               const colors = TONE_CLASSES[entry.tone];
               const isLatest = idx === logs.length - 1;
@@ -183,13 +169,18 @@ export const FeedAccessTerminal = () => {
                 <div
                   key={entry.id}
                   className={clsx(
-                    'flex items-center gap-1.5 text-[10px] leading-tight tracking-wide truncate transition-opacity',
-                    isLatest ? 'opacity-100' : 'opacity-75'
+                    'flex shrink-0 items-center gap-2 text-[12.5px] leading-[17px] tracking-[0.04em] min-w-0 transition-opacity',
+                    isLatest ? 'opacity-100' : 'opacity-85'
                   )}
                 >
-                  <span className="text-primary-green-dim/65 text-[9px] shrink-0">{entry.time}</span>
+                  <span className="text-gray-400 text-[11.5px] tabular-nums shrink-0">{entry.time}</span>
                   <span className={clsx('font-bold shrink-0', colors.tag)}>{entry.tag}</span>
                   <span className={clsx('truncate', colors.msg)}>{entry.message}</span>
+                  {entry.count > 1 && (
+                    <span className={clsx('shrink-0 px-1 text-[11px] font-bold leading-[15px] border border-white/25 bg-white/5 tabular-nums', colors.tag)}>
+                      ×{entry.count}
+                    </span>
+                  )}
                 </div>
               );
             })}
@@ -202,14 +193,16 @@ export const FeedAccessTerminal = () => {
             openModal('feed');
           }}
           onMouseEnter={() => AudioSystem.playHover()}
-          className="group w-full py-2.5 border border-primary-green-dim/55 bg-black/50 text-primary-green font-header font-black text-base tracking-[0.2em] uppercase transition-all duration-300 hover:border-alert-yellow hover:text-alert-yellow hover:shadow-[0_0_20px_rgba(234,231,71,0.3)] hover:bg-alert-yellow/5 relative overflow-hidden"
+          className="group shrink-0 w-[250px] flex flex-col items-center justify-center gap-1.5 border border-primary-green-dim/60 bg-black/55 text-primary-green-light font-header font-black tracking-[0.16em] uppercase transition-all duration-300 hover:border-alert-yellow hover:text-alert-yellow hover:shadow-[0_0_20px_rgba(234,231,71,0.3)] hover:bg-alert-yellow/5 relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-green"
         >
-          <span className="relative z-10 group-hover:translate-x-1 transition-transform duration-300 inline-block">
+          <span className="relative z-10 text-[14px] tracking-[0.12em] whitespace-nowrap group-hover:translate-x-1 transition-transform duration-300 inline-block">
             [ ACCESS_TERMINAL ]
+          </span>
+          <span className="relative z-10 font-tech font-bold text-[11px] tracking-[0.18em] text-gray-300 group-hover:text-alert-yellow/80 normal-case">
+            OPEN FULL LOG FEED
           </span>
         </button>
       </div>
     </div>
   );
 };
-

@@ -24,10 +24,10 @@ export const SocialRow = ({ layout = 'grid' }: SocialRowProps) => {
           <a
             key={social.name} href={isDestroyed ? undefined : social.url} target="_blank" rel="noopener noreferrer"
             onMouseEnter={(e) => !isDestroyed && audio.playHover(getPan(e))} onClick={(e) => !isDestroyed && audio.playClick(getPan(e))}
-            className={clsx("group flex items-center p-2 border transition-all duration-200", layout === 'grid' ? "flex-col justify-center" : "flex-row gap-4 justify-start px-4 h-12", isDestroyed ? "border-critical-red/20 bg-critical-red/5 grayscale" : "border-primary-green-dim/30 bg-black/40 hover:bg-alert-yellow/5 hover:border-alert-yellow hover:shadow-[0_0_15px_rgba(234,231,71,0.15)]")}
+            className={clsx("group flex items-center p-2 border transition-all duration-200", layout === 'grid' ? "flex-col justify-center" : "flex-row gap-4 justify-start px-4 h-12", isDestroyed ? "border-critical-red/20 bg-critical-red/5 grayscale" : "border-primary-green-dim/40 bg-black/50 hover:bg-alert-yellow/5 hover:border-alert-yellow hover:shadow-[0_0_15px_rgba(234,231,71,0.15)]")}
           >
-            <Icon className={clsx("transition-transform duration-200", layout === 'grid' ? "w-5 h-5 mb-1" : "w-6 h-6", isDestroyed ? "text-critical-red animate-pulse" : "text-primary-green-dim group-hover:text-alert-yellow group-hover:scale-110", isGlitch ? "translate-x-1" : "")} style={!isDestroyed ? { filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.5))' } : {}} />
-            <span className={clsx("uppercase tracking-wider font-mono transition-colors duration-200", layout === 'grid' ? "text-[9px]" : "text-xs font-bold", isDestroyed ? "text-critical-red/60" : "text-primary-green-dim/60 group-hover:text-alert-yellow")}>{isDestroyed ? (isGlitch ? "ERR_404" : "NULL") : social.name}</span>
+            <Icon className={clsx("transition-transform duration-200", layout === 'grid' ? "w-6 h-6 mb-1.5" : "w-6 h-6", isDestroyed ? "text-critical-red animate-pulse" : "text-primary-green-light group-hover:text-alert-yellow group-hover:scale-110", isGlitch ? "translate-x-1" : "")} style={!isDestroyed ? { filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.5))' } : {}} />
+            <span className={clsx("uppercase tracking-wider font-tech font-bold transition-colors duration-200", layout === 'grid' ? "text-[11px]" : "text-xs", isDestroyed ? "text-critical-red/80" : "text-gray-300 group-hover:text-alert-yellow")}>{isDestroyed ? (isGlitch ? "ERR_404" : "NULL") : social.name}</span>
           </a>
         );
       })}

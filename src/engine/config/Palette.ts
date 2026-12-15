@@ -26,10 +26,11 @@ export const PALETTE = {
     LIGHT: '#FF66CC',
     DIM: '#990066'
   },
+  // Mitosis family. Shifted from lime to toxic yellow so it never reads as a (lime) pickup.
   CHARTREUSE: {
-    PRIMARY: '#B8FF00',
-    SHARD: '#39FF14',
-    DIM: '#5B8A00'
+    PRIMARY: '#FFE81A',
+    SHARD: '#FFF27A',
+    DIM: '#7A6A00'
   },
   EMBER: {
     PRIMARY: '#FF2A00',
@@ -52,10 +53,28 @@ export const PALETTE = {
     PRIMARY: '#CF7233', 
     BRIGHT: '#FF8C00'
   },
+  // RESERVED: player identity (white-cyan core + halo). No enemy body, hostile beam or pickup.
   CYAN: {
     PRIMARY: '#00F0FF',
     DIM: '#008ba3',
-    PURE: '#00FFFF'
+    PURE: '#00FFFF',
+    CORE: '#E8FFFF'
+  },
+  // Aegis bulwark identity (replaces enemy cyan)
+  COBALT: {
+    PRIMARY: '#3D6BFF',
+    LIGHT: '#8FA8FF',
+    DIM: '#1E3399'
+  },
+  // Hostile projectile language: hot white core + red / magenta rim
+  HOSTILE: {
+    RED: '#FF2D55',
+    MAGENTA: '#FF3BD4'
+  },
+  // Friendly pickups / allied daemon: lime-green, never used by hostile shots
+  PICKUP: {
+    PRIMARY: '#9DFF3D',
+    LIGHT: '#D9FFB0'
   },
   MONO: {
     BLACK: '#050505',
@@ -76,11 +95,12 @@ export const COLOR_SETS = {
   ],
   PINK:   [PALETTE.PINK.PRIMARY, PALETTE.PINK.DIM, '#FFB6FF', '#E0B0FF'],
   MAGENTA:[PALETTE.MAGENTA.PRIMARY, PALETTE.MAGENTA.LIGHT, '#FFFFFF'],
-  CHARTREUSE: [PALETTE.CHARTREUSE.PRIMARY, PALETTE.CHARTREUSE.SHARD, '#E9FF99'],
+  CHARTREUSE: [PALETTE.CHARTREUSE.PRIMARY, PALETTE.CHARTREUSE.SHARD, '#FFFBD0'],
   EMBER:  [PALETTE.EMBER.PRIMARY, PALETTE.EMBER.CORE, '#FF7733'],
   YELLOW: [PALETTE.YELLOW.SOFT, '#FFE5A0', '#FFA500', PALETTE.MONO.WHITE],
   ORANGE: [PALETTE.ORANGE.PRIMARY, PALETTE.ORANGE.BRIGHT, '#E65100', PALETTE.YELLOW.SOFT],
   RED:    [PALETTE.RED.CRITICAL, PALETTE.RED.LIGHT, PALETTE.RED.DIM],
   CYAN:   [PALETTE.CYAN.PRIMARY, PALETTE.CYAN.DIM, PALETTE.MONO.WHITE],
+  COBALT: [PALETTE.COBALT.PRIMARY, PALETTE.COBALT.LIGHT, '#5C84FF', '#C9D5FF'],
   WHITE:  [PALETTE.MONO.WHITE]
 };

@@ -2,6 +2,14 @@ import { COLOR_SETS, PALETTE } from '../Palette';
 
 export type VFXPattern = 'RADIAL' | 'DIRECTIONAL';
 
+export interface VFXRingSpec {
+  radius: number;
+  life: number;
+  thickness?: number;
+  style?: number; // RING_STYLE_* (0 flash, 1 shock, 2 nova)
+  color?: string; // defaults to the recipe's first colour
+}
+
 export interface VFXRecipe {
   pattern: VFXPattern;
   colors: string[];
@@ -10,40 +18,42 @@ export interface VFXRecipe {
   life: [number, number];
   spread?: number;
   size?: [number, number];
-  shape?: number; 
-  omniChance?: number; 
-  offsetRadius?: number; // NEW: Spawn distance from center
+  shape?: number;
+  omniChance?: number;
+  offsetRadius?: number; // Spawn distance from center
+  embers?: [number, number]; // slow, long-lived flickering debris dots (GW density)
+  glow?: number; // big soft additive glow dots at the origin (brief bloom)
+  ring?: VFXRingSpec; // brief expanding flash ring
 }
 
+/**
+ * Kill explosions: dense short neon sparks tinted by the dying enemy's palette (no
+ * pure-white streaks, which read like player bolts), slow cooling embers, a soft
+ * glow bloom and a brief flash ring in the enemy colour.
+ */
 const createExplosion = (
-    colors: string[], 
+    colors: string[],
     isDirectional: boolean,
     counts: [number, number],
-    speeds: [number, number]
+    speeds: [number, number],
+    ringRadius = 2.6
 ): VFXRecipe => {
-  const hotColors = [...colors, PALETTE.MONO.WHITE];
-  if (isDirectional) {
-    return {
-      pattern: 'DIRECTIONAL',
-      colors: hotColors,
-      count: counts,
-      speed: speeds,
-      life: [0.46, 0.88],
-      spread: 1.85,
-      size: [0.85, 1.75],
-      shape: 1,
-      omniChance: 0.28
-    };
-  }
-  return {
+  const base: VFXRecipe = {
     pattern: 'RADIAL',
-    colors: hotColors,
+    colors,
     count: counts,
     speed: speeds,
-    life: [0.42, 0.82],
-    size: [0.85, 1.7],
-    shape: 1
+    life: [0.26, 0.58],
+    size: [0.55, 1.15],
+    shape: 1,
+    embers: [16, 24],
+    glow: 3,
+    ring: { radius: ringRadius, life: 0.34, thickness: 0.12, style: 0, color: colors[1] ?? colors[0] }
   };
+  if (isDirectional) {
+    return { ...base, pattern: 'DIRECTIONAL', spread: 1.85, omniChance: 0.3 };
+  }
+  return base;
 };
 
 const PRISMATIC_COLORS = [
@@ -56,39 +66,42 @@ const PRISMATIC_COLORS = [
     '#FFFFFF' // Sparkle
 ];
 
+// Reserved player identity accents (white-cyan core + #00F0FF halo)
+const PLAYER_FX = ['#E8FFFF', '#00F0FF', '#7DF9FF'];
+
 export const VFX_MANIFEST: Record<string, VFXRecipe> = {
-  // Driller (Electric Violet + White-Hot Sparks)
-  'EXPLOSION_PURPLE':     createExplosion(COLOR_SETS.PURPLE, false, [32, 44], [12, 28]),
-  'EXPLOSION_PURPLE_DIR': createExplosion(COLOR_SETS.PURPLE, true,  [32, 44], [12, 28]),
-  
-  // Hunter (Scorching Amber-Orange Sparks)
-  'EXPLOSION_YELLOW':     createExplosion(COLOR_SETS.ORANGE, false, [36, 48], [14, 32]),
-  'EXPLOSION_YELLOW_DIR': createExplosion(COLOR_SETS.ORANGE, true,  [36, 48], [14, 32]),
-  
-  // Kamikaze / Leech / Boss
-  'EXPLOSION_RED':        createExplosion(COLOR_SETS.RED, false, [40, 55], [16, 36]),
-  'EXPLOSION_RED_DIR':    createExplosion(COLOR_SETS.RED, true,  [40, 55], [16, 36]),
+  // Driller (Electric Violet)
+  'EXPLOSION_PURPLE':     createExplosion(COLOR_SETS.PURPLE, false, [44, 60], [10, 30]),
+  'EXPLOSION_PURPLE_DIR': createExplosion(COLOR_SETS.PURPLE, true,  [44, 60], [10, 30]),
 
-  // Gauntlet Elites & Bosses
-  'EXPLOSION_CYAN':       createExplosion(COLOR_SETS.CYAN, false, [40, 55], [15, 34]),
-  'EXPLOSION_MAGENTA':    createExplosion(COLOR_SETS.MAGENTA, false, [38, 52], [15, 34]),
-  'EXPLOSION_CHARTREUSE': createExplosion(COLOR_SETS.CHARTREUSE, false, [34, 48], [13, 30]),
+  // Hunter (Scorching Amber-Orange)
+  'EXPLOSION_YELLOW':     createExplosion(COLOR_SETS.ORANGE, false, [48, 64], [12, 32]),
+  'EXPLOSION_YELLOW_DIR': createExplosion(COLOR_SETS.ORANGE, true,  [48, 64], [12, 32]),
 
-  // White-hot central flash core paired with kill explosions
+  // Kamikaze / Leech / Boss (Crimson)
+  'EXPLOSION_RED':        createExplosion(COLOR_SETS.RED, false, [52, 70], [14, 36], 3.0),
+  'EXPLOSION_RED_DIR':    createExplosion(COLOR_SETS.RED, true,  [52, 70], [14, 36], 3.0),
+
+  // Gauntlet Elites (Aegis is cobalt — cyan is reserved for the player)
+  'EXPLOSION_CYAN':       createExplosion(COLOR_SETS.COBALT, false, [60, 78], [13, 34], 3.6),
+  'EXPLOSION_MAGENTA':    createExplosion(COLOR_SETS.MAGENTA, false, [56, 72], [13, 34], 3.4),
+  'EXPLOSION_CHARTREUSE': createExplosion(COLOR_SETS.CHARTREUSE, false, [46, 62], [11, 30], 3.0),
+
+  // White-hot central flash paired with every kill (neutral white, no player cyan)
   'FLASH_CORE': {
       pattern: 'RADIAL',
-      colors: [PALETTE.MONO.WHITE, '#E6FFFF'],
-      count: [6, 10],
-      speed: [3, 10],
-      life: [0.12, 0.24],
-      size: [1.1, 2.0],
+      colors: [PALETTE.MONO.WHITE, '#FFF1E6'],
+      count: [3, 5],
+      speed: [1, 4],
+      life: [0.1, 0.18],
+      size: [2.2, 3.2],
       shape: 0
   },
 
-  // Muzzle Flashes (Player Spitter / Overdrive)
+  // Muzzle flashes in the player's reserved white-cyan identity
   'MUZZLE_FLASH': {
       pattern: 'DIRECTIONAL',
-      colors: [PALETTE.MONO.WHITE, '#9EFF66', '#00FFAA'],
+      colors: PLAYER_FX,
       count: [5, 8],
       speed: [14, 28],
       life: [0.06, 0.14],
@@ -98,7 +111,7 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
   },
   'MUZZLE_FLASH_OVERDRIVE': {
       pattern: 'DIRECTIONAL',
-      colors: [PALETTE.MONO.WHITE, '#00FFFF', '#FFD700'],
+      colors: [PALETTE.MONO.WHITE, '#00F0FF', '#FFD700'],
       count: [7, 11],
       speed: [18, 34],
       life: [0.08, 0.17],
@@ -107,10 +120,10 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
       shape: 1
   },
 
-  // Phase Dash directional cyan neon streak burst
+  // Phase Dash directional cyan neon streak burst (player identity)
   'DASH_STREAKS': {
       pattern: 'DIRECTIONAL',
-      colors: [PALETTE.MONO.WHITE, '#00F0FF', '#66FFFF', '#00C8FF'],
+      colors: [...PLAYER_FX, '#66FFFF'],
       count: [14, 22],
       speed: [16, 36],
       life: [0.18, 0.4],
@@ -119,66 +132,83 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
       shape: 1
   },
 
-  // Custom / Unique FX
-  'IMPACT_WHITE': { pattern: 'RADIAL', colors: COLOR_SETS.WHITE, count: [6, 10], speed: [8, 18], life: [0.12, 0.24], size: [0.65, 1.15], shape: 1 },
-  'IMPACT_RED':   { pattern: 'RADIAL', colors: [...COLOR_SETS.RED, PALETTE.MONO.WHITE], count: [10, 16], speed: [10, 22], life: [0.2, 0.4], size: [0.75, 1.35], shape: 1 },
-  'CLASH_YELLOW': { pattern: 'RADIAL', colors: [...COLOR_SETS.ORANGE, PALETTE.MONO.WHITE], count: [10, 16], speed: [10, 24], life: [0.18, 0.36], size: [0.75, 1.3], shape: 1 },
-  
-  'DRILL_SPARKS':  { 
-      pattern: 'DIRECTIONAL', 
-      colors: [...COLOR_SETS.PURPLE, PALETTE.MONO.WHITE], 
-      count: [5, 9], 
-      speed: [12, 18], 
-      life: [0.12, 0.24], 
-      spread: 0.75, 
-      size: [0.6, 0.95],
-      shape: 1 
+  // Bullet impacts: tiny, short-lived chips (clearly not player bolts)
+  'IMPACT_WHITE': { pattern: 'RADIAL', colors: ['#FFFFFF', '#FFE9F2'], count: [4, 7], speed: [6, 14], life: [0.08, 0.16], size: [0.4, 0.7], shape: 3 },
+  'IMPACT_RED':   { pattern: 'RADIAL', colors: [...COLOR_SETS.RED, '#FFD0DA'], count: [10, 16], speed: [10, 22], life: [0.18, 0.36], size: [0.6, 1.1], shape: 1, ring: { radius: 1.4, life: 0.2, thickness: 0.14, color: '#FF2D55' } },
+  'CLASH_YELLOW': { pattern: 'RADIAL', colors: [...COLOR_SETS.ORANGE, '#FFF1C2'], count: [10, 16], speed: [10, 24], life: [0.16, 0.32], size: [0.6, 1.1], shape: 1, ring: { radius: 1.2, life: 0.18, thickness: 0.14, color: '#FFB000' } },
+
+  // Boss armour hit: hot sparks spraying off the rim towards the shooter + tiny flash ring
+  'BOSS_HIT_SPARKS': {
+      pattern: 'DIRECTIONAL',
+      colors: ['#FFFFFF', '#FF6AD5', '#FF2D55', '#FFB347'],
+      count: [12, 18],
+      speed: [14, 32],
+      life: [0.16, 0.36],
+      spread: 1.7,
+      size: [0.6, 1.1],
+      shape: 1,
+      embers: [4, 7],
+      ring: { radius: 1.5, life: 0.2, thickness: 0.16, style: 0, color: '#FFFFFF' }
   },
-  
-  'HUNTER_RECOIL': { pattern: 'DIRECTIONAL', colors: [...COLOR_SETS.ORANGE, PALETTE.MONO.WHITE], count: [10, 16], speed: [12, 24], life: [0.25, 0.5], spread: 0.6, size: [0.7, 1.2], shape: 1 },
-  
-  'ENGINE_FLARE': { 
-    pattern: 'DIRECTIONAL', 
-    colors: [PALETTE.ORANGE.BRIGHT, PALETTE.MONO.WHITE], 
-    count: [4, 7], 
-    speed: [16, 28], 
-    life: [0.1, 0.22], 
+
+  'DRILL_SPARKS':  {
+      pattern: 'DIRECTIONAL',
+      colors: [...COLOR_SETS.PURPLE],
+      count: [5, 9],
+      speed: [12, 18],
+      life: [0.12, 0.24],
+      spread: 0.75,
+      size: [0.6, 0.95],
+      shape: 1
+  },
+
+  'HUNTER_RECOIL': { pattern: 'DIRECTIONAL', colors: [...COLOR_SETS.ORANGE], count: [10, 16], speed: [12, 24], life: [0.25, 0.5], spread: 0.6, size: [0.7, 1.2], shape: 1 },
+
+  'ENGINE_FLARE': {
+    pattern: 'DIRECTIONAL',
+    colors: [PALETTE.ORANGE.BRIGHT, '#FFD9A0'],
+    count: [4, 7],
+    speed: [16, 28],
+    life: [0.1, 0.22],
     spread: 0.12,
     size: [0.65, 1.1],
     shape: 1
   },
-  
+
   'REBOOT_HEAL': { pattern: 'RADIAL', colors: [...COLOR_SETS.PINK, PALETTE.MONO.WHITE], count: [14, 22], speed: [5, 14], life: [0.4, 0.85], size: [0.8, 1.4], shape: 1 },
 
   'DASH_BURST': {
       pattern: 'RADIAL',
-      colors: [...COLOR_SETS.CYAN, PALETTE.MONO.WHITE],
+      colors: [...PLAYER_FX, PALETTE.MONO.WHITE],
       count: [24, 36],
       speed: [12, 30],
       life: [0.2, 0.42],
       size: [0.75, 1.5],
-      shape: 1
+      shape: 1,
+      ring: { radius: 2.4, life: 0.3, thickness: 0.1, style: 0, color: '#00F0FF' }
   },
 
   'EMP_SHATTER': {
       pattern: 'RADIAL',
-      colors: [...COLOR_SETS.CYAN, PALETTE.MONO.WHITE],
+      colors: ['#FFFFFF', '#B9C8FF', '#6F8DFF', '#E8FFFF'],
       count: [44, 60],
       speed: [16, 36],
       life: [0.3, 0.62],
       size: [0.95, 1.85],
-      shape: 1
+      shape: 1,
+      ring: { radius: 5.5, life: 0.5, thickness: 0.07, style: 1, color: '#B9C8FF' }
   },
-  
-  // UPDATED PURGE BLAST: 80-110 particles, Offset 1.2 (Spitter Distance)
-  'PURGE_BLAST': { 
-      pattern: 'RADIAL', 
-      colors: PRISMATIC_COLORS, 
-      count: [80, 110], 
-      speed: [14, 52], 
+
+  // PURGE BLAST: 80-110 particles, Offset 1.2 (Spitter Distance)
+  'PURGE_BLAST': {
+      pattern: 'RADIAL',
+      colors: PRISMATIC_COLORS,
+      count: [80, 110],
+      speed: [14, 52],
       life: [0.38, 0.78],
       size: [0.9, 2.4],
       shape: 1,
-      offsetRadius: 1.2
+      offsetRadius: 1.2,
+      ring: { radius: 9, life: 0.6, thickness: 0.06, style: 1, color: '#FFFFFF' }
   }
 };

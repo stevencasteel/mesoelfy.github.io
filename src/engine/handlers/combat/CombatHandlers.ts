@@ -15,7 +15,7 @@ import { VFXKey } from '@/engine/config/AssetKeys';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { Tag } from '@/engine/ecs/types';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
-import { PlayerMovementSystem } from '@/engine/systems/PlayerMovementSystem';
+import { HealthSystem } from '@/engine/systems/HealthSystem';
 
 export interface ProjectileCombatMeta {
   entity: Entity;
@@ -72,6 +72,13 @@ export function pruneInactiveProjectileMeta(): void {
 
 const LEECH_POINT_BLANK_RADIUS_SQ = 4.5 * 4.5;
 const BOSS_STUN_MASS_THRESHOLD = 10.0;
+/** The Overlord rams for this much and is never destroyed by contact. */
+const BOSS_CONTACT_DAMAGE = 4;
+/** Armor: caps any single hit on the Overlord (daemon orbs, purge/nova shots) so it can't be melted. */
+const BOSS_MAX_DAMAGE_PER_HIT = 4;
+
+const isBoss = (e: Entity): boolean =>
+  e.getComponent<IdentityData>(ComponentType.Identity)?.variant === EnemyTypes.BOSS_OVERLORD;
 
 const getHp = (e: Entity) => e.getComponent<HealthData>(ComponentType.Health);
 const getId = (e: Entity) => e.getComponent<IdentityData>(ComponentType.Identity);
@@ -82,11 +89,8 @@ const getEffect = (e: Entity) => e.getComponent<RenderEffect>(ComponentType.Rend
 const getMotion = (e: Entity) => e.getComponent<MotionData>(ComponentType.Motion);
 const getAI = (e: Entity) => e.getComponent<AIStateData>(ComponentType.State);
 
-const isPlayerInvulnerable = (player: Entity): boolean => {
-  const hp = getHp(player);
-  if (hp && hp.invincibilityTime > 0) return true;
-  return PlayerMovementSystem.isPlayerInvulnerable();
-};
+// Post-hit i-frames + dash i-frames. The player entity itself is passed for API symmetry only.
+const isPlayerInvulnerable = (_player: Entity): boolean => HealthSystem.isPlayerShielded();
 
 const getPlayerPosition = (): TransformData | undefined => {
   try {
@@ -157,11 +161,23 @@ export const handlePlayerCrash = (player: Entity, enemy: Entity, ctx: CombatCont
     resolveDaemonCollision(player, enemy, ctx);
     return;
   }
+
+  // SIGNAL_LOST: a dead ship is a ghost cursor — enemies pass straight through it
+  if (!HealthSystem.isPlayerAlive()) return;
   if (isPlayerInvulnerable(player)) return;
 
-  const combat = getCombat(enemy);
   const pos = getPos(enemy);
   const pPos = getPos(player);
+
+  // The Overlord rams the player but is never destroyed (or "defeated") by body contact
+  if (isBoss(enemy)) {
+    ctx.damagePlayer(BOSS_CONTACT_DAMAGE);
+    ctx.addTrauma(0.5);
+    ctx.playSpatialAudio('fx_impact_heavy', pos ? pos.x : 0);
+    return;
+  }
+
+  const combat = getCombat(enemy);
   const damage = combat ? combat.damage : 1;
   let sprayAngle = 0;
   if (pos && pPos) sprayAngle = Math.atan2(pos.y - pPos.y, pos.x - pPos.x) + Math.PI;
@@ -235,6 +251,11 @@ export const handleEnemyHit = (enemy: Entity, bullet: Entity, ctx: CombatContext
         dmgToEnemy *= 2.0;
       }
     }
+  }
+
+  // Overlord armor: no single hit can chunk the boss (keeps phases readable & long enough)
+  if (enemyId?.variant === EnemyTypes.BOSS_OVERLORD) {
+    dmgToEnemy = Math.min(dmgToEnemy, BOSS_MAX_DAMAGE_PER_HIT);
   }
 
   // Aegis shield DR: shieldHP > 0 halves damage & decrements shieldHP
@@ -318,6 +339,8 @@ function resolveDaemonCollision(
 ) {
   const state = daemon.getComponent<AIStateData>(ComponentType.State);
   if (!state) return;
+  // Daemons orbit through the Overlord harmlessly; only real damage can defeat it
+  if (isBoss(attacker)) return;
   const pos = getPos(attacker);
   const incomingDamage = fixedDamage || getCombat(attacker)?.damage || 1;
   const shield = state.data.shieldHP || 0;

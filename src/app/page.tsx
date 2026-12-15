@@ -8,7 +8,7 @@ import { SocialRow } from '@/ui/kit/molecules/SocialRow';
 import { LiveArtGrid } from '@/ui/kit/molecules/LiveArtGrid';
 import { HoloCommLog } from '@/ui/kit/molecules/HoloCommLog';
 import { IdentityHUD } from '@/ui/kit/molecules/IdentityHUD';
-import { Header } from '@/ui/os/desktop/Header';
+import { Header, HEADER_TOTAL_HEIGHT } from '@/ui/os/desktop/Header';
 import { Footer } from '@/ui/os/desktop/Footer';
 import { MatrixBootSequence } from '@/ui/os/boot/MatrixBootSequence';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
@@ -39,9 +39,14 @@ const DonationModal = dynamic(() => import('@/ui/os/apps/donate/DonationModal').
 const DebugOverlay = dynamic(() => import('@/ui/os/apps/debug/DebugOverlay').then((m) => m.DebugOverlay), { ssr: false });
 const SimulationHUD = dynamic(() => import('@/ui/os/apps/sandbox/SimulationHUD').then((m) => m.SimulationHUD), { ssr: false });
 const HoloBackground = dynamic(() => import('@/ui/os/apps/sandbox/layout/HoloBackground').then((m) => m.HoloBackground), { ssr: false });
-const ScenarioBanner = dynamic(() => import('@/ui/os/overlays/ScenarioBanner').then((m) => m.ScenarioBanner), { ssr: false });
-const BossHealthBar = dynamic(() => import('@/ui/os/overlays/BossHealthBar').then((m) => m.BossHealthBar), { ssr: false });
 const OverdriveOverlay = dynamic(() => import('@/ui/os/overlays/OverdriveOverlay').then((m) => m.OverdriveOverlay), { ssr: false });
+const DeathOverlay = dynamic(() => import('@/ui/os/overlays/DeathOverlay').then((m) => m.DeathOverlay), { ssr: false });
+const DangerOverlay = dynamic(() => import('@/ui/os/overlays/DangerOverlay').then((m) => m.DangerOverlay), { ssr: false });
+
+// Vertical budget for the scaled dashboard (desktop). The header row + docked stage band are
+// reserved at the top so the stage banner never sits on panel title bars.
+const FOOTER_H = 32;
+const DASHBOARD_BOTTOM_GAP = 14;
 
 const isEmbeddedIframe = () => {
   if (typeof window === 'undefined') return false;
@@ -128,18 +133,13 @@ export default function Home() {
       const w = window.innerWidth;
       const embedded = isEmbeddedIframe();
       if (w >= 1024) {
-        const HEADER_H = 48;
-        const FOOTER_H = 32;
-        const PADDING_Y = 48;
-        const availableHeight = window.innerHeight - HEADER_H - FOOTER_H;
-        const naturalHeight = contentRef.current.scrollHeight + PADDING_Y;
+        const availableHeight = window.innerHeight - HEADER_TOTAL_HEIGHT - FOOTER_H - DASHBOARD_BOTTOM_GAP;
+        const naturalHeight = contentRef.current.scrollHeight;
         const ratio = naturalHeight > 0 ? Math.min(1, availableHeight / naturalHeight) : 1;
         setDashboardScale(Math.floor(ratio * 1000) / 1000);
       } else if (embedded && w >= 640) {
-        const HEADER_H = 48;
-        const FOOTER_H = 32;
         const PADDING_Y = 32;
-        const availableHeight = window.innerHeight - HEADER_H - FOOTER_H;
+        const availableHeight = window.innerHeight - HEADER_TOTAL_HEIGHT - FOOTER_H;
         const naturalHeight = contentRef.current.scrollHeight + PADDING_Y;
         const heightRatio = naturalHeight > 0 ? availableHeight / naturalHeight : 1;
         const widthRatio = w / 1024;
@@ -248,11 +248,11 @@ export default function Home() {
               </>
             )}
 
-            {bootState === 'active' && (
+            {bootState === 'active' && !isSandbox && (
               <>
-                <ScenarioBanner />
-                <BossHealthBar />
+                <DangerOverlay />
                 <OverdriveOverlay />
+                <DeathOverlay />
               </>
             )}
 
@@ -265,10 +265,10 @@ export default function Home() {
                 <Header />
                 <div className="flex-1 min-h-0 relative z-panel w-full overflow-y-auto lg:overflow-hidden">
                   <div className="w-full origin-top transition-transform duration-300 ease-out" style={{ transform: `scale(${dashboardScale})`, marginBottom: `-${(1 - dashboardScale) * 100}%` }}>
-                    <div ref={contentRef} className="w-full max-w-[1600px] mx-auto p-4 md:p-6">
+                    <div ref={contentRef} className="w-full max-w-[1600px] mx-auto p-4 md:px-6 lg:pt-3 lg:pb-0">
                       <AnimatePresence>
                         {!isZenMode && (
-                          <motion.div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 w-full pb-8" initial="hidden" animate="visible" exit={{ opacity: 0, scale: 0.95, filter: "blur(10px)", transition: { duration: 2.0, ease: "easeInOut" } }} variants={{ hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.05, delayChildren: 0.0 } } }}>
+                          <motion.div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 w-full pb-8 lg:pb-0" initial="hidden" animate="visible" exit={{ opacity: 0, scale: 0.95, filter: "blur(10px)", transition: { duration: 2.0, ease: "easeInOut" } }} variants={{ hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.05, delayChildren: 0.0 } } }}>
                             <div className="md:col-span-4 flex flex-col gap-4 md:gap-6 h-auto">
                               <GlassPanel title="IDENTITY_CORE" className="h-auto min-h-[400px]" gameId={PanelId.IDENTITY}> <IdentityHUD /> </GlassPanel>
                               <GlassPanel title="SOCIAL_UPLINK" className="h-52 shrink-0" gameId={PanelId.SOCIAL}> <SocialRow /> </GlassPanel>

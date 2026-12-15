@@ -46,6 +46,11 @@ class MaterialFactoryController {
     return this.materials.get(id)!;
   }
 
+  /** Returns a previously created material (or undefined) without creating one. */
+  public get(id: string): THREE.ShaderMaterial | undefined {
+    return this.materials.get(id);
+  }
+
   public updateUniforms(time: number) {
     for (const mat of this.materials.values()) {
       if (mat.uniforms[Uniforms.TIME]) {

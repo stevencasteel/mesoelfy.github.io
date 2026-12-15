@@ -63,7 +63,9 @@ export const Footer = () => {
     const unsubScenario = GameEventBus.subscribe(GameEvents.SCENARIO_CHANGED, (p) => {
         if (!isCombatActive()) return;
         const sectorTag = `SEC-${String(Math.max(1, Math.floor(p.sector || 1))).padStart(2, '0')}`;
-        const label = p.label.trim().toUpperCase();
+        const label = p.id === 'BOSS_OVERLORD'
+            ? 'KERNEL BREACH // OVERLORD_CORE'
+            : p.label.replace(/[\u26A0\uFE0F]/g, '').trim().toUpperCase();
         const modifier = p.modifierLabel.trim().toUpperCase();
         setLog({
             text: `>> ${sectorTag} BREACH: ${label}${modifier ? ` // ${modifier}` : ''}`,
@@ -75,7 +77,7 @@ export const Footer = () => {
         if (!isCombatActive()) return;
         const sectorTag = `SEC-${String(Math.max(1, Math.floor(p.sector || 1))).padStart(2, '0')}`;
         setLog({
-            text: `>> KERNEL BREACH: DAEMON_OVERLORD DETECTED [${sectorTag} // HP:${Math.round(p.maxHp)}]`,
+            text: `>> KERNEL BREACH: ${p.name || 'OVERLORD_CORE'} DETECTED [${sectorTag} // HP:${Math.round(p.maxHp)}]`,
             type: 'crit',
         });
         lockUntilRef.current = Date.now() + 2500;
@@ -84,7 +86,7 @@ export const Footer = () => {
         if (!isCombatActive()) return;
         const label = (p.label || `PHASE ${p.phase}`).trim().toUpperCase();
         setLog({
-            text: `>> OVERLORD ESCALATION: ${label}`,
+            text: `>> OVERLORD_CORE ESCALATION: ${label}`,
             type: p.phase >= 3 ? 'crit' : 'warn',
         });
         lockUntilRef.current = Date.now() + 2200;
@@ -129,7 +131,7 @@ export const Footer = () => {
   const displayText = log.text.trim() || FALLBACK_LOG_TEXT;
 
   return (
-    <footer className={clsx("w-full h-8 border-t bg-black flex items-center justify-between px-4 z-[85] shrink-0 text-[10px] font-mono overflow-hidden transition-colors duration-[2000ms]", globalColor)}>
+    <footer className={clsx("w-full h-8 border-t bg-black flex items-center justify-between px-4 z-[85] shrink-0 text-[12px] font-tech overflow-hidden transition-colors duration-[2000ms]", globalColor)}>
       <div className="flex-1 flex items-center gap-2 overflow-hidden mr-4">
         <span className="shrink-0 font-bold">LOG:</span>
         <motion.span

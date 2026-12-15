@@ -8,6 +8,8 @@ import { RenderTransform } from '@/engine/ecs/components/RenderTransform';
 import { RenderEffect } from '@/engine/ecs/components/RenderEffect';
 import { MaterialFactory } from '@/engine/graphics/MaterialFactory';
 import { Query } from '@/engine/ecs/Query';
+import { MATERIAL_IDS } from '@/engine/config/AssetKeys';
+import { GameStream } from '@/engine/state/GameStream';
 import * as THREE from 'three';
 
 const axisY = new THREE.Vector3(0, 1, 0); 
@@ -31,6 +33,7 @@ export class RenderSystem implements IGameSystem {
       all: [ComponentType.Transform, ComponentType.RenderModel] 
   });
   private compositeKeyCache = new Map<string, Map<string, string>>();
+  private bossPhase3 = 0;
 
   constructor(private registry: IEntityRegistry) {}
 
@@ -50,6 +53,7 @@ export class RenderSystem implements IGameSystem {
 
   update(delta: number, time: number, alpha: number = 1.0): void {
     MaterialFactory.updateUniforms(time);
+    this.updateBossPhaseVisuals(delta);
     RenderBuffer.reset();
 
     // Use cached query
@@ -147,7 +151,23 @@ export class RenderSystem implements IGameSystem {
     }
   }
 
+  /**
+   * Phase 3 SYSTEM_MELTDOWN transform: eases the boss shader's uPhase3 uniform towards
+   * 1 while BOSS_PHASE >= 3 (fractured shell, white-hot core, molten hue shift).
+   */
+  private updateBossPhaseVisuals(delta: number) {
+    const bossMat = MaterialFactory.get(MATERIAL_IDS.BOSS_CORE);
+    const uniform = bossMat?.uniforms.uPhase3;
+    if (!uniform) return;
+    const target = GameStream.get('BOSS_PHASE') >= 3 ? 1 : 0;
+    const dt = Math.min(Math.max(delta, 0), 0.25);
+    this.bossPhase3 += (target - this.bossPhase3) * Math.min(1, dt * 2.2);
+    if (Math.abs(target - this.bossPhase3) < 0.001) this.bossPhase3 = target;
+    uniform.value = this.bossPhase3;
+  }
+
   teardown(): void {
     RenderBuffer.reset();
+    this.bossPhase3 = 0;
   }
 }

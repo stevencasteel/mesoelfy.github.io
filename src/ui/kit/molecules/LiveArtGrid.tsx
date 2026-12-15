@@ -41,7 +41,7 @@ const getNextTime = () => {
 const ArtCell = memo(({ item, isDestroyed, onClick }: { item: ArtItem | undefined; isDestroyed: boolean; onClick: (id: string, e: React.MouseEvent) => void }) => {
     const key = item ? item.uniqueId : 'empty';
     const seed = item ? (item.uniqueId.charCodeAt(0) + item.uniqueId.charCodeAt(item.uniqueId.length - 1)) : 0;
-    const duration = 1.2 + (seed % 6) * 0.1;
+    const duration = 0.6 + (seed % 6) * 0.08;
 
     return (
         <div className="relative w-full aspect-square bg-[#030706] border-transparent overflow-hidden rounded-[1px]">
@@ -63,18 +63,21 @@ const ArtCell = memo(({ item, isDestroyed, onClick }: { item: ArtItem | undefine
                         )}
                     >
                         <div className={clsx("absolute inset-0 transition-colors z-0", isDestroyed ? "bg-critical-red/5" : "bg-[#040B08] group-hover/tile:bg-primary-green/10")} />
+                        {/* The thumbnail stays mounted (just hidden) while the panel is breached, so it is
+                            already fetched + decoded and reappears instantly on SYSTEM RESTORED. */}
+                        <img
+                            src={item.thumb} alt={item.title} loading="eager" decoding="async"
+                            className={clsx(
+                                "relative z-10 w-[95%] h-[95%] object-contain pointer-events-none drop-shadow-[0_0_5px_rgba(0,0,0,0.85)] scale-110 group-hover/tile:scale-100 brightness-[0.82] saturate-[0.9] contrast-[1.08] group-hover/tile:brightness-110 group-hover/tile:saturate-100 group-hover/tile:contrast-100 transition-all duration-300 ease-out",
+                                isDestroyed ? "opacity-0" : "opacity-100"
+                            )}
+                        />
                         {!isDestroyed && (
-                            <>
-                                <img
-                                    src={item.thumb} alt={item.title} loading="lazy"
-                                    className="relative z-10 w-[95%] h-[95%] object-contain pointer-events-none drop-shadow-[0_0_5px_rgba(0,0,0,0.85)] scale-110 group-hover/tile:scale-100 brightness-[0.46] saturate-[0.65] contrast-[1.12] group-hover/tile:brightness-100 group-hover/tile:saturate-100 group-hover/tile:contrast-100 opacity-90 group-hover/tile:opacity-100 transition-all duration-300 ease-out"
-                                />
-                                {/* Dark cyber-glass combat dim scrim (clears on hover) */}
-                                <div className="absolute inset-0 z-[15] pointer-events-none bg-gradient-to-b from-[#020A07]/45 via-[#030806]/30 to-[#020A07]/55 group-hover/tile:opacity-0 transition-opacity duration-300" />
-                            </>
+                            /* Light cyber-glass scrim (clears on hover) */
+                            <div className="absolute inset-0 z-[15] pointer-events-none bg-gradient-to-b from-[#020A07]/20 via-transparent to-[#020A07]/30 group-hover/tile:opacity-0 transition-opacity duration-300" />
                         )}
                         <div className="absolute top-0 left-0 z-20">
-                            <div className={clsx("text-[8px] font-mono leading-none px-1.5 py-1 backdrop-blur-[2px] border-b border-r border-transparent transition-colors", isDestroyed ? "bg-critical-red/20 text-critical-red animate-pulse" : "bg-black/75 text-primary-green-dim group-hover/tile:text-alert-yellow")}>
+                            <div className={clsx("text-[11px] font-tech font-bold leading-none px-1.5 py-1 border-b border-r border-transparent transition-colors", isDestroyed ? "bg-critical-red/25 text-[#FF4D6D] animate-pulse" : "bg-black/80 text-primary-green-light group-hover/tile:text-alert-yellow")}>
                                 {isDestroyed ? "ERR" : item.id}
                             </div>
                         </div>
@@ -172,7 +175,7 @@ export const LiveArtGrid = () => {
         {/* Subtle dark emerald CRT scanline veil over the grid */}
         <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-2 z-30 rounded-[1px] bg-[linear-gradient(rgba(4,14,9,0)_50%,rgba(2,12,7,0.34)_50%)] bg-[length:100%_3px] shadow-[inset_0_0_22px_rgba(0,0,0,0.55)] ring-1 ring-inset ring-primary-green-dim/15"
+            className="pointer-events-none absolute inset-2 z-30 rounded-[1px] bg-[linear-gradient(rgba(4,14,9,0)_50%,rgba(2,12,7,0.2)_50%)] bg-[length:100%_3px] shadow-[inset_0_0_18px_rgba(0,0,0,0.45)] ring-1 ring-inset ring-primary-green-dim/15"
         />
     </div>
   );

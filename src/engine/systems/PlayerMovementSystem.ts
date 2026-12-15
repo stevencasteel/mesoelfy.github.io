@@ -173,9 +173,9 @@ export class PlayerMovementSystem implements IGameSystem {
       this.executePhaseDash(transform, cursor);
     }
 
-    // Mirror i-frame state onto player HealthData for ECS consumers & PlayerActor
+    // Mirror i-frame state (dash + post-hit) onto player HealthData for ECS consumers & PlayerActor
     if (health) {
-      health.invincibilityTime = this.invulnTimer;
+      health.invincibilityTime = Math.max(this.invulnTimer, GameStream.get('PLAYER_INVULN'));
     }
 
     if (isDead) return;

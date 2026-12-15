@@ -23,13 +23,13 @@ const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, on
             heightClass="h-full"
         />
         <div className="flex-1 flex items-center justify-between px-3 relative">
-            <div className="flex items-center gap-2 z-10">
-                <Icon size={12} className={clsx(text, "opacity-70")} />
-                <span className={clsx("text-[9px] font-mono font-bold tracking-widest", text)}>
+            <div className="flex items-center gap-2 z-10 shrink-0">
+                <Icon size={14} className={clsx(text, "opacity-90")} />
+                <span className={clsx("text-[12px] font-tech font-bold tracking-[0.1em]", text)}>
                     {label}
                 </span>
             </div>
-            <div className="flex gap-1 h-3 ml-4 flex-1 justify-end max-w-[120px]">
+            <div className="flex gap-1 h-3 ml-3 flex-1 justify-end max-w-[120px]">
                 {Array.from({ length: max }).map((_, i) => (
                     <div 
                         key={i} 
@@ -37,7 +37,7 @@ const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, on
                             "flex-1 h-full skew-x-[-20deg] transition-all duration-300", 
                             i < level 
                                 ? clsx(color, "shadow-[0_0_8px_currentColor] opacity-100") 
-                                : "bg-white/10 opacity-30"
+                                : "bg-white/20 opacity-60"
                         )} 
                     />
                 ))}
@@ -66,7 +66,7 @@ export const SnifferBadge = memo(({ isPanelDead, onHoverCost }: SnifferBadgeProp
         
         {/* Header */}
         <div className="flex items-center justify-between pl-1 border-l-2 border-latent-purple">
-            <h3 className="text-sm font-header font-black text-latent-purple-light tracking-widest uppercase ml-2">
+            <h3 className="text-[15px] font-header font-black text-latent-purple-light tracking-widest uppercase ml-2">
                 SNIFFER
             </h3>
             <Radar size={14} className="text-latent-purple-light opacity-70" />

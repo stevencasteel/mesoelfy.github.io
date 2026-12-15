@@ -18,6 +18,7 @@ import { ComponentType } from '@/engine/ecs/ComponentType';
 import { Faction, Tag } from '@/engine/ecs/types';
 import { VFXKey } from '@/engine/config/AssetKeys';
 import { Query } from '@/engine/ecs/Query';
+import { HealthSystem } from './HealthSystem';
 
 export class BehaviorSystem implements IGameSystem {
   private unsubs: (() => void)[] = [];
@@ -99,6 +100,8 @@ export class BehaviorSystem implements IGameSystem {
       getAllEnemies: () => this.cachedEnemies,
       getPlayerPos: () => this.cachedPlayerPos,
       damagePlayer: (dmg) => {
+        // Beams / slams / AoE respect the same i-frame window as contact & bullets
+        if (HealthSystem.isPlayerShielded()) return;
         this.events.emit(GameEvents.PLAYER_HIT, { damage: dmg });
       },
       spawnEnemy: (type, x, y) => this.spawner.spawnEnemy(type as ArchetypeID, x, y),

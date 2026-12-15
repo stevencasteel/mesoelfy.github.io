@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
-import { ExternalLink, Radio, WifiOff, BatteryWarning, SignalHigh } from 'lucide-react';
+import { useReducedMotion } from 'framer-motion';
+import { ExternalLink, WifiOff, SignalHigh } from 'lucide-react';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { useStore } from '@/engine/state/global/useStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
@@ -54,18 +55,18 @@ const StaticOverlay = ({
     <div className="absolute inset-0 cyber-static-noise opacity-30 mix-blend-screen pointer-events-none" />
     <div
       className={clsx(
-        'relative z-10 font-mono text-[10px] bg-black/85 px-2 py-1 flex items-center gap-2 border border-current',
+        'relative z-10 font-tech font-bold text-[12px] tracking-[0.12em] bg-black/85 px-2.5 py-1 flex items-center gap-2 border border-current',
         color,
         animate && 'animate-pulse'
       )}
     >
-      <Icon size={12} />
+      <Icon size={14} />
       <span>{label}</span>
     </div>
   </div>
 );
 
-const SignalScopeFeed = ({ videoId }: { videoId: string | null }) => (
+const SignalScopeFeed = ({ videoId, still }: { videoId: string | null; still: boolean }) => (
   <div className="absolute inset-0 bg-[#040807] overflow-hidden select-none pointer-events-none">
     <svg
       viewBox="0 0 240 135"
@@ -106,14 +107,16 @@ const SignalScopeFeed = ({ videoId }: { videoId: string | null }) => (
             strokeWidth="1.2"
             strokeOpacity="0.68"
           />
-          <animateTransform
-            attributeName="transform"
-            type="translate"
-            from="0 0"
-            to="-60 0"
-            dur="2.4s"
-            repeatCount="indefinite"
-          />
+          {!still && (
+            <animateTransform
+              attributeName="transform"
+              type="translate"
+              from="0 0"
+              to="-60 0"
+              dur="2.4s"
+              repeatCount="indefinite"
+            />
+          )}
         </g>
 
         {/* Primary neon-emerald waveform */}
@@ -125,37 +128,39 @@ const SignalScopeFeed = ({ videoId }: { videoId: string | null }) => (
             strokeWidth="2.1"
             strokeLinecap="round"
           />
-          <animateTransform
-            attributeName="transform"
-            type="translate"
-            from="0 0"
-            to="-144 0"
-            dur="3.1s"
-            repeatCount="indefinite"
-          />
+          {!still && (
+            <animateTransform
+              attributeName="transform"
+              type="translate"
+              from="0 0"
+              to="-144 0"
+              dur="3.1s"
+              repeatCount="indefinite"
+            />
+          )}
         </g>
       </g>
 
       {/* Signal lock crosshair reticle */}
       <circle cx="120" cy="68" r="14" fill="none" stroke="rgba(120, 246, 84, 0.32)" strokeWidth="0.8" />
       <circle cx="120" cy="68" r="2.2" fill="#78F654">
-        <animate attributeName="opacity" values="1;0.35;1" dur="1.4s" repeatCount="indefinite" />
+        {!still && <animate attributeName="opacity" values="1;0.35;1" dur="1.4s" repeatCount="indefinite" />}
       </circle>
     </svg>
 
-    <div className="absolute top-1 left-1.5 right-1.5 flex items-center justify-between text-[7.5px] font-mono tracking-wider text-[#78F654]/90">
-      <span className="bg-black/75 px-1 py-0.5 border border-primary-green-dim/30">
+    <div className="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em] text-[#9CFF7E]">
+      <span className="bg-black/80 px-1.5 py-0.5 border border-primary-green-dim/40">
         CH-01 // 60Hz // ENCRYPTED
       </span>
-      <span className="text-service-cyan/85 bg-black/75 px-1 py-0.5">LOCK</span>
+      <span className="text-service-cyan bg-black/80 px-1.5 py-0.5">LOCK</span>
     </div>
-    <div className="absolute bottom-1 left-1.5 text-[7.5px] font-mono text-primary-green-dim/90 bg-black/75 px-1">
+    <div className="absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-gray-200 bg-black/80 px-1.5 py-0.5">
       SIG:{videoId ? videoId.slice(0, 6).toUpperCase() : 'SYNC01'}
     </div>
   </div>
 );
 
-const RadarSweepFeed = ({ videoId }: { videoId: string | null }) => (
+const RadarSweepFeed = ({ videoId, still }: { videoId: string | null; still: boolean }) => (
   <div className="absolute inset-0 bg-[#040807] overflow-hidden select-none pointer-events-none flex items-center justify-center">
     {/* Subtle coordinate backdrop */}
     <div
@@ -168,10 +173,10 @@ const RadarSweepFeed = ({ videoId }: { videoId: string | null }) => (
     />
 
     {/* Radar scope disc */}
-    <div className="relative w-[104px] h-[104px] rounded-full border border-primary-green/35 bg-[#020A07]/90 overflow-hidden shadow-[0_0_16px_rgba(120,246,84,0.16)]">
+    <div className="relative w-[128px] h-[128px] rounded-full border border-primary-green/40 bg-[#020A07]/90 overflow-hidden shadow-[0_0_16px_rgba(120,246,84,0.16)]">
       {/* Rotating conic sweep */}
       <div
-        className="absolute inset-0 rounded-full animate-spin"
+        className={clsx('absolute inset-0 rounded-full', !still && 'animate-spin')}
         style={{
           animationDuration: '4.2s',
           background:
@@ -189,37 +194,37 @@ const RadarSweepFeed = ({ videoId }: { videoId: string | null }) => (
         <circle cx="50" cy="50" r="2" fill="#78F654" />
 
         {/* Radar blips */}
-        <circle cx="69" cy="31" r="2.2" fill="#78F654">
-          <animate attributeName="opacity" values="0.2;1;0.2" dur="2.1s" repeatCount="indefinite" />
+        <circle cx="69" cy="31" r="2.4" fill="#78F654">
+          {!still && <animate attributeName="opacity" values="0.3;1;0.3" dur="2.1s" repeatCount="indefinite" />}
         </circle>
         <circle cx="69" cy="31" r="5" fill="none" stroke="#78F654" strokeWidth="0.7">
-          <animate attributeName="r" values="2;7" dur="2.1s" repeatCount="indefinite" />
-          <animate attributeName="opacity" values="0.9;0" dur="2.1s" repeatCount="indefinite" />
+          {!still && <animate attributeName="r" values="2;7" dur="2.1s" repeatCount="indefinite" />}
+          {!still && <animate attributeName="opacity" values="0.9;0" dur="2.1s" repeatCount="indefinite" />}
         </circle>
 
-        <circle cx="33" cy="64" r="2" fill="#00F0FF">
-          <animate attributeName="opacity" values="1;0.25;1" dur="2.8s" repeatCount="indefinite" />
+        <circle cx="33" cy="64" r="2.2" fill="#00F0FF">
+          {!still && <animate attributeName="opacity" values="1;0.35;1" dur="2.8s" repeatCount="indefinite" />}
         </circle>
 
-        <circle cx="63" cy="67" r="1.8" fill="#FFD700">
-          <animate attributeName="opacity" values="0.25;1;0.25" dur="1.9s" repeatCount="indefinite" />
+        <circle cx="63" cy="67" r="2" fill="#FFD700">
+          {!still && <animate attributeName="opacity" values="0.35;1;0.35" dur="1.9s" repeatCount="indefinite" />}
         </circle>
       </svg>
     </div>
 
-    <div className="absolute top-1 left-1.5 right-1.5 flex items-center justify-between text-[7.5px] font-mono tracking-wider text-service-cyan/90">
-      <span className="bg-black/75 px-1 py-0.5 border border-service-cyan/30">
+    <div className="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em] text-service-cyan">
+      <span className="bg-black/80 px-1.5 py-0.5 border border-service-cyan/40">
         RADAR_SWEEP // 360°
       </span>
-      <span className="text-[#78F654] bg-black/75 px-1 py-0.5">3_BLIPS</span>
+      <span className="text-[#9CFF7E] bg-black/80 px-1.5 py-0.5">3_BLIPS</span>
     </div>
-    <div className="absolute bottom-1 left-1.5 text-[7.5px] font-mono text-primary-green-dim/95 bg-black/75 px-1">
+    <div className="absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-gray-200 bg-black/80 px-1.5 py-0.5">
       TRK:{videoId ?? 'ACQUIRING'}
     </div>
   </div>
 );
 
-const SpectrumLinkFeed = ({ videoId }: { videoId: string | null }) => {
+const SpectrumLinkFeed = ({ videoId, still }: { videoId: string | null; still: boolean }) => {
   const telemetryHash = useMemo(() => computeTelemetryHash(videoId), [videoId]);
 
   return (
@@ -253,20 +258,24 @@ const SpectrumLinkFeed = ({ videoId }: { videoId: string | null }) => {
                 height={midH}
                 rx="1"
                 fill={bar.color}
-                fillOpacity="0.72"
+                fillOpacity="0.85"
               >
-                <animate
-                  attributeName="height"
-                  values={`${bar.minH};${bar.maxH};${midH};${bar.minH}`}
-                  dur={bar.dur}
-                  repeatCount="indefinite"
-                />
-                <animate
-                  attributeName="y"
-                  values={`${minY};${maxY};${midY};${minY}`}
-                  dur={bar.dur}
-                  repeatCount="indefinite"
-                />
+                {!still && (
+                  <animate
+                    attributeName="height"
+                    values={`${bar.minH};${bar.maxH};${midH};${bar.minH}`}
+                    dur={bar.dur}
+                    repeatCount="indefinite"
+                  />
+                )}
+                {!still && (
+                  <animate
+                    attributeName="y"
+                    values={`${minY};${maxY};${midY};${minY}`}
+                    dur={bar.dur}
+                    repeatCount="indefinite"
+                  />
+                )}
               </rect>
               <rect
                 x={bar.x}
@@ -281,16 +290,16 @@ const SpectrumLinkFeed = ({ videoId }: { videoId: string | null }) => {
         })}
       </svg>
 
-      <div className="absolute top-1 left-1.5 right-1.5 flex items-center justify-between text-[7.5px] font-mono tracking-wider">
-        <span className="bg-black/75 px-1 py-0.5 border border-primary-green-dim/30 text-[#78F654]">
+      <div className="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em]">
+        <span className="bg-black/80 px-1.5 py-0.5 border border-primary-green-dim/40 text-[#9CFF7E]">
           SPECTRUM // 0x{telemetryHash}
         </span>
-        <span className="inline-flex items-center gap-1 bg-black/75 px-1 py-0.5 text-[#B8FF00]">
+        <span className="inline-flex items-center gap-1.5 bg-black/80 px-1.5 py-0.5 text-[#B8FF00]">
           <span className="w-1.5 h-1.5 rounded-full bg-[#78F654] animate-pulse" />
-          UPLINK_READY
+          UPLINK_LIVE
         </span>
       </div>
-      <div className="absolute bottom-1 left-1.5 text-[7.5px] font-mono text-service-cyan/85 bg-black/75 px-1">
+      <div className="absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-service-cyan bg-black/80 px-1.5 py-0.5">
         FFT:256 // -12dB
       </div>
     </div>
@@ -299,32 +308,29 @@ const SpectrumLinkFeed = ({ videoId }: { videoId: string | null }) => {
 
 const SLOT_LABELS = ['SIGNAL_SCOPE', 'RADAR_SWEEP', 'SPECTRUM_LINK'] as const;
 
+const SLOT_ASPECT = 'aspect-[1.95/1]';
+
 const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boolean }) => {
   const panelState = useGameStore((state) => state.panels[PanelId.VIDEO]);
   const isDead = panelState ? panelState.isDestroyed || panelState.health <= 0 : false;
   const graphicsMode = useStore((state) => state.graphicsMode);
-  const isPotato = graphicsMode === 'POTATO';
-  const { videoId, isMasked } = useHoloCycler(slotIndex, canMount && !isDead && !isPotato);
+  const reducedMotion = useReducedMotion() ?? false;
+  // POTATO / reduced motion keep the procedural feeds visible, just frozen.
+  const still = graphicsMode === 'POTATO' || reducedMotion;
+  const { videoId, isRetuning } = useHoloCycler(slotIndex, canMount && !isDead);
 
   if (isDead) {
     return (
-      <div className="relative w-full aspect-video min-h-[140px] md:min-h-0 border border-critical-red/30 bg-[#040807]">
-        <StaticOverlay label="SIGNAL_LOST" icon={WifiOff} color="text-critical-red" animate />
-      </div>
-    );
-  }
-  if (isPotato) {
-    return (
-      <div className="relative w-full aspect-video min-h-[140px] md:min-h-0 border border-alert-yellow/30 bg-[#040807]">
-        <StaticOverlay label="POWER_SAVE_MODE" icon={BatteryWarning} color="text-alert-yellow" />
+      <div className={clsx('relative w-full min-h-[120px] md:min-h-0 border border-critical-red/40 bg-[#040807]', SLOT_ASPECT)}>
+        <StaticOverlay label="SIGNAL_LOST" icon={WifiOff} color="text-[#FF4D6D]" animate />
       </div>
     );
   }
   if (!canMount) {
     return (
-      <div className="relative w-full aspect-video min-h-[140px] md:min-h-0 border border-primary-green/20 bg-[#040807]">
-        <div className="absolute inset-0 flex items-center justify-center text-[9px] font-mono text-primary-green/60 animate-pulse">
-          INITIALIZING...
+      <div className={clsx('relative w-full min-h-[120px] md:min-h-0 border border-primary-green/25 bg-[#040807]', SLOT_ASPECT)}>
+        <div className="absolute inset-0 flex items-center justify-center text-[11px] font-tech font-bold tracking-[0.14em] text-primary-green-light/80 animate-pulse">
+          LINKING CAM_0{slotIndex + 1}…
         </div>
       </div>
     );
@@ -332,40 +338,37 @@ const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boole
 
   return (
     <div
-      className="relative w-full aspect-video min-h-[140px] md:min-h-0 border border-primary-green-dim/35 bg-[#040807] overflow-hidden group/video hover:border-alert-yellow hover:shadow-[0_0_15px_rgba(234,231,71,0.3)] transition-all"
+      className={clsx(
+        'relative w-full min-h-[120px] md:min-h-0 border border-primary-green-dim/40 bg-[#040807] overflow-hidden group/video hover:border-alert-yellow hover:shadow-[0_0_15px_rgba(234,231,71,0.3)] transition-all',
+        SLOT_ASPECT
+      )}
       onMouseEnter={(e) => AudioSystem.playHover(getPan(e))}
     >
       <div className="absolute inset-0 z-10">
-        {slotIndex === 0 && <SignalScopeFeed videoId={videoId} />}
-        {slotIndex === 1 && <RadarSweepFeed videoId={videoId} />}
-        {slotIndex === 2 && <SpectrumLinkFeed videoId={videoId} />}
+        {slotIndex === 0 && <SignalScopeFeed videoId={videoId} still={still} />}
+        {slotIndex === 1 && <RadarSweepFeed videoId={videoId} still={still} />}
+        {slotIndex === 2 && <SpectrumLinkFeed videoId={videoId} still={still} />}
       </div>
 
-      {/* Subtle CRT scanline & dark-obsidian vignette */}
-      <div className="absolute inset-0 z-30 pointer-events-none bg-[linear-gradient(rgba(0,0,0,0)_50%,rgba(0,0,0,0.28)_50%)] bg-[length:100%_3px] shadow-[inset_0_0_20px_rgba(0,0,0,0.65)]" />
+      {/* Subtle CRT scanlines & vignette */}
+      <div className="absolute inset-0 z-30 pointer-events-none bg-[linear-gradient(rgba(0,0,0,0)_50%,rgba(0,0,0,0.22)_50%)] bg-[length:100%_3px] shadow-[inset_0_0_18px_rgba(0,0,0,0.55)]" />
 
-      {/* Uplink mask or hover external-link CTA */}
-      <div
-        className={clsx(
-          'absolute inset-0 z-40 transition-all duration-500 flex items-center justify-center pointer-events-none',
-          isMasked
-            ? 'opacity-100 bg-[#040807]/85'
-            : 'opacity-0 group-hover/video:opacity-100 bg-black/55'
-        )}
-      >
-        {isMasked ? (
-          <div className="flex flex-col items-center">
-            <Radio className="text-primary-green animate-pulse w-5 h-5 mb-1.5" />
-            <span className="text-[9px] font-mono text-primary-green animate-pulse tracking-wider">
-              SYNCING_{SLOT_LABELS[slotIndex] ?? 'FEED'}...
-            </span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 text-alert-yellow font-mono font-bold text-xs bg-black/85 px-3 py-1 border border-alert-yellow rounded-sm pointer-events-auto shadow-[0_0_10px_rgba(234,231,71,0.3)]">
-            <span>OPEN_SOURCE</span>
-            <ExternalLink size={12} />
-          </div>
-        )}
+      {/* Source rotation: brief non-blocking glitch accent (the feed stays live underneath) */}
+      {isRetuning && (
+        <div className="absolute inset-0 z-[35] pointer-events-none">
+          <div className="absolute inset-x-0 top-[38%] h-[14%] bg-primary-green/15 mix-blend-screen border-y border-primary-green/40" />
+          <span className="absolute top-1.5 right-1.5 text-[10.5px] font-tech font-bold tracking-[0.1em] text-alert-yellow bg-black/85 px-1.5 py-0.5 border border-alert-yellow/50">
+            RETUNE // CH_0{slotIndex + 1}
+          </span>
+        </div>
+      )}
+
+      {/* Hover external-link CTA */}
+      <div className="absolute inset-0 z-40 transition-opacity duration-300 flex items-center justify-center pointer-events-none opacity-0 group-hover/video:opacity-100 bg-black/55">
+        <div className="flex items-center gap-2 text-alert-yellow font-mono font-bold text-xs bg-black/85 px-3 py-1 border border-alert-yellow rounded-sm pointer-events-auto shadow-[0_0_10px_rgba(234,231,71,0.3)]">
+          <span>OPEN_SOURCE</span>
+          <ExternalLink size={12} />
+        </div>
       </div>
 
       {videoId && (
@@ -379,8 +382,8 @@ const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boole
         />
       )}
 
-      <div className="absolute bottom-1 right-1 z-[60] text-[8px] text-primary-green font-mono bg-black/85 px-1.5 py-0.5 border border-primary-green-dim/25 pointer-events-none group-hover/video:text-alert-yellow group-hover/video:border-alert-yellow/50 transition-colors flex items-center gap-1">
-        <SignalHigh size={8} /> CAM_0{slotIndex + 1}
+      <div className="absolute bottom-1.5 right-1.5 z-[60] text-[10.5px] font-tech font-bold tracking-[0.08em] text-primary-green-light bg-black/85 px-1.5 py-0.5 border border-primary-green-dim/40 pointer-events-none group-hover/video:text-alert-yellow group-hover/video:border-alert-yellow/50 transition-colors flex items-center gap-1">
+        <SignalHigh size={10} /> CAM_0{slotIndex + 1}
       </div>
     </div>
   );
@@ -392,9 +395,9 @@ export const HoloCommLog = () => {
 
   useEffect(() => {
     if (bootState !== 'active') return;
-    const t1 = setTimeout(() => setMountStage(1), 100);
-    const t2 = setTimeout(() => setMountStage(2), 500);
-    const t3 = setTimeout(() => setMountStage(3), 900);
+    const t1 = setTimeout(() => setMountStage(1), 60);
+    const t2 = setTimeout(() => setMountStage(2), 180);
+    const t3 = setTimeout(() => setMountStage(3), 300);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);

@@ -20,14 +20,14 @@ export const IdentityFooter = ({ isPanelDead }: IdentityFooterProps) => {
       <button 
         onClick={(e) => handleClick('about', e)} 
         onMouseEnter={(e) => !isPanelDead && AudioSystem.playHover(getPan(e))}
-        className="py-3 bg-black/80 hover:bg-primary-green hover:text-black text-primary-green text-[10px] font-bold font-header uppercase transition-colors tracking-widest"
+        className="py-2.5 bg-black/80 hover:bg-primary-green hover:text-black text-primary-green-light text-[12px] font-black font-header uppercase transition-colors tracking-widest"
       >
         About_Me
       </button>
       <button 
         onClick={(e) => handleClick('contact', e)} 
         onMouseEnter={(e) => !isPanelDead && AudioSystem.playHover(getPan(e))}
-        className="py-3 bg-black/80 hover:bg-alert-yellow hover:text-black text-alert-yellow text-[10px] font-bold font-header uppercase transition-colors tracking-widest"
+        className="py-2.5 bg-black/80 hover:bg-alert-yellow hover:text-black text-alert-yellow text-[12px] font-black font-header uppercase transition-colors tracking-widest"
       >
         Contact_Link
       </button>

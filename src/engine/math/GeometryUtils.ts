@@ -360,7 +360,66 @@ export const createBossOverlord = () => {
     parts.push(fin);
   }
 
-  return mergeGeometries(parts);
+  return addShardPlates(mergeGeometries(parts));
+};
+
+/**
+ * Tags every triangle with the centroid + seed of the armour "plate" it belongs to
+ * (`aShard` = vec4(plateCenter.xyz, seed)). Triangles are clustered by polar sector
+ * and radial band so whole plates move together when the boss shader fractures the
+ * shell in phase 3 (cracks open between plates, the reactor core shows through).
+ */
+const addShardPlates = (geometry: THREE.BufferGeometry, sectors = 14, bandSize = 0.26) => {
+  const pos = geometry.attributes.position as THREE.BufferAttribute;
+  const triCount = Math.floor(pos.count / 3);
+  const triCluster = new Int32Array(triCount);
+  const clusterIds = new Map<number, number>();
+  const sums: number[] = [];
+
+  for (let t = 0; t < triCount; t++) {
+    const i = t * 3;
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+    const cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+    const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+    const r = Math.hypot(cx, cy, cz);
+    const angle = Math.atan2(cy, cx) + Math.PI;
+    const sector = Math.min(sectors - 1, Math.floor((angle / (Math.PI * 2)) * sectors));
+    const band = Math.floor(r / bandSize);
+    const side = cz >= 0 ? 1 : 0;
+    const key = (band * sectors + sector) * 2 + side;
+    let id = clusterIds.get(key);
+    if (id === undefined) {
+      id = clusterIds.size;
+      clusterIds.set(key, id);
+      sums.push(0, 0, 0, 0);
+    }
+    triCluster[t] = id;
+    sums[id * 4] += cx;
+    sums[id * 4 + 1] += cy;
+    sums[id * 4 + 2] += cz;
+    sums[id * 4 + 3] += 1;
+  }
+
+  const shard = new Float32Array(pos.count * 4);
+  for (let t = 0; t < triCount; t++) {
+    const id = triCluster[t];
+    const n = Math.max(1, sums[id * 4 + 3]);
+    const px = sums[id * 4] / n;
+    const py = sums[id * 4 + 1] / n;
+    const pz = sums[id * 4 + 2] / n;
+    const h = Math.sin((id + 1) * 12.9898) * 43758.5453;
+    const seed = h - Math.floor(h);
+    for (let v = 0; v < 3; v++) {
+      const o = (t * 3 + v) * 4;
+      shard[o] = px;
+      shard[o + 1] = py;
+      shard[o + 2] = pz;
+      shard[o + 3] = seed;
+    }
+  }
+
+  geometry.setAttribute('aShard', new THREE.BufferAttribute(shard, 4));
+  return geometry;
 };
 
 export const getNearestPointOnRect = (x: number, y: number, rect: WorldRect) => {

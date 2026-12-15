@@ -1,14 +1,15 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
-import { LOG_DATA } from '../data/bootLogs';
-import { BOOT_SEQUENCE } from '@/engine/config/BootConfig';
+import { LOG_DATA, BOOT_STEP_TIMES, BOOT_COMPLETION_DELAY } from '../data/bootLogs';
 
 interface UseBootSequenceProps {
   onComplete: () => void;
   onBreachStart: () => void;
 }
+
+const FINAL_STEP = BOOT_STEP_TIMES.length - 1;
 
 const isEmbeddedIframe = () => {
   if (typeof window === 'undefined') return false;
@@ -21,47 +22,33 @@ const isEmbeddedIframe = () => {
 
 export const useBootSequence = ({ onComplete, onBreachStart }: UseBootSequenceProps) => {
   const [embedded] = useState(() => isEmbeddedIframe());
-  const [step, setStep] = useState(() => (isEmbeddedIframe() ? 6 : 0));
+  const [step, setStep] = useState(() => (isEmbeddedIframe() ? FINAL_STEP : 0));
   const [isBreaching, setIsBreaching] = useState(false);
-  const [showGpuPanel, setShowGpuPanel] = useState(() => isEmbeddedIframe());
+  const breachingRef = useRef(false);
 
+  // Mirror each narrative step into the global boot log (favicon / document title state).
   useEffect(() => {
-    if (LOG_DATA[step]) {
-      GameEventBus.emit(GameEvents.BOOT_LOG, { message: LOG_DATA[step].text });
-    }
+    const line = LOG_DATA[step];
+    if (line) GameEventBus.emit(GameEvents.BOOT_LOG, { message: line.text });
+    if (step === FINAL_STEP && !embedded) AudioSystem.playSound('ui_menu_open');
+  }, [step, embedded]);
 
-    if (step >= 6 && !showGpuPanel) {
-      const timer = setTimeout(() => {
-        setShowGpuPanel(true);
-        AudioSystem.playSound('ui_menu_open');
-      }, embedded ? 100 : 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [step, showGpuPanel, embedded]);
-
+  // Fast, fixed narrative timeline: fully resolved ~3.4s after mount.
   useEffect(() => {
     if (embedded) return;
-    const { TIMINGS } = BOOT_SEQUENCE;
-    const sequence = [
-      { t: TIMINGS.INIT, step: 1 },
-      { t: TIMINGS.LINK, step: 2 },
-      { t: TIMINGS.SECURITY_CHECK, step: 3 },
-      { t: TIMINGS.BYPASS, step: 4 },
-      { t: TIMINGS.DECRYPT, step: 5 },
-      { t: TIMINGS.READY, step: 6 },
-    ];
-
-    const timeouts = sequence.map(({ t, step: s }) =>
-      setTimeout(() => {
-        if (!isBreaching) setStep(s);
-      }, t)
+    const timeouts = BOOT_STEP_TIMES.map((t, s) =>
+      s === 0
+        ? null
+        : setTimeout(() => {
+            if (!breachingRef.current) setStep((prev) => (prev < s ? s : prev));
+          }, t)
     );
-
-    return () => timeouts.forEach(clearTimeout);
-  }, [isBreaching, embedded]);
+    return () => timeouts.forEach((t) => t && clearTimeout(t));
+  }, [embedded]);
 
   const handleInitialize = useCallback(() => {
-    if (isBreaching) return;
+    if (breachingRef.current) return;
+    breachingRef.current = true;
     setIsBreaching(true);
     onBreachStart();
 
@@ -69,19 +56,17 @@ export const useBootSequence = ({ onComplete, onBreachStart }: UseBootSequencePr
     AudioSystem.playBootSequence();
     AudioSystem.startMusic();
 
-    setStep(6);
-    setTimeout(onComplete, BOOT_SEQUENCE.COMPLETION_DELAY);
-  }, [isBreaching, onBreachStart, onComplete]);
+    setStep(FINAL_STEP);
+    // Intentionally not cleared on unmount: the hand-off must complete even if the boot
+    // screen is torn down mid-transition (e.g. viewport gate toggling).
+    setTimeout(onComplete, BOOT_COMPLETION_DELAY);
+  }, [onBreachStart, onComplete]);
 
   return {
     step,
     isBreaching,
-    showGpuPanel,
+    isReady: step >= FINAL_STEP,
     handleInitialize,
     logsToShow: LOG_DATA.slice(0, step + 1),
-    showMatrix: step >= 1,
-    showPayloadWindow: step >= 2,
-    showWarningBox: step >= 3,
-    showButton: step >= 6,
   };
 };

@@ -129,7 +129,7 @@ export class EngineFactory {
     register(timeSystem, SystemPhase.INPUT, 'TimeSystem');
     register(inputSystem, SystemPhase.INPUT);
     register(interactionSystem, SystemPhase.INPUT, 'InteractionSystem');
-    register(movementSystem, SystemPhase.INPUT);
+    register(movementSystem, SystemPhase.INPUT, 'PlayerMovementSystem');
 
     register(panelSystem, SystemPhase.LOGIC, 'PanelRegistrySystem');
     register(panelBuffSystem, SystemPhase.LOGIC, 'PanelBuffSystem');
@@ -138,8 +138,8 @@ export class EngineFactory {
     register(waveSystem, SystemPhase.LOGIC, 'WaveSystem');
     register(structureSystem, SystemPhase.LOGIC);
     register(behaviorSystem, SystemPhase.LOGIC); 
-    register(weaponSystem, SystemPhase.LOGIC);   
-    register(abilitySystem, SystemPhase.LOGIC); // NEW
+    register(weaponSystem, SystemPhase.LOGIC, 'WeaponSystem');
+    register(abilitySystem, SystemPhase.LOGIC, 'PlayerAbilitySystem');
 
     register(physicsSystem, SystemPhase.PHYSICS, 'PhysicsSystem');
     register(orbitalSystem, SystemPhase.PHYSICS);

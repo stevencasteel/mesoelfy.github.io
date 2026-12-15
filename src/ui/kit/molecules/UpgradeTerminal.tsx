@@ -77,13 +77,13 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
   );
 
   return (
-    <div className="flex flex-col gap-4 pb-4">
+    <div className="flex flex-col gap-3.5 pb-3">
       <AnimatePresence mode="wait">
         <motion.div
           key="badges"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-3.5"
         >
           <SpitterBadge isPanelDead={isPanelDead} onHoverCost={onHoverCost} />
           <SnifferBadge isPanelDead={isPanelDead} onHoverCost={onHoverCost} />
@@ -96,7 +96,7 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
             )}
           >
             <div className="flex items-center justify-between pl-1 border-l-2 border-service-cyan">
-              <h3 className="text-sm font-header font-black text-service-cyan tracking-widest uppercase ml-2">
+              <h3 className="text-[15px] font-header font-black text-service-cyan tracking-widest uppercase ml-2">
                 TACTICAL
               </h3>
               <Orbit size={14} className="text-service-cyan opacity-60" aria-hidden="true" />
@@ -133,7 +133,7 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
                       mod.focusRing,
                       canAfford
                         ? clsx('cursor-pointer', mod.accentBorder, mod.accentText, mod.accentBgHover, mod.accentGlow)
-                        : 'cursor-not-allowed border-white/10 text-gray-400 opacity-50 grayscale'
+                        : 'cursor-not-allowed border-white/15 text-gray-300 opacity-70 grayscale'
                     )}
                   >
                     <div className="flex items-center gap-1.5 min-w-0 relative z-10">
@@ -145,10 +145,10 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
                         )}
                       </div>
                       <div className="flex flex-col leading-tight">
-                        <span className="text-[11px] font-header font-black tracking-wider whitespace-nowrap">
+                        <span className="text-[13px] font-header font-black tracking-wider whitespace-nowrap">
                           {mod.name}
                         </span>
-                        <span className="text-[8px] font-mono tracking-wider opacity-75 group-hover:opacity-90 whitespace-nowrap">
+                        <span className="text-[10px] font-tech font-bold tracking-wider opacity-85 group-hover:opacity-100 whitespace-nowrap">
                           {mod.subtitle}
                         </span>
                       </div>
@@ -156,7 +156,7 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
 
                     <span
                       className={clsx(
-                        'relative z-10 shrink-0 px-1.5 py-0.5 text-[9px] font-mono font-bold tabular-nums rounded-[2px] border leading-none whitespace-nowrap transition-colors duration-200',
+                        'relative z-10 shrink-0 px-1.5 py-1 text-[11px] font-tech font-bold tabular-nums rounded-[2px] border leading-none whitespace-nowrap transition-colors duration-200',
                         canAfford
                           ? 'border-current/50 bg-black/50 group-hover:bg-black/20 group-hover:border-black/40'
                           : 'border-white/10 bg-black/40 text-gray-400'

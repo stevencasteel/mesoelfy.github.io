@@ -129,6 +129,15 @@ export class InputSystem implements IGameSystem, IInputService {
     return true;
   }
 
+  /** Programmatic equivalents of Space / KeyQ (touch UI buttons, tests). */
+  public requestDash(): void {
+    this.dashRequested = true;
+  }
+
+  public requestOverdrive(): void {
+    this.overdriveRequested = true;
+  }
+
   public consumeOverdriveRequest(): boolean {
     if (!this.overdriveRequested) return false;
     this.overdriveRequested = false;

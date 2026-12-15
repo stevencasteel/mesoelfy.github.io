@@ -72,15 +72,15 @@ export const BreachOverlay = ({ progress, isVideo, showInteractive, isRepairing 
               </div>
               {showStatusBar && (
                   <div className="flex flex-col items-center text-center gap-2">
-                      <div className={clsx("px-4 py-1 backdrop-blur-md border transition-colors duration-300", isActive ? "bg-latent-purple/10 border-latent-purple/50" : "bg-critical-red/10 border-critical-red/50")}>
-                          <span className={clsx("text-xs font-header font-black tracking-[0.2em] transition-colors duration-200 drop-shadow-sm", isActive ? "text-[#E0B0FF]" : "text-critical-red group-hover:text-latent-purple")}>
+                      <div className={clsx("px-4 py-1.5 bg-black/80 border transition-colors duration-300", isActive ? "border-latent-purple/70" : "border-critical-red/70")}>
+                          <span className={clsx("text-base font-header font-black tracking-[0.2em] transition-colors duration-200 meso-hud-text-shadow", isActive ? "text-[#E0B0FF]" : "text-critical-red group-hover:text-latent-purple")}>
                               {isActive ? "REBOOTING..." : "HOLD TO REBOOT"}
                           </span>
                       </div>
-                      <div className="w-48 bg-gray-900/80 h-2 rounded-full overflow-hidden border border-gray-700 shadow-lg relative">
+                      <div className="w-56 bg-gray-900/80 h-3 rounded-full overflow-hidden border border-gray-700 shadow-lg relative">
                           <motion.div className="h-full bg-gradient-to-r from-[#2a0a2e] via-latent-purple to-[#E0B0FF]" initial={{ width: "0%" }} animate={{ width: `${safeProgress}%` }} transition={{ type: "tween", duration: 0.1 }} />
                       </div>
-                      <div className="flex justify-between w-full text-[9px] font-mono font-bold">
+                      <div className="flex justify-between w-full text-[13px] font-tech font-bold meso-hud-text-shadow">
                           <span className={clsx("transition-colors duration-200", isActive ? "text-[#E0B0FF]" : "text-critical-red")}>INTEGRITY: {Math.floor(safeProgress)}%</span>
                           <span className={clsx("transition-all duration-300", isActive ? "opacity-100 text-[#E0B0FF]" : "opacity-0 text-[#2a0a2e]")}>ACTIVE...</span>
                       </div>

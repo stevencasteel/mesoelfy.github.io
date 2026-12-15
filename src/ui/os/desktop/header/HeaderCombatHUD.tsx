@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback, memo } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, memo } from 'react';
 import { clsx } from 'clsx';
 import { motion } from 'framer-motion';
-import { Zap, Wind, Flame, Layers } from 'lucide-react';
+import { Zap, Wind, Flame } from 'lucide-react';
 import { GameStream } from '@/engine/state/GameStream';
 import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { getPan } from '@/engine/audio/AudioUtils';
+import { HullChip } from './HullChip';
 
 interface HeaderCombatHUDProps {
   isZenMode?: boolean;
@@ -44,7 +45,6 @@ const getComboStyle = (combo: number) => {
 };
 
 export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-white/10', slowTransition = '' }: HeaderCombatHUDProps) => {
-  const [sector, setSector] = useState<number>(() => Math.max(1, Math.floor(GameStream.get('SECTOR') || 1)));
   const [combo, setCombo] = useState<number>(() => Math.max(1, Math.floor(GameStream.get('COMBO') || 1)));
   const [overdrivePct, setOverdrivePct] = useState<number>(() => Math.max(0, Math.min(100, Math.floor(GameStream.get('OVERDRIVE') || 0))));
   const [overdriveActive, setOverdriveActive] = useState<boolean>(() => GameStream.get('OVERDRIVE_ACTIVE') > 0);
@@ -54,13 +54,9 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
   const dashStatusRef = useRef<HTMLSpanElement>(null);
   const dashPeakRef = useRef<number>(1);
   const overdriveBarRef = useRef<HTMLDivElement>(null);
+  const overdriveTimeRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    const unsubSector = GameStream.subscribe('SECTOR', (val) => {
-      const next = Math.max(1, Math.floor(val || 1));
-      setSector((prev) => (prev === next ? prev : next));
-    });
-
     const unsubCombo = GameStream.subscribe('COMBO', (val) => {
       const next = Math.max(1, Math.floor(val || 1));
       setCombo((prev) => (prev === next ? prev : next));
@@ -70,6 +66,9 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
       const clamped = Math.max(0, Math.min(100, val || 0));
       if (overdriveBarRef.current) {
         overdriveBarRef.current.style.width = `${clamped}%`;
+      }
+      if (overdriveTimeRef.current && GameStream.get('OVERDRIVE_ACTIVE') > 0) {
+        overdriveTimeRef.current.textContent = `${((clamped / 100) * OVERDRIVE_DURATION).toFixed(1)}s`;
       }
       const rounded = Math.floor(clamped);
       setOverdrivePct((prev) => (prev === rounded ? prev : rounded));
@@ -111,7 +110,6 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
     });
 
     return () => {
-      unsubSector();
       unsubCombo();
       unsubOverdrive();
       unsubOverdriveActive();
@@ -119,10 +117,18 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
     };
   }, []);
 
+  // Paint the live countdown as soon as the timer span mounts (stream ticks keep it exact after).
+  useLayoutEffect(() => {
+    if (!overdriveActive || !overdriveTimeRef.current) return;
+    const pct = Math.max(0, Math.min(100, GameStream.get('OVERDRIVE') || 0));
+    overdriveTimeRef.current.textContent = `${((pct / 100) * OVERDRIVE_DURATION).toFixed(1)}s`;
+  }, [overdriveActive]);
+
   const handleActivateOverdrive = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
     const charge = GameStream.get('OVERDRIVE');
     const isActive = GameStream.get('OVERDRIVE_ACTIVE') > 0;
-    if (isActive || charge < 100) {
+    const isDead = GameStream.get('PLAYER_HEALTH') <= 0;
+    if (isActive || isDead || charge < 100) {
       AudioSystem.playSound('ui_error', getPan(e));
       return;
     }
@@ -134,7 +140,6 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
 
   const isOverdriveReady = overdrivePct >= 100 && !overdriveActive;
   const comboStyle = getComboStyle(combo);
-  const sectorLabel = `SEC ${String(sector).padStart(2, '0')}`;
 
   return (
     <div
@@ -148,14 +153,8 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
           : borderColor
       )}
     >
-      {/* SECTOR BADGE */}
-      <div
-        title={`Current Sector: ${sector}`}
-        className="flex items-center gap-1 h-7 px-2 rounded-sm bg-white/[0.04] border border-white/10 text-primary-green-light font-mono text-[10px] font-bold tracking-widest whitespace-nowrap shrink-0"
-      >
-        <Layers size={11} className="text-primary-green opacity-80 shrink-0" aria-hidden="true" />
-        <span className="tabular-nums">{sectorLabel}</span>
-      </div>
+      {/* PLAYER HULL (HP) */}
+      <HullChip />
 
       {/* DYNAMIC COMBO BADGE */}
       <motion.div
@@ -165,20 +164,20 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
         transition={{ type: 'spring', stiffness: 480, damping: 24 }}
         title={`Combo Multiplier: x${combo}`}
         className={clsx(
-          'flex items-center gap-1 h-7 px-2 rounded-sm border font-mono text-[10px] font-bold tracking-wider whitespace-nowrap shrink-0 transition-colors duration-200',
+          'flex items-center gap-1 h-7 px-2 rounded-sm border font-tech text-[11px] font-bold tracking-wider whitespace-nowrap shrink-0 transition-colors duration-200',
           comboStyle.container
         )}
       >
         <Flame size={11} className={clsx('shrink-0', comboStyle.accent)} aria-hidden="true" />
-        <span className="tabular-nums font-header font-black text-[11px] leading-none">x{combo}</span>
-        <span className="hidden xl:inline text-[9px] tracking-widest opacity-85">COMBO</span>
+        <span className="tabular-nums font-header font-black text-[13px] leading-none">x{combo}</span>
+        <span className="hidden xl:inline text-[10px] tracking-widest opacity-90">COMBO</span>
       </motion.div>
 
       {/* DASH [SPACE] PILL */}
       <div
         title={dashReady ? 'Phase Dash Ready (SPACE)' : 'Phase Dash Recharging'}
         className={clsx(
-          'hidden lg:flex relative items-center gap-1.5 h-7 px-2 rounded-sm border overflow-hidden font-mono text-[10px] font-bold tracking-wider whitespace-nowrap shrink-0 transition-colors duration-200',
+          'hidden 2xl:flex relative items-center gap-1.5 h-7 px-2 rounded-sm border overflow-hidden font-tech text-[11px] font-bold tracking-wider whitespace-nowrap shrink-0 transition-colors duration-200',
           dashReady
             ? 'border-service-cyan/55 bg-service-cyan/10 text-service-cyan shadow-[0_0_8px_rgba(0,240,255,0.22)]'
             : 'border-white/15 bg-black/70 text-gray-400'
@@ -197,7 +196,7 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
         <span
           ref={dashStatusRef}
           className={clsx(
-            'relative z-10 text-[9px] tabular-nums px-1 py-0.5 rounded-[2px] border leading-none',
+            'relative z-10 text-[10px] tabular-nums px-1 py-0.5 rounded-[2px] border leading-none',
             dashReady
               ? 'border-service-cyan/40 bg-black/50 text-service-cyan'
               : 'border-white/10 bg-black/60 text-gray-300'
@@ -256,7 +255,7 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
             : undefined
         }
         className={clsx(
-          'relative flex items-center gap-1.5 h-7 px-2.5 rounded-sm border overflow-hidden font-mono text-[10px] font-bold tracking-wider whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD700]',
+          'relative flex items-center gap-1.5 h-7 px-2.5 rounded-sm border overflow-hidden font-tech text-[11px] font-bold tracking-wider whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD700]',
           overdriveActive
             ? 'border-[#FFD700] bg-gradient-to-r from-[#FFD700]/30 via-[#00F0FF]/25 to-[#FFD700]/30 text-white cursor-default'
             : isOverdriveReady
@@ -291,7 +290,7 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
 
         <span
           className={clsx(
-            'relative z-10 text-[9px] tabular-nums px-1 py-0.5 rounded-[2px] border leading-none',
+            'relative z-10 text-[10px] tabular-nums px-1 py-0.5 rounded-[2px] border leading-none',
             overdriveActive
               ? 'border-[#00F0FF]/70 bg-black/60 text-[#00F0FF]'
               : isOverdriveReady
@@ -299,7 +298,9 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
                 : 'border-white/10 bg-black/60 text-gray-300'
           )}
         >
-          {overdriveActive ? 'LIVE' : isOverdriveReady ? '[Q]' : `${overdrivePct}%`}
+          {overdriveActive ? (
+            <span ref={overdriveTimeRef} className="inline-block min-w-[30px] text-right text-white" />
+          ) : isOverdriveReady ? '[Q]' : `${overdrivePct}%`}
         </span>
       </motion.button>
     </div>

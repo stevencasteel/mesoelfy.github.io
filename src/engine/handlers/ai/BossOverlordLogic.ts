@@ -16,77 +16,223 @@ import { PanelId } from '@/engine/config/PanelConfig';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { GameStream } from '@/engine/state/GameStream';
 import { PALETTE } from '@/engine/config/Palette';
-import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
+import { TelegraphBuffer, BeamTelegraph, RingTelegraph, LaneTelegraph } from '@/engine/graphics/TelegraphBuffer';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 import { pointToSegmentDist, segmentIntersectsRect } from './SplicerLogic';
 
+/**
+ * OVERLORD_CORE — 3-phase sector boss.
+ *
+ * Bullet language: every volley is a readable geometric figure.
+ *   Phase I   KERNEL_AWAKENING : slow rotating rings + aimed 5-shot fans.
+ *   Phase II  OVERLOAD_PROTOCOL: counter-rotating double spiral, twin aimed lasers, telegraphed dash slam.
+ *   Phase III SYSTEM_MELTDOWN  : rotating 4-way laser cross on a telegraph -> fire -> rest cycle,
+ *                                alternating ring bursts + spiral arms streaming between the beams.
+ *
+ * Laser contract: every beam spends >= 0.6s in 'locking'/'locked' before it may enter 'firing'.
+ */
+
 const spawnPhase = new SpawnPhase();
 
-const BOSS_PHASE_LABELS: Record<1 | 2 | 3, string> = {
+export const BOSS_PHASE_LABELS: Record<1 | 2 | 3, string> = {
   1: 'PHASE I // KERNEL_AWAKENING',
   2: 'PHASE II // OVERLOAD_PROTOCOL',
   3: 'PHASE III // SYSTEM_MELTDOWN',
 };
 
 const TWO_PI = Math.PI * 2;
+const HALF_PI = Math.PI * 0.5;
+const BEAM_LENGTH = 46.0;
+
+// --- Phase I tuning ---
+const P1_RING_INTERVAL = 1.15;
+const P1_RING_COUNT = 14;
+const P1_RING_SPEED = 5.0;
+const P1_RING_ROTATE_STEP = 0.16; // rad per ring => visibly rotating interleaved rings
+const P1_FAN_INTERVAL = 2.3;
+const P1_FAN_COUNT = 5;
+const P1_FAN_SPREAD = 0.2;
+const P1_FAN_SPEED = 8.0;
+
+// --- Phase II tuning ---
+const P2_SPIRAL_INTERVAL = 0.2;
+const P2_SPIRAL_SPEED = 5.6;
+const P2_SPIRAL_STEP = 0.3; // rad per volley
+const P2_TWIN_LOCKING = 0.5;
+const P2_TWIN_LOCKED = 0.38;
+const P2_TWIN_FIRE = 0.34;
+const P2_TWIN_SPREAD = 0.36;
+
+// --- Phase III tuning ---
+// Meltdown rhythm: a relentless 1.7s cycle. locking + locked = 0.65s >= 0.6s telegraph contract;
+// the short rest is the breath between sweeps (the next cross arrives rotated 45 degrees).
+const P3_LOCKING = 0.35;
+const P3_LOCKED = 0.3;
+const P3_FIRING = 0.85;
+const P3_REST = 0.2;
+const P3_BEAM_SPIN = 0.42; // rad/s, constant through the whole cycle so the telegraph is honest
+const P3_BEAM_HALF_WIDTH = 0.7;
+const P3_RING_INTERVAL = 1.4;
+const P3_RING_COUNT = 14;
+const P3_RING_SPEED = 4.8;
+const P3_ARM_INTERVAL = 0.32;
+const P3_ARM_SPEED = 6.2;
+
+// Damage (post-hit i-frames gate repeats; see HealthSystem)
+const ORB_DAMAGE = 2;
+const SOLID_ORB_DAMAGE = 3;
+const BEAM_PLAYER_DAMAGE = 4;
+const BEAM_PANEL_DAMAGE = 8;
+const SLAM_DAMAGE = 4;
+
+// Phase III cycle stage ids (stored in treeState.p3Stage)
+const P3_STAGE_LOCKING = 0;
+const P3_STAGE_LOCKED = 1;
+const P3_STAGE_FIRING = 2;
+const P3_STAGE_REST = 3;
+
+// ---------------------------------------------------------------------------
+// Zero-allocation telegraph pools. TelegraphBuffer is cleared every fixed tick by BehaviorSystem
+// (beams/lanes) and WaveSystem (rings); there is a single Overlord, so recycling a small pool per
+// tick is safe and keeps the per-frame hot path allocation-free.
+// ---------------------------------------------------------------------------
+const BEAM_POOL: BeamTelegraph[] = Array.from({ length: 8 }, () => ({
+  x1: 0, y1: 0, x2: 0, y2: 0, width: 0, color: '#FFFFFF', opacity: 0, phase: 'locking' as const,
+}));
+const RING_POOL: RingTelegraph[] = Array.from({ length: 4 }, () => ({
+  x: 0, y: 0, radius: 0, progress: 0, color: '#FFFFFF', opacity: 0,
+}));
+const LANE_POOL: LaneTelegraph[] = Array.from({ length: 2 }, () => ({
+  x1: 0, y1: 0, x2: 0, y2: 0, width: 0, color: '#FFFFFF', opacity: 0,
+}));
+let poolTick = -1;
+let beamCursor = 0;
+let ringCursor = 0;
+let laneCursor = 0;
+
+const syncPools = (time: number) => {
+  if (time !== poolTick) {
+    poolTick = time;
+    beamCursor = 0;
+    ringCursor = 0;
+    laneCursor = 0;
+  }
+};
+
+const pushBeam = (
+  x: number, y: number, angle: number, width: number, color: string, opacity: number,
+  phase: BeamTelegraph['phase']
+) => {
+  const b = BEAM_POOL[beamCursor++ % BEAM_POOL.length];
+  b.x1 = x;
+  b.y1 = y;
+  b.x2 = x + Math.cos(angle) * BEAM_LENGTH;
+  b.y2 = y + Math.sin(angle) * BEAM_LENGTH;
+  b.width = width;
+  b.color = color;
+  b.opacity = opacity;
+  b.phase = phase;
+  TelegraphBuffer.pushBeam(b);
+};
+
+const pushRing = (x: number, y: number, radius: number, progress: number, color: string, opacity: number) => {
+  const r = RING_POOL[ringCursor++ % RING_POOL.length];
+  r.x = x;
+  r.y = y;
+  r.radius = radius;
+  r.progress = progress;
+  r.color = color;
+  r.opacity = opacity;
+  TelegraphBuffer.pushRing(r);
+};
+
+const pushLane = (x1: number, y1: number, x2: number, y2: number, width: number, color: string, opacity: number) => {
+  const l = LANE_POOL[laneCursor++ % LANE_POOL.length];
+  l.x1 = x1;
+  l.y1 = y1;
+  l.x2 = x2;
+  l.y2 = y2;
+  l.width = width;
+  l.color = color;
+  l.opacity = opacity;
+  TelegraphBuffer.pushLane(l);
+};
+
+// ---------------------------------------------------------------------------
+// Bullet figures
+// ---------------------------------------------------------------------------
+const fireOrb = (
+  entity: Entity, t: TransformData, ctx: AIContext, angle: number, speed: number, solid: boolean
+) => {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  ctx.spawnProjectile(
+    t.x + dx * 1.7,
+    t.y + dy * 1.7,
+    dx * speed,
+    dy * speed,
+    solid ? SOLID_ORB_DAMAGE : ORB_DAMAGE,
+    solid ? WeaponIDs.BOSS_ORB_SOLID : WeaponIDs.BOSS_ORB,
+    entity.id as number
+  );
+};
+
+/** Evenly spaced ring. */
+const fireRing = (entity: Entity, t: TransformData, ctx: AIContext, count: number, offset: number, speed: number) => {
+  const step = TWO_PI / count;
+  for (let i = 0; i < count; i++) fireOrb(entity, t, ctx, offset + i * step, speed, false);
+  ctx.playSound('fx_enemy_fire', t.x);
+};
+
+/** Aimed fan centred on the player (indestructible: must be dodged, not shot). */
+const fireFan = (
+  entity: Entity, t: TransformData, ctx: AIContext, aim: number, count: number, spread: number, speed: number
+) => {
+  const half = (count - 1) * 0.5;
+  for (let i = 0; i < count; i++) fireOrb(entity, t, ctx, aim + (i - half) * spread, speed, true);
+  ctx.playSound('fx_enemy_fire', t.x);
+};
 
 const applyBeamDamage = (
-  x1: number,
-  y1: number,
-  angle: number,
-  beamLength: number,
-  playerDmg: number,
-  panelDmg: number,
-  ctx: AIContext
+  x1: number, y1: number, angle: number, halfWidth: number, playerDmg: number, panelDmg: number, ctx: AIContext
 ) => {
-  const x2 = x1 + Math.cos(angle) * beamLength;
-  const y2 = y1 + Math.sin(angle) * beamLength;
+  const x2 = x1 + Math.cos(angle) * BEAM_LENGTH;
+  const y2 = y1 + Math.sin(angle) * BEAM_LENGTH;
 
-  const player = ctx.getPlayerPos();
-  if (player) {
-    const pDist = pointToSegmentDist(player.x, player.y, x1, y1, x2, y2);
-    if (pDist <= 0.95) {
+  if (playerDmg > 0) {
+    const player = ctx.getPlayerPos();
+    if (player && pointToSegmentDist(player.x, player.y, x1, y1, x2, y2) <= halfWidth) {
       ctx.damagePlayer(playerDmg);
     }
   }
 
-  const panels = ctx.getAllPanelRects();
-  for (let i = 0; i < panels.length; i++) {
-    const panel = panels[i];
-    if (panel.isDestroyed) continue;
-    if (segmentIntersectsRect(x1, y1, x2, y2, panel)) {
-      ctx.damagePanel(panel.id as PanelId, panelDmg, { source: { x: x1, y: y1 } });
+  if (panelDmg > 0) {
+    const panels = ctx.getAllPanelRects();
+    for (let i = 0; i < panels.length; i++) {
+      const panel = panels[i];
+      if (panel.isDestroyed) continue;
+      if (segmentIntersectsRect(x1, y1, x2, y2, panel)) {
+        ctx.damagePanel(panel.id as PanelId, panelDmg, { source: { x: x1, y: y1 } });
+      }
     }
   }
 };
 
-const fireAlternatingRadialVolley = (
-  entity: Entity,
-  transform: TransformData,
-  ctx: AIContext,
-  count: number,
-  baseAngle: number,
-  speed: number,
-  damage: number
+const angleTo = (t: TransformData, x: number, y: number) => Math.atan2(y - t.y, x - t.x);
+
+/** Smooth figure-8 cruise around the throne anchor, always facing the player. */
+const steerFigure8 = (
+  state: AIStateData, motion: MotionData, transform: TransformData, ctx: AIContext,
+  speedMult: number, ampX: number, ampY: number, anchorY: number, px: number, py: number
 ) => {
-  for (let i = 0; i < count; i++) {
-    const angle = baseAngle + (i / count) * TWO_PI;
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    const isSolid = i % 2 === 1;
-    const weaponId = isSolid ? WeaponIDs.BOSS_ORB_SOLID : WeaponIDs.BOSS_ORB;
-    const orbDamage = isSolid ? damage + 1 : damage;
-    ctx.spawnProjectile(
-      transform.x + dx * 1.65,
-      transform.y + dy * 1.65,
-      dx * speed,
-      dy * speed,
-      orbDamage,
-      weaponId,
-      entity.id as number
-    );
-  }
-  ctx.playSound('fx_enemy_fire', transform.x);
+  const w = (state.data.weavePhase ?? 0) + ctx.delta * 0.72 * speedMult;
+  state.data.weavePhase = w;
+  const targetX = Math.sin(w) * ampX;
+  const targetY = anchorY + Math.sin(w * 2.0) * ampY;
+  const k = Math.min(1, ctx.delta * 5.0);
+  motion.vx += ((targetX - transform.x) * 2.6 - motion.vx) * k;
+  motion.vy += ((targetY - transform.y) * 2.6 - motion.vy) * k;
+  transform.rotation = Math.atan2(py - transform.y, px - transform.x);
 };
 
 export const BossOverlordLogic: EnemyLogic = {
@@ -99,18 +245,19 @@ export const BossOverlordLogic: EnemyLogic = {
     const effect = entity.getComponent<RenderEffect>(ComponentType.RenderEffect);
     if (!transform || !motion || !state || !health) return;
 
+    syncPools(ctx.time);
+    const ts = state.treeState;
+
     // 1. Tick phase-transition invincibility and protect HP floor while invulnerable
     const maxHp = Math.max(1, health.max);
     if ((health.invincibilityTime ?? 0) > 0) {
       health.invincibilityTime = Math.max(0, health.invincibilityTime - ctx.delta);
-      const floorHp = state.treeState.invulnFloorHp ?? 0;
+      const floorHp = ts.invulnFloorHp ?? 0;
       if (floorHp > 0 && health.current < floorHp) {
         health.current = floorHp;
         if (effect) effect.flash = Math.max(effect.flash, 0.35);
       }
-      if (health.invincibilityTime <= 0) {
-        state.treeState.invulnFloorHp = 0;
-      }
+      if (health.invincibilityTime <= 0) ts.invulnFloorHp = 0;
     }
 
     // 2. Sync Boss HUD stream values
@@ -118,25 +265,22 @@ export const BossOverlordLogic: EnemyLogic = {
     GameStream.set('BOSS_MAX_HP', maxHp);
     GameStream.set('BOSS_HP', curHp);
 
-    // 3. Phase transitions (>66% P1, 33-66% P2, <33% P3) with anti-skip protection
+    // 3. Phase resolution (>66% P1, 33-66% P2, <33% P3). A requested phase (QA / scripted)
+    //    can only push the boss forward; a single burst can never skip Phase II.
     const hpRatio = curHp / maxHp;
     const hpPhase: 1 | 2 | 3 = hpRatio > 0.66 ? 1 : hpRatio > 0.33 ? 2 : 3;
     const requestedPhase = (state.data.bossPhase ?? 1) as 1 | 2 | 3;
-    const prevApplied = state.treeState.appliedBossPhase;
+    const prevApplied = ts.appliedBossPhase;
     let phase: 1 | 2 | 3 = hpPhase > requestedPhase ? hpPhase : requestedPhase;
-
-    // Never allow a single damage burst to skip Phase 2 (1 -> 3 directly)
-    if (prevApplied === 1 && requestedPhase === 1 && phase > 2) {
-      phase = 2;
-    }
+    if (prevApplied === 1 && requestedPhase === 1 && phase > 2) phase = 2;
 
     if (prevApplied !== phase) {
       const isNaturalPhaseAdvance = (prevApplied === 1 && phase === 2) || (prevApplied === 2 && phase === 3);
-      state.treeState.appliedBossPhase = phase;
+      ts.appliedBossPhase = phase;
       state.data.bossPhase = phase;
+      state.data.beamHitDone = false;
       state.timers[AITimerID.LOCK] = undefined;
       state.timers[AITimerID.BEAM] = undefined;
-      state.data.beamHitDone = false;
 
       if (isNaturalPhaseAdvance) {
         health.invincibilityTime = Math.max(health.invincibilityTime ?? 0, 0.85);
@@ -145,40 +289,36 @@ export const BossOverlordLogic: EnemyLogic = {
           health.current = minPhaseHp;
           GameStream.set('BOSS_HP', health.current);
         }
-        state.treeState.invulnFloorHp = health.current;
+        ts.invulnFloorHp = health.current;
       }
 
+      if (state.current !== AI_STATE.SPAWN) state.current = AI_STATE.ACTIVE;
+
       if (phase === 1) {
-        if (state.current !== AI_STATE.SPAWN) {
-          state.current = AI_STATE.ACTIVE;
-        }
-        state.timers[AITimerID.BOSS_ATTACK] = 0.10;
+        state.timers[AITimerID.BOSS_ATTACK] = 0.7; // first ring
+        state.timers[AITimerID.PULSE] = 1.6; // first aimed fan
         state.timers[AITimerID.BOSS_ADD] = 4.5;
       } else if (phase === 2) {
-        if (state.current !== AI_STATE.SPAWN) {
-          state.current = AI_STATE.ACTIVE;
-        }
-        state.timers[AITimerID.BOSS_ATTACK] = 0.08;
-        state.timers[AITimerID.PULSE] = 0.10;
+        state.timers[AITimerID.PULSE] = 0.35; // spiral starts almost at once
+        state.timers[AITimerID.BOSS_ATTACK] = 1.4; // first laser / dash after a beat
       } else {
-        // Phase 3 SYSTEM_MELTDOWN: enter LOCKED immediately with zero dead gap
-        if (state.current !== AI_STATE.SPAWN) {
-          state.current = AI_STATE.LOCKED;
-        }
-        state.timers[AITimerID.LOCK] = 0.35;
-        state.timers[AITimerID.BOSS_ATTACK] = 0.08;
-        state.timers[AITimerID.PULSE] = 0.35;
-        state.data.lockedAngle = state.data.lockedAngle ?? 0;
+        ts.p3Stage = P3_STAGE_LOCKING;
+        ts.p3Timer = P3_LOCKING;
+        ts.p3Hit = 0;
+        state.timers[AITimerID.BOSS_ATTACK] = 0.55; // first ring burst
+        state.timers[AITimerID.PULSE] = 0.25; // spiral arms
+        state.data.lockedAngle = state.data.lockedAngle ?? Math.PI * 0.25;
+        ctx.playSound('fx_railgun_charge', transform.x);
       }
 
       GameStream.set('BOSS_PHASE', phase);
-      if (prevApplied !== undefined || phase > 1) {
-        ctx.emitEvent(GameEvents.BOSS_PHASE_CHANGED, {
-          phase,
-          label: BOSS_PHASE_LABELS[phase],
-          x: transform.x,
-          y: transform.y,
-        });
+      ctx.emitEvent(GameEvents.BOSS_PHASE_CHANGED, {
+        phase,
+        label: BOSS_PHASE_LABELS[phase],
+        x: transform.x,
+        y: transform.y,
+      });
+      if (prevApplied !== undefined && prevApplied > 0) {
         ctx.emitEvent(GameEvents.SHOCKWAVE, {
           x: transform.x,
           y: transform.y,
@@ -208,7 +348,6 @@ export const BossOverlordLogic: EnemyLogic = {
     const anchorY = params.anchorY ?? 2.6;
     const fig8AmpX = params.fig8AmpX ?? 6.5;
     const fig8AmpY = params.fig8AmpY ?? 1.4;
-    const spiralInterval = params.spiralInterval ?? 0.62;
     const addInterval = params.addInterval ?? 6.0;
     const dashTelegraph = params.dashTelegraph ?? 0.65;
     const dashSpeed = params.dashSpeed ?? 25.0;
@@ -219,48 +358,35 @@ export const BossOverlordLogic: EnemyLogic = {
     const px = player ? player.x : 0;
     const py = player ? player.y : 0;
 
-    if (visual) {
-      visual.rotation += spinSpeed * tempo * ctx.delta;
-    }
-
-    // Helper for smooth figure-8 flight
-    const steerFigure8 = (speedMult: number) => {
-      state.data.weavePhase = (state.data.weavePhase ?? 0) + ctx.delta * 0.72 * speedMult;
-      const w = state.data.weavePhase;
-      const targetX = Math.sin(w) * fig8AmpX;
-      const targetY = anchorY + Math.sin(w * 2.0) * fig8AmpY;
-      motion.vx += ((targetX - transform.x) * 2.6 - motion.vx) * Math.min(1, ctx.delta * 5.0);
-      motion.vy += ((targetY - transform.y) * 2.6 - motion.vy) * Math.min(1, ctx.delta * 5.0);
-      transform.rotation = Math.atan2(py - transform.y, px - transform.x);
-    };
+    if (visual) visual.rotation += spinSpeed * tempo * ctx.delta;
 
     // =========================================================================
-    // PHASE 1 (>66% HP): Figure-8 + 12-way alternating NieR curtain / 0.62s (speed 7.4) + warning ring
+    // PHASE I — slow rotating rings + aimed 5-shot fans
     // =========================================================================
     if (phase === 1) {
-      steerFigure8(1.0);
+      steerFigure8(state, motion, transform, ctx, 1.0, fig8AmpX, fig8AmpY, anchorY, px, py);
 
-      const nextAttack = (state.timers[AITimerID.BOSS_ATTACK] ?? 0.10) - ctx.delta;
-      state.timers[AITimerID.BOSS_ATTACK] = nextAttack;
+      const ringT = (state.timers[AITimerID.BOSS_ATTACK] ?? P1_RING_INTERVAL) - ctx.delta;
+      state.timers[AITimerID.BOSS_ATTACK] = ringT;
+      const ringProgress = 1 - Math.max(0, Math.min(1, ringT / P1_RING_INTERVAL));
+      pushRing(transform.x, transform.y, 3.1, ringProgress, PALETTE.EMBER.CORE, 0.4 + ringProgress * 0.3);
 
-      const ringProgress = 1 - Math.max(0, Math.min(1, nextAttack / spiralInterval));
-      TelegraphBuffer.pushRing({
-        x: transform.x,
-        y: transform.y,
-        radius: 3.1,
-        progress: ringProgress,
-        color: PALETTE.EMBER.CORE,
-        opacity: 0.42 + ringProgress * 0.28,
-      });
-
-      if (nextAttack <= 0) {
-        state.timers[AITimerID.BOSS_ATTACK] = spiralInterval;
+      if (ringT <= 0) {
+        state.timers[AITimerID.BOSS_ATTACK] = P1_RING_INTERVAL;
         const idx = (state.data.bossPatternIndex ?? 0) + 1;
         state.data.bossPatternIndex = idx;
-        fireAlternatingRadialVolley(entity, transform, ctx, 12, idx * 0.26, 7.4, 3);
+        fireRing(entity, transform, ctx, P1_RING_COUNT, idx * P1_RING_ROTATE_STEP, P1_RING_SPEED);
       }
 
-      // 2 drillers every 6s
+      const fanT = (state.timers[AITimerID.PULSE] ?? P1_FAN_INTERVAL) - ctx.delta;
+      state.timers[AITimerID.PULSE] = fanT;
+      if (fanT <= 0) {
+        state.timers[AITimerID.PULSE] = P1_FAN_INTERVAL;
+        const aim = player ? angleTo(transform, player.x, player.y) : -HALF_PI;
+        fireFan(entity, transform, ctx, aim, P1_FAN_COUNT, P1_FAN_SPREAD, P1_FAN_SPEED);
+        if (effect) effect.flash = Math.max(effect.flash, 0.4);
+      }
+
       state.timers[AITimerID.BOSS_ADD] = (state.timers[AITimerID.BOSS_ADD] ?? addInterval) - ctx.delta;
       if (state.timers[AITimerID.BOSS_ADD]! <= 0) {
         state.timers[AITimerID.BOSS_ADD] = addInterval;
@@ -273,64 +399,57 @@ export const BossOverlordLogic: EnemyLogic = {
     }
 
     // =========================================================================
-    // PHASE 2 (33-66% HP): Fast Twin Cross-Arena Magenta Sweeps + 14-way Alternating Bursts / 0.72s + Amber Dash Slam
+    // PHASE II — counter-rotating double spiral + twin aimed lasers + dash slam
     // =========================================================================
     if (phase === 2) {
       const halfW = ViewportHelper.viewport.width > 2 ? ViewportHelper.viewport.width * 0.5 - 2.4 : 13.5;
       const halfH = ViewportHelper.viewport.height > 2 ? ViewportHelper.viewport.height * 0.5 - 2.0 : 7.0;
+      const beamBusy =
+        state.current === AI_STATE.LOCKED ||
+        state.current === AI_STATE.FIRE_BEAM ||
+        state.current === AI_STATE.DASH_SLAM;
 
-      // Continuous 14-way alternating NieR radial burst every 0.72s throughout Phase 2
-      state.timers[AITimerID.PULSE] = (state.timers[AITimerID.PULSE] ?? 0.10) - ctx.delta;
-      if (state.timers[AITimerID.PULSE]! <= 0) {
-        state.timers[AITimerID.PULSE] = 0.72;
-        const burstIdx = (state.treeState.phase2BurstIndex ?? 0) + 1;
-        state.treeState.phase2BurstIndex = burstIdx;
-        fireAlternatingRadialVolley(entity, transform, ctx, 14, burstIdx * 0.24, 7.8, 3);
+      // Double spiral (arm pair A clockwise, arm pair B counter-clockwise). Pauses while a
+      // laser is about to fire / firing or the boss is slamming, so those stay readable.
+      if (!beamBusy) {
+        state.timers[AITimerID.PULSE] = (state.timers[AITimerID.PULSE] ?? P2_SPIRAL_INTERVAL) - ctx.delta;
+        if (state.timers[AITimerID.PULSE]! <= 0) {
+          state.timers[AITimerID.PULSE] = P2_SPIRAL_INTERVAL;
+          const theta = (ts.spiralTheta ?? 0) + P2_SPIRAL_STEP;
+          ts.spiralTheta = theta;
+          fireOrb(entity, transform, ctx, theta, P2_SPIRAL_SPEED, false);
+          fireOrb(entity, transform, ctx, theta + Math.PI, P2_SPIRAL_SPEED, false);
+          fireOrb(entity, transform, ctx, -theta + HALF_PI, P2_SPIRAL_SPEED, true);
+          fireOrb(entity, transform, ctx, -theta - HALF_PI, P2_SPIRAL_SPEED, true);
+          const volley = (ts.spiralVolley ?? 0) + 1;
+          ts.spiralVolley = volley;
+          if ((volley & 3) === 0) ctx.playSound('fx_enemy_fire', transform.x);
+        }
       }
 
-      // Active Dash Slam state
+      // Active Dash Slam
       if (state.current === AI_STATE.DASH_SLAM) {
         const tx = state.data.bossDashTargetX ?? 0;
         const ty = state.data.bossDashTargetY ?? 0;
         const lockTimer = state.timers[AITimerID.LOCK] ?? 0;
 
         if (lockTimer > 0) {
-          // Telegraph amber dash lane
           motion.vx *= Math.max(0, 1 - ctx.delta * 10);
           motion.vy *= Math.max(0, 1 - ctx.delta * 10);
           const nextLock = lockTimer - ctx.delta;
           state.timers[AITimerID.LOCK] = nextLock;
           const progress = Math.max(0, Math.min(1, 1 - nextLock / dashTelegraph));
-
-          TelegraphBuffer.pushLane({
-            x1: transform.x,
-            y1: transform.y,
-            x2: tx,
-            y2: ty,
-            width: 3.1,
-            color: PALETTE.EMBER.CORE,
-            opacity: 0.6 + progress * 0.4,
-          });
+          pushLane(transform.x, transform.y, tx, ty, 3.1, PALETTE.EMBER.CORE, 0.55 + progress * 0.45);
           transform.rotation = Math.atan2(ty - transform.y, tx - transform.x);
           return;
         }
 
-        // Execute high-speed dash slam along lane
         const dx = tx - transform.x;
         const dy = ty - transform.y;
         const dist = Math.hypot(dx, dy);
         const slamTime = (state.timers[AITimerID.BEAM] ?? 0.75) - ctx.delta;
         state.timers[AITimerID.BEAM] = slamTime;
-
-        TelegraphBuffer.pushLane({
-          x1: transform.x,
-          y1: transform.y,
-          x2: tx,
-          y2: ty,
-          width: 2.9,
-          color: PALETTE.EMBER.PRIMARY,
-          opacity: 0.94,
-        });
+        pushLane(transform.x, transform.y, tx, ty, 2.9, PALETTE.EMBER.PRIMARY, 0.94);
 
         if (dist <= 1.2 || slamTime <= 0) {
           motion.vx = 0;
@@ -344,14 +463,13 @@ export const BossOverlordLogic: EnemyLogic = {
           });
           ctx.emitEvent(GameEvents.TRAUMA_ADDED, { amount: 0.55 });
           ctx.playSound('fx_impact_heavy', transform.x);
-          fireAlternatingRadialVolley(entity, transform, ctx, 14, Math.PI / 14, 8.2, 3);
-
-          if (player && Math.hypot(px - transform.x, py - transform.y) <= 2.9) {
-            ctx.damagePlayer(6);
+          // Impact ring: 12-way, offset half a step from the last ring
+          fireRing(entity, transform, ctx, 12, Math.PI / 12, 7.0);
+          if (player && Math.hypot(player.x - transform.x, player.y - transform.y) <= 2.9) {
+            ctx.damagePlayer(SLAM_DAMAGE);
           }
-
           state.current = AI_STATE.ACTIVE;
-          state.timers[AITimerID.BOSS_ATTACK] = 0.55;
+          state.timers[AITimerID.BOSS_ATTACK] = 1.1;
           return;
         }
 
@@ -361,122 +479,88 @@ export const BossOverlordLogic: EnemyLogic = {
         return;
       }
 
-      // Active Twin Cross-Arena Magenta Laser Sweep states (width: 0.42 -> 0.72 -> 1.35)
+      // Twin aimed lasers: locking (tracks) 0.5s -> locked (frozen) 0.38s -> firing 0.34s
       if (state.current === AI_STATE.LOCKING || state.current === AI_STATE.LOCKED || state.current === AI_STATE.FIRE_BEAM) {
         motion.vx *= Math.max(0, 1 - ctx.delta * 8);
         motion.vy *= Math.max(0, 1 - ctx.delta * 8);
 
-        const baseAngle = state.data.lockedAngle ?? Math.atan2(py - transform.y, px - transform.x);
-        const spread = 0.36;
-        const aLeft = baseAngle - spread;
-        const aRight = baseAngle + spread;
-        const beamLen = 46.0;
+        const ppx = player ? player.x : 0;
+        const ppy = player ? player.y : 0;
+        const baseAngle = state.data.lockedAngle ?? angleTo(transform, ppx, ppy);
 
         if (state.current === AI_STATE.LOCKING) {
-          const desired = Math.atan2(py - transform.y, px - transform.x);
-          let diff = desired - baseAngle;
+          let diff = angleTo(transform, ppx, ppy) - baseAngle;
           while (diff > Math.PI) diff -= TWO_PI;
           while (diff < -Math.PI) diff += TWO_PI;
-          state.data.lockedAngle = baseAngle + diff * Math.min(1, ctx.delta * 2.8);
-
-          const timer = (state.timers[AITimerID.LOCK] ?? 0.50) - ctx.delta;
+          const curA = baseAngle + diff * Math.min(1, ctx.delta * 2.8);
+          state.data.lockedAngle = curA;
+          const timer = (state.timers[AITimerID.LOCK] ?? P2_TWIN_LOCKING) - ctx.delta;
           state.timers[AITimerID.LOCK] = timer;
-          const curA = state.data.lockedAngle;
-
-          for (const ang of [curA - spread, curA + spread]) {
-            TelegraphBuffer.pushBeam({
-              x1: transform.x,
-              y1: transform.y,
-              x2: transform.x + Math.cos(ang) * beamLen,
-              y2: transform.y + Math.sin(ang) * beamLen,
-              width: 0.42,
-              color: PALETTE.MAGENTA.PRIMARY,
-              opacity: 0.9,
-              phase: 'locking',
-            });
-          }
-
+          const flicker = 0.55 + 0.35 * Math.abs(Math.sin(ctx.time * 38));
+          pushBeam(transform.x, transform.y, curA - P2_TWIN_SPREAD, 0.3, PALETTE.MAGENTA.PRIMARY, flicker, 'locking');
+          pushBeam(transform.x, transform.y, curA + P2_TWIN_SPREAD, 0.3, PALETTE.MAGENTA.PRIMARY, flicker, 'locking');
           if (timer <= 0) {
             state.current = AI_STATE.LOCKED;
-            state.timers[AITimerID.LOCK] = 0.38;
+            state.timers[AITimerID.LOCK] = P2_TWIN_LOCKED;
             if (effect) effect.flash = 0.65;
           }
           return;
         }
 
         if (state.current === AI_STATE.LOCKED) {
-          const timer = (state.timers[AITimerID.LOCK] ?? 0.38) - ctx.delta;
+          const timer = (state.timers[AITimerID.LOCK] ?? P2_TWIN_LOCKED) - ctx.delta;
           state.timers[AITimerID.LOCK] = timer;
-          for (const ang of [aLeft, aRight]) {
-            TelegraphBuffer.pushBeam({
-              x1: transform.x,
-              y1: transform.y,
-              x2: transform.x + Math.cos(ang) * beamLen,
-              y2: transform.y + Math.sin(ang) * beamLen,
-              width: 0.72,
-              color: PALETTE.MAGENTA.LIGHT,
-              opacity: 0.96,
-              phase: 'locked',
-            });
-          }
+          pushBeam(transform.x, transform.y, baseAngle - P2_TWIN_SPREAD, 0.45, PALETTE.MAGENTA.LIGHT, 0.96, 'locked');
+          pushBeam(transform.x, transform.y, baseAngle + P2_TWIN_SPREAD, 0.45, PALETTE.MAGENTA.LIGHT, 0.96, 'locked');
           if (timer <= 0) {
             state.current = AI_STATE.FIRE_BEAM;
-            state.timers[AITimerID.BEAM] = 0.32;
+            state.timers[AITimerID.BEAM] = P2_TWIN_FIRE;
             state.data.beamHitDone = false;
           }
           return;
         }
 
-        // FIRE_BEAM
-        if (!state.data.beamHitDone) {
+        // FIRE_BEAM: player damage every tick (i-frames gate repeats), panels once per volley
+        const firstTick = !state.data.beamHitDone;
+        if (firstTick) {
           state.data.beamHitDone = true;
           ctx.playSound('fx_railgun_fire', transform.x);
           ctx.emitEvent(GameEvents.TRAUMA_ADDED, { amount: 0.48 });
-          applyBeamDamage(transform.x, transform.y, aLeft, beamLen, 6, 10, ctx);
-          applyBeamDamage(transform.x, transform.y, aRight, beamLen, 6, 10, ctx);
         }
+        applyBeamDamage(transform.x, transform.y, baseAngle - P2_TWIN_SPREAD, 0.85, BEAM_PLAYER_DAMAGE, firstTick ? BEAM_PANEL_DAMAGE : 0, ctx);
+        applyBeamDamage(transform.x, transform.y, baseAngle + P2_TWIN_SPREAD, 0.85, BEAM_PLAYER_DAMAGE, firstTick ? BEAM_PANEL_DAMAGE : 0, ctx);
 
-        const timer = (state.timers[AITimerID.BEAM] ?? 0.32) - ctx.delta;
+        const timer = (state.timers[AITimerID.BEAM] ?? P2_TWIN_FIRE) - ctx.delta;
         state.timers[AITimerID.BEAM] = timer;
-        const beamFrac = Math.max(0.4, timer / 0.32);
-        for (const ang of [aLeft, aRight]) {
-          TelegraphBuffer.pushBeam({
-            x1: transform.x,
-            y1: transform.y,
-            x2: transform.x + Math.cos(ang) * beamLen,
-            y2: transform.y + Math.sin(ang) * beamLen,
-            width: 1.35 * (0.65 + beamFrac * 0.35),
-            color: PALETTE.MAGENTA.PRIMARY,
-            opacity: 1.0,
-            phase: 'firing',
-          });
-        }
+        const w = 1.35 * (0.65 + Math.max(0.4, timer / P2_TWIN_FIRE) * 0.35);
+        pushBeam(transform.x, transform.y, baseAngle - P2_TWIN_SPREAD, w, PALETTE.MAGENTA.PRIMARY, 1.0, 'firing');
+        pushBeam(transform.x, transform.y, baseAngle + P2_TWIN_SPREAD, w, PALETTE.MAGENTA.PRIMARY, 1.0, 'firing');
         if (timer <= 0) {
           state.current = AI_STATE.ACTIVE;
-          state.timers[AITimerID.BOSS_ATTACK] = 0.55;
+          state.timers[AITimerID.BOSS_ATTACK] = 1.0;
         }
         return;
       }
 
-      // Cruise briefly in figure-8 between fast Phase 2 patterns
-      steerFigure8(1.15);
-      state.timers[AITimerID.BOSS_ATTACK] = (state.timers[AITimerID.BOSS_ATTACK] ?? 0.08) - ctx.delta;
+      // Cruise in figure-8 between set pieces
+      steerFigure8(state, motion, transform, ctx, 1.15, fig8AmpX, fig8AmpY, anchorY, px, py);
+      state.timers[AITimerID.BOSS_ATTACK] = (state.timers[AITimerID.BOSS_ATTACK] ?? 1.0) - ctx.delta;
       if (state.timers[AITimerID.BOSS_ATTACK]! <= 0) {
         const idx = (state.data.bossPatternIndex ?? 0) + 1;
         state.data.bossPatternIndex = idx;
+        const ppx = player ? player.x : 0;
+        const ppy = player ? player.y : 0;
 
         if (idx % 2 === 1) {
-          // Twin cross-arena magenta laser sweeps
           state.current = AI_STATE.LOCKING;
-          state.timers[AITimerID.LOCK] = 0.50;
-          state.data.lockedAngle = Math.atan2(py - transform.y, px - transform.x);
+          state.timers[AITimerID.LOCK] = P2_TWIN_LOCKING;
+          state.data.lockedAngle = angleTo(transform, ppx, ppy);
           state.data.beamHitDone = false;
           ctx.playSound('fx_railgun_charge', transform.x);
         } else {
-          // Telegraphed amber Dash Slam
           state.current = AI_STATE.DASH_SLAM;
-          state.data.bossDashTargetX = Math.max(-halfW, Math.min(halfW, px));
-          state.data.bossDashTargetY = Math.max(-halfH, Math.min(halfH, py));
+          state.data.bossDashTargetX = Math.max(-halfW, Math.min(halfW, ppx));
+          state.data.bossDashTargetY = Math.max(-halfH, Math.min(halfH, ppy));
           state.timers[AITimerID.LOCK] = dashTelegraph;
           state.timers[AITimerID.BEAM] = 0.75;
           ctx.playSound('fx_railgun_charge', transform.x);
@@ -486,116 +570,104 @@ export const BossOverlordLogic: EnemyLogic = {
     }
 
     // =========================================================================
-    // PHASE 3 (SYSTEM_MELTDOWN, <33% HP):
-    // 4 simultaneous rotating cross-arena meltdown beams continuously cycling
-    // locked (0.35s, w=0.65) <-> firing (0.65s, w=1.25) with ZERO dead gap
-    // + 16-way spiraling alternating BOSS_ORB / BOSS_ORB_SOLID curtains / 0.48s (speed 6.8)
-    // + radial SHOCKWAVE pulses
+    // PHASE III — SYSTEM_MELTDOWN
+    // Rotating 4-way laser cross: locking 0.35s -> locked 0.3s -> firing 0.85s -> rest 0.2s.
+    // Ring bursts alternate their offset; spiral arms stream along the cross's bisectors, so
+    // the bullets trail the beams and carve four rotating safe lanes.
     // =========================================================================
-    steerFigure8(tempo);
+    steerFigure8(state, motion, transform, ctx, tempo, fig8AmpX, fig8AmpY, anchorY, px, py);
 
-    // 16-way spiraling alternating BOSS_ORB / BOSS_ORB_SOLID curtain every 0.48s at speed 6.8
-    state.timers[AITimerID.BOSS_ATTACK] = (state.timers[AITimerID.BOSS_ATTACK] ?? 0.08) - ctx.delta;
+    const beamAngle = (state.data.lockedAngle ?? Math.PI * 0.25) + ctx.delta * P3_BEAM_SPIN;
+    state.data.lockedAngle = beamAngle;
+
+    // Alternating ring bursts (+ meltdown shockwave pulse on each burst)
+    state.timers[AITimerID.BOSS_ATTACK] = (state.timers[AITimerID.BOSS_ATTACK] ?? P3_RING_INTERVAL) - ctx.delta;
     if (state.timers[AITimerID.BOSS_ATTACK]! <= 0) {
-      state.timers[AITimerID.BOSS_ATTACK] = 0.48;
+      state.timers[AITimerID.BOSS_ATTACK] = P3_RING_INTERVAL;
       const idx = (state.data.bossPatternIndex ?? 0) + 1;
       state.data.bossPatternIndex = idx;
-      fireAlternatingRadialVolley(entity, transform, ctx, 16, idx * 0.22, 6.8, 3);
-    }
-
-    // Radial SHOCKWAVE meltdown pulses
-    state.timers[AITimerID.PULSE] = (state.timers[AITimerID.PULSE] ?? 0.35) - ctx.delta;
-    if (state.timers[AITimerID.PULSE]! <= 0) {
-      state.timers[AITimerID.PULSE] = 1.4;
+      const offset = beamAngle + ((idx & 1) === 0 ? 0 : Math.PI / P3_RING_COUNT);
+      fireRing(entity, transform, ctx, P3_RING_COUNT, offset, P3_RING_SPEED);
       ctx.emitEvent(GameEvents.SHOCKWAVE, {
         x: transform.x,
         y: transform.y,
-        radius: 15,
+        radius: 12,
         color: PALETTE.RED.CRITICAL,
-        intensity: 0.95,
+        intensity: 0.8,
       });
-      ctx.emitEvent(GameEvents.TRAUMA_ADDED, { amount: 0.35 });
+      ctx.emitEvent(GameEvents.TRAUMA_ADDED, { amount: 0.25 });
     }
 
-    // Pulsing meltdown warning ring around Boss core
-    TelegraphBuffer.pushRing({
-      x: transform.x,
-      y: transform.y,
-      radius: 3.3,
-      progress: (ctx.time * 1.6) % 1,
-      color: PALETTE.RED.CRITICAL,
-      opacity: 0.58,
-    });
-
-    // 4 simultaneous rotating cross-arena meltdown beams with ZERO dead gap
-    const beamLen = 46.0;
-    const beamAngle = (state.data.lockedAngle ?? 0) + ctx.delta * 0.52;
-    state.data.lockedAngle = beamAngle;
-
-    if (state.current !== AI_STATE.LOCKED && state.current !== AI_STATE.FIRE_BEAM) {
-      state.current = AI_STATE.LOCKED;
-      state.timers[AITimerID.LOCK] = 0.35;
-      state.data.beamHitDone = false;
-      ctx.playSound('fx_railgun_charge', transform.x);
-    }
-
-    if (state.current === AI_STATE.LOCKED) {
-      const timer = (state.timers[AITimerID.LOCK] ?? 0.35) - ctx.delta;
-      state.timers[AITimerID.LOCK] = timer;
-
+    // Spiral arms on the bisectors between the beams
+    state.timers[AITimerID.PULSE] = (state.timers[AITimerID.PULSE] ?? P3_ARM_INTERVAL) - ctx.delta;
+    if (state.timers[AITimerID.PULSE]! <= 0) {
+      state.timers[AITimerID.PULSE] = P3_ARM_INTERVAL;
+      const armVolley = (ts.armVolley ?? 0) + 1;
+      ts.armVolley = armVolley;
+      const solid = (armVolley & 1) === 0;
       for (let k = 0; k < 4; k++) {
-        const ang = beamAngle + k * (Math.PI * 0.5);
-        TelegraphBuffer.pushBeam({
-          x1: transform.x,
-          y1: transform.y,
-          x2: transform.x + Math.cos(ang) * beamLen,
-          y2: transform.y + Math.sin(ang) * beamLen,
-          width: 0.65,
-          color: k % 2 === 0 ? PALETTE.MAGENTA.LIGHT : PALETTE.RED.LIGHT,
-          opacity: 0.96,
-          phase: 'locked',
-        });
+        fireOrb(entity, transform, ctx, beamAngle + Math.PI * 0.25 + k * HALF_PI, P3_ARM_SPEED, solid);
       }
+    }
 
-      if (timer <= 0) {
-        state.current = AI_STATE.FIRE_BEAM;
-        state.timers[AITimerID.BEAM] = 0.65;
-        state.data.beamHitDone = false;
+    // Pulsing meltdown warning ring around the core
+    pushRing(transform.x, transform.y, 3.3, (ctx.time * 1.6) % 1, PALETTE.RED.CRITICAL, 0.58);
+
+    // Laser cross cycle
+    let stage = ts.p3Stage ?? P3_STAGE_LOCKING;
+    let stageTimer = (ts.p3Timer ?? P3_LOCKING) - ctx.delta;
+
+    if (stageTimer <= 0) {
+      if (stage === P3_STAGE_LOCKING) {
+        stage = P3_STAGE_LOCKED;
+        stageTimer = P3_LOCKED;
+        if (effect) effect.flash = Math.max(effect.flash, 0.6);
+      } else if (stage === P3_STAGE_LOCKED) {
+        stage = P3_STAGE_FIRING;
+        stageTimer = P3_FIRING;
+        ts.p3Hit = 0;
+      } else if (stage === P3_STAGE_FIRING) {
+        stage = P3_STAGE_REST;
+        stageTimer = P3_REST;
+      } else {
+        stage = P3_STAGE_LOCKING;
+        stageTimer = P3_LOCKING;
+        // Next cross arrives rotated 45 degrees: the telegraph, not habit, tells you where it lands
+        state.data.lockedAngle = beamAngle + Math.PI * 0.25;
+        ctx.playSound('fx_railgun_charge', transform.x);
       }
-    } else {
-      if (!state.data.beamHitDone) {
-        state.data.beamHitDone = true;
+    }
+    ts.p3Stage = stage;
+    ts.p3Timer = stageTimer;
+    state.current = stage === P3_STAGE_FIRING ? AI_STATE.FIRE_BEAM : stage === P3_STAGE_REST ? AI_STATE.ACTIVE : AI_STATE.LOCKED;
+
+    const crossAngle = state.data.lockedAngle;
+    if (stage === P3_STAGE_LOCKING) {
+      const flicker = 0.45 + 0.4 * Math.abs(Math.sin(ctx.time * 42));
+      for (let k = 0; k < 4; k++) {
+        pushBeam(transform.x, transform.y, crossAngle + k * HALF_PI, 0.28,
+          k % 2 === 0 ? PALETTE.MAGENTA.LIGHT : PALETTE.RED.LIGHT, flicker, 'locking');
+      }
+    } else if (stage === P3_STAGE_LOCKED) {
+      for (let k = 0; k < 4; k++) {
+        pushBeam(transform.x, transform.y, crossAngle + k * HALF_PI, 0.45,
+          k % 2 === 0 ? PALETTE.MAGENTA.LIGHT : PALETTE.RED.LIGHT, 0.96, 'locked');
+      }
+    } else if (stage === P3_STAGE_FIRING) {
+      const firstTick = (ts.p3Hit ?? 0) === 0;
+      if (firstTick) {
+        ts.p3Hit = 1;
         ctx.playSound('fx_railgun_fire', transform.x);
         ctx.emitEvent(GameEvents.TRAUMA_ADDED, { amount: 0.5 });
-        for (let k = 0; k < 4; k++) {
-          const ang = beamAngle + k * (Math.PI * 0.5);
-          applyBeamDamage(transform.x, transform.y, ang, beamLen, 6, 10, ctx);
-        }
       }
-
-      const timer = (state.timers[AITimerID.BEAM] ?? 0.65) - ctx.delta;
-      state.timers[AITimerID.BEAM] = timer;
-      const beamFrac = Math.max(0, timer / 0.65);
-      const w = 1.25 * (0.76 + beamFrac * 0.24);
-
+      const frac = Math.max(0, stageTimer / P3_FIRING);
+      const w = 1.3 * (0.78 + frac * 0.22);
       for (let k = 0; k < 4; k++) {
-        const ang = beamAngle + k * (Math.PI * 0.5);
-        TelegraphBuffer.pushBeam({
-          x1: transform.x,
-          y1: transform.y,
-          x2: transform.x + Math.cos(ang) * beamLen,
-          y2: transform.y + Math.sin(ang) * beamLen,
-          width: w,
-          color: k % 2 === 0 ? PALETTE.RED.CRITICAL : PALETTE.MAGENTA.PRIMARY,
-          opacity: 1.0,
-          phase: 'firing',
-        });
-      }
-
-      if (timer <= 0) {
-        state.current = AI_STATE.LOCKED;
-        state.timers[AITimerID.LOCK] = 0.35;
-        if (effect) effect.flash = 0.6;
+        const ang = crossAngle + k * HALF_PI;
+        applyBeamDamage(transform.x, transform.y, ang, P3_BEAM_HALF_WIDTH, BEAM_PLAYER_DAMAGE,
+          firstTick ? BEAM_PANEL_DAMAGE : 0, ctx);
+        pushBeam(transform.x, transform.y, ang, w,
+          k % 2 === 0 ? PALETTE.RED.CRITICAL : PALETTE.MAGENTA.PRIMARY, 1.0, 'firing');
       }
     }
   },

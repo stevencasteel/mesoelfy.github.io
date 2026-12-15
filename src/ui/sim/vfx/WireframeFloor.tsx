@@ -165,6 +165,8 @@ export const WireframeFloor = () => {
     sandbox: { section: new THREE.Color('#0066AA'), cell: new THREE.Color('#00E0FF') },
     overdriveSection: new THREE.Color('#00F0FF'),
     overdriveCell: new THREE.Color('#FFD700'),
+    meltdownSection: new THREE.Color('#FF5A00'),
+    meltdownCell: new THREE.Color('#FF1744'),
   }), []);
 
   const currentSectionColor = useRef(new THREE.Color(colors.safe.section));
@@ -175,6 +177,7 @@ export const WireframeFloor = () => {
   // Global grid emissive pulse driven by shockwaves + Overdrive
   const pulseEnergyRef = useRef(0);
   const overdriveLevelRef = useRef(0);
+  const meltdownLevelRef = useRef(0);
   const pulseColorRef = useRef(new THREE.Color('#00F0FF'));
   const incomingColorRef = useRef(new THREE.Color('#00F0FF'));
   const nextSlotRef = useRef(0);
@@ -314,6 +317,24 @@ export const WireframeFloor = () => {
       const odPulse = 0.5 + 0.5 * Math.sin(elapsed * 8.5);
       finalSectionColor.current.lerp(colors.overdriveSection, odLevel * (0.45 + 0.25 * odPulse));
       finalCellColor.current.lerp(colors.overdriveCell, odLevel * (0.3 + 0.25 * (1 - odPulse)));
+    }
+
+    // Boss SYSTEM_MELTDOWN (phase 3): floor runs molten
+    const meltdown = !isZenMode && GameStream.get('BOSS_PHASE') >= 3 && GameStream.get('BOSS_HP') > 0;
+    meltdownLevelRef.current = THREE.MathUtils.lerp(meltdownLevelRef.current, meltdown ? 1 : 0, Math.min(1, dt * 3.0));
+    if (meltdownLevelRef.current > 0.01) {
+      const m = meltdownLevelRef.current;
+      const heat = 0.5 + 0.5 * Math.sin(elapsed * 6.0);
+      finalSectionColor.current.lerp(colors.meltdownSection, m * (0.55 + 0.25 * heat));
+      finalCellColor.current.lerp(colors.meltdownCell, m * 0.5);
+    }
+
+    // Low SYSTEM_INTEGRITY: alarm pulse that quickens as the OS approaches failure
+    if (!isZenMode && bootState !== 'sandbox' && systemIntegrity > 0 && systemIntegrity < 45) {
+      const danger = 1 - systemIntegrity / 45;
+      const alarm = 0.5 + 0.5 * Math.sin(elapsed * Math.PI * (1.6 + danger * 3.2));
+      finalSectionColor.current.multiplyScalar(1 + alarm * danger * 0.9);
+      finalCellColor.current.multiplyScalar(1 + alarm * danger * 0.6);
     }
 
     if (pulseEnergy > 0.001) {

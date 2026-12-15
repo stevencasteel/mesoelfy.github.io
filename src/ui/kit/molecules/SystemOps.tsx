@@ -41,7 +41,7 @@ const OpButton = ({ isPanelDead, type, onHoverCost }: { isPanelDead: boolean, ty
     
   const textInner = canAfford 
     ? (isPurge ? 'text-critical-red' : 'text-alert-yellow')
-    : 'text-gray-400';
+    : 'text-gray-300';
   
   const groupHoverBg = canAfford 
     ? (isPurge ? 'group-hover/opbtn:bg-critical-red' : 'group-hover/opbtn:bg-alert-yellow') 
@@ -69,7 +69,7 @@ const OpButton = ({ isPanelDead, type, onHoverCost }: { isPanelDead: boolean, ty
             "w-24 h-auto aspect-square max-w-[22%]", 
             borderColor,
             shadowClass,
-            !canAfford && "cursor-not-allowed opacity-50 grayscale"
+            !canAfford && "cursor-not-allowed opacity-60 grayscale"
         )}
         title={`${label} (${OPS_COST} PTS)`}
     >
@@ -98,7 +98,7 @@ const OpButton = ({ isPanelDead, type, onHoverCost }: { isPanelDead: boolean, ty
             </motion.div>
             
             <div className="flex flex-col leading-none items-center w-full">
-                <span className="text-[10px] font-bold font-header tracking-wider truncate max-w-full text-center">
+                <span className="text-[12px] font-black font-header tracking-wider truncate max-w-full text-center">
                     {label}
                 </span>
             </div>

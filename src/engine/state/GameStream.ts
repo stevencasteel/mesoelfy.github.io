@@ -2,6 +2,8 @@ export type StreamKey =
   | 'PLAYER_HEALTH' 
   | 'PLAYER_MAX_HEALTH' 
   | 'PLAYER_REBOOT' 
+  /** Seconds of post-hit invulnerability remaining (0 = vulnerable). */
+  | 'PLAYER_INVULN'
   | 'SYSTEM_INTEGRITY' 
   | 'SCORE' 
   | 'XP' 
@@ -65,6 +67,7 @@ class GameStreamService {
     this.values.set('BOSS_MAX_HP', 0);
     this.values.set('BOSS_PHASE', 0);
     this.values.set('PLAYER_REBOOT', 0);
+    this.values.set('PLAYER_INVULN', 0);
     this.values.set('PLAYER_INTERACTION_STATE', 0);
     this.values.set('PLAYER_PURGE_ACTIVE', 0);
     

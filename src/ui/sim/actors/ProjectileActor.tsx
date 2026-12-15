@@ -31,6 +31,7 @@ export const ProjectileActor = () => {
       }
 
       return {
+          isHostile: def.tags.includes(Tag.ENEMY),
           baseId: def.id,
           geoKey: `GEO_${def.id}${suffix}`,
           // The renderKey MUST match what Spawner/RenderSystem uses to pack the buffer.
@@ -39,6 +40,7 @@ export const ProjectileActor = () => {
       };
   }), [suffix]);
 
+  // Bullets always composite above the player ship & its under-glow (threat readability)
   return (
     <>
       {renderItems.map(item => (
@@ -50,6 +52,7 @@ export const ProjectileActor = () => {
           material={AssetService.get(item.matKey)} 
           maxCount={2000}
           interactive={false}
+          renderOrder={item.isHostile ? 42 : 40}
         />
       ))}
     </>

@@ -94,6 +94,103 @@ body {
   animation: cyber-static-shift 0.25s steps(4) infinite;
 }
 
+/* ------------------------------------------------------------------
+   HUD / OVERLAY FX (danger state, death, overdrive, overclock, banner)
+   Base styles are always the "visible" end state so the global
+   reduced-motion rule (1 iteration, ~0ms) degrades to a static frame.
+   ------------------------------------------------------------------ */
+
+@keyframes meso-danger-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@keyframes meso-alarm-flicker {
+  0%, 100% { opacity: 0; }
+  6% { opacity: 0.95; }
+  10% { opacity: 0.25; }
+  14% { opacity: 0.85; }
+  26% { opacity: 0.1; }
+  52% { opacity: 0.55; }
+  70% { opacity: 0; }
+}
+
+@keyframes meso-scanline-roll {
+  0% { transform: translateY(-30vh); }
+  100% { transform: translateY(130vh); }
+}
+
+@keyframes meso-signal-flicker {
+  0%, 100% { opacity: 1; }
+  4% { opacity: 0.55; }
+  6% { opacity: 1; }
+  41% { opacity: 1; }
+  43% { opacity: 0.4; }
+  45% { opacity: 0.95; }
+  47% { opacity: 0.6; }
+  49% { opacity: 1; }
+  80% { opacity: 0.85; }
+}
+
+@keyframes meso-glitch-shift {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-2px, 0); }
+  22% { transform: translate(3px, 0); }
+  24% { transform: translate(0, 0); }
+  62% { transform: translate(1px, 0); }
+  64% { transform: translate(-3px, 0); }
+  66% { transform: translate(0, 0); }
+}
+
+@keyframes meso-target-ping {
+  0% { transform: scale(0.85); opacity: 0.95; }
+  70% { transform: scale(1.35); opacity: 0; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+
+@keyframes meso-overclock-sheen {
+  0% { transform: translateX(-140%) skewX(-20deg); }
+  60%, 100% { transform: translateX(340%) skewX(-20deg); }
+}
+
+@keyframes meso-band-sweep {
+  0% { transform: translateX(-100%); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translateX(100%); opacity: 0; }
+}
+
+@keyframes meso-band-title-in {
+  0% { opacity: 0; letter-spacing: 0.45em; filter: blur(2px); }
+  35% { opacity: 1; }
+  100% { opacity: 1; letter-spacing: 0.12em; filter: blur(0); }
+}
+
+@keyframes meso-overdrive-edge {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+.meso-danger-pulse { animation: meso-danger-pulse 1.6s ease-in-out infinite; }
+.meso-danger-pulse-fast { animation: meso-danger-pulse 0.75s ease-in-out infinite; }
+.meso-alarm-flicker { animation: meso-alarm-flicker 1.8s linear infinite; }
+.meso-alarm-flicker-fast { animation: meso-alarm-flicker 0.9s linear infinite; }
+.meso-signal-flicker { animation: meso-signal-flicker 2.2s steps(1, end) infinite; }
+.meso-glitch-shift { animation: meso-glitch-shift 2.6s steps(1, end) infinite; }
+.meso-target-ping { animation: meso-target-ping 1.4s ease-out infinite; }
+.meso-overclock-sheen { animation: meso-overclock-sheen 2.4s ease-in-out infinite; }
+.meso-band-sweep { animation: meso-band-sweep 1.1s ease-out 1 both; }
+.meso-band-title-in { animation: meso-band-title-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) 1 both; }
+.meso-overdrive-edge { animation: meso-overdrive-edge 0.9s ease-in-out infinite; }
+
+.meso-scanline-roll {
+  animation: meso-scanline-roll 2.8s linear infinite;
+}
+
+/* Legible HUD text over busy WebGL backgrounds */
+.meso-hud-text-shadow {
+  text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.95);
+}
+
 body > div[data-nextjs-toast],
 body > div[data-nextjs-dialog-overlay],
 [class*="nextjs-toast"],
@@ -116,7 +213,15 @@ body > div[data-nextjs-dialog-overlay],
   }
 
   .marching-ants,
-  .cyber-static-noise {
+  .cyber-static-noise,
+  .meso-scanline-roll,
+  .meso-overclock-sheen,
+  .meso-target-ping {
     animation: none !important;
+  }
+
+  .meso-scanline-roll,
+  .meso-overclock-sheen {
+    display: none !important;
   }
 }

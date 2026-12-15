@@ -12,9 +12,16 @@ import { PanelId } from '@/engine/config/PanelConfig';
 import { UnifiedEventService } from '@/engine/signals/UnifiedEventService';
 import { FastEventType } from '@/engine/signals/FastEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
+import { Entity } from '@/engine/ecs/Entity';
+import { IdentityData } from '@/engine/ecs/components/IdentityData';
+import { TransformData } from '@/engine/ecs/components/TransformData';
+import { EnemyTypes } from '@/engine/config/Identifiers';
 import * as THREE from 'three';
 
+const BOSS_SPARK_INTERVAL = 0.07;
+
 export class VisualStateSystem implements IGameSystem {
+  private bossSparkCooldown = 0;
   private effectQuery = new Query({ all: [ComponentType.RenderEffect] });
   private rotateQuery = new Query({ all: [ComponentType.RenderTransform] });
 
@@ -44,10 +51,13 @@ export class VisualStateSystem implements IGameSystem {
                 if (entity) {
                     const effect = entity.getComponent<RenderEffect>(ComponentType.RenderEffect);
                     if (effect) effect.flash = 1.0; 
+                    if (this.bossSparkCooldown <= 0) this.emitBossHitSparks(entity);
                 }
             }
         });
     }
+
+    if (this.bossSparkCooldown > 0) this.bossSparkCooldown -= delta;
 
     const isDead = this.vitals.playerHealth <= 0;
     const interactState = this.interactionSystem.repairState;
@@ -101,6 +111,46 @@ export class VisualStateSystem implements IGameSystem {
         render.rotation += spinSpeed * (delta * 60); 
       }
     }
+  }
+
+  /**
+   * Boss hit feedback: sparks spray off the armour rim on the side facing the shooter
+   * (plus a tiny flash ring from the recipe). Throttled so sustained fire stays readable.
+   */
+  private emitBossHitSparks(entity: Entity) {
+    const identity = entity.getComponent<IdentityData>(ComponentType.Identity);
+    if (identity?.variant !== EnemyTypes.BOSS_OVERLORD) return;
+    const t = entity.getComponent<TransformData>(ComponentType.Transform);
+    if (!t) return;
+
+    let px = t.x;
+    let py = t.y - 6;
+    for (const p of this.registry.getByTag(Tag.PLAYER)) {
+      if (!p.active) continue;
+      const id = p.getComponent<IdentityData>(ComponentType.Identity);
+      if (id?.variant !== 'PLAYER') continue;
+      const pt = p.getComponent<TransformData>(ComponentType.Transform);
+      if (pt) {
+        px = pt.x;
+        py = pt.y;
+      }
+      break;
+    }
+
+    const dx = px - t.x;
+    const dy = py - t.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const jitter = (Math.random() - 0.5) * 1.1;
+    const toShooter = Math.atan2(dy, dx) + jitter;
+    const rimR = Math.min(2.8, dist * 0.8);
+    this.bossSparkCooldown = BOSS_SPARK_INTERVAL;
+    this.events.emit(GameEvents.SPAWN_FX, {
+      type: 'BOSS_HIT_SPARKS',
+      x: t.x + Math.cos(toShooter) * rimR,
+      y: t.y + Math.sin(toShooter) * rimR,
+      // VFX DIRECTIONAL recipes spray along (angle + PI): point back at the shooter
+      angle: toShooter + Math.PI,
+    });
   }
 
   teardown(): void {

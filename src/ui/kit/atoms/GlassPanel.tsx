@@ -15,6 +15,8 @@ import { PanelId } from '@/engine/config/PanelConfig';
 import { PALETTE } from '@/engine/config/Palette';
 import { useGameStream } from '@/ui/hooks/useGameStream';
 import { StreamKey } from '@/engine/state/GameStream';
+import { GameEventBus } from '@/engine/signals/GameEventBus';
+import { GameEvents } from '@/engine/signals/GameEvents';
 
 const DEFAULT_MAX_HEALTH = 100;
 
@@ -58,13 +60,11 @@ interface GlassPanelProps {
 export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEFAULT_MAX_HEALTH, transparent = false }: GlassPanelProps) => {
   const registryRef = usePanelRegistry(gameId ?? PanelId.IDENTITY);
   const visualRef = useReactRef<HTMLDivElement>(null);
-  const systemIntegrity = useGameStore(state => state.systemIntegrity);
-  const interactionTarget = useGameStore(state => state.interactionTarget);
-  
-  const isGameOver = Math.floor(systemIntegrity) <= 0;
-  
-  const isInteracting = !!(gameId && interactionTarget === gameId);
-  const isCriticalGlobal = systemIntegrity < 30 && !isGameOver;
+  // Boolean selectors: panels only re-render when the threshold flips, not on every integrity tick.
+  const isGameOver = useGameStore(state => Math.floor(state.systemIntegrity) <= 0);
+  const isIntegrityCritical = useGameStore(state => state.systemIntegrity < 30);
+  const isInteracting = useGameStore(state => !!(gameId && state.interactionTarget === gameId));
+  const isCriticalGlobal = isIntegrityCritical && !isGameOver;
   const panelState = useGameStore((state) => gameId ? state.panels[gameId] : null);
   
   const health = panelState ? panelState.health : maxHealth;
@@ -96,7 +96,6 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
 
   const [showReboot, setShowReboot] = useReactState(false);
   const [showCircuitLock, setShowCircuitLock] = useReactState(false);
-  const prevDestroyed = useReactRef(isDestroyed);
   const prevHealth = useReactRef(health);
   const shakeControls = useAnimation();
   const heartbeatControls = useHeartbeat(); 
@@ -110,18 +109,27 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
       }
   }, [isGameOver, shakeControls]);
 
+  // "SYSTEM RESTORED" only after a genuine destroyed -> rebooted transition. The engine emits
+  // PANEL_RESTORED exactly when PANEL_DEAD flips 1 -> 0 through repair; arena resets / new games
+  // (resetUIState) silently clear the flag and must NOT celebrate.
   useReactEffect(() => {
-    if (prevDestroyed.current && !isDestroyed && !isGameOver) {
-        const showTimer = setTimeout(() => setShowReboot(true), 0);
-        const hideTimer = setTimeout(() => setShowReboot(false), 900);
-        prevDestroyed.current = isDestroyed;
-        return () => {
-            clearTimeout(showTimer);
-            clearTimeout(hideTimer);
-        };
-    }
-    prevDestroyed.current = isDestroyed;
-  }, [isDestroyed, isGameOver]);
+    if (!gameId) return;
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = GameEventBus.subscribe(GameEvents.PANEL_RESTORED, (p) => {
+      if (p.id !== gameId) return;
+      if (useGameStore.getState().systemIntegrity <= 0) return;
+      setShowReboot(true);
+      if (hideTimer !== null) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        setShowReboot(false);
+        hideTimer = null;
+      }, 900);
+    });
+    return () => {
+      unsub();
+      if (hideTimer !== null) clearTimeout(hideTimer);
+    };
+  }, [gameId]);
 
   useReactEffect(() => {
       if (prevHealth.current < maxHealth && health >= maxHealth && !isDestroyed && !isGameOver) {
@@ -153,7 +161,7 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
       borderWidth = "border-2";
       borderColor = "border-[#FFD700]";
       shadowStyle = {
-          boxShadow: "0 0 22px rgba(255, 215, 0, 0.68), 0 0 36px rgba(120, 246, 84, 0.42), inset 0 0 20px rgba(255, 215, 0, 0.24), inset 0 0 12px rgba(120, 246, 84, 0.22)"
+          boxShadow: "0 0 26px rgba(255, 215, 0, 0.8), 0 0 48px rgba(255, 190, 0, 0.4), inset 0 0 24px rgba(255, 215, 0, 0.3)"
       };
   }
   else if (isCircuitLockActive) {
@@ -181,7 +189,7 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   else if (isDestroyed) bgClass = "bg-black/20";
 
   return (
-    <div ref={gameId ? registryRef : undefined} className={clsx("relative", className)}>
+    <div ref={gameId ? registryRef : undefined} data-panel-id={gameId} className={clsx("relative", className)}>
       <motion.div 
         ref={visualRef} variants={panelVariants} initial="hidden" animate={shakeControls} custom={randSeed}
         className={clsx(
@@ -192,7 +200,7 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
         )}
         style={shadowStyle}
       >
-        <DotGridBackground className="top-8" />
+        <DotGridBackground className="top-9" />
         {!transparent && <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,10,10,0.4)_50%)] z-0 bg-[length:100%_4px]" />}
 
         {isHijacked && !isGameOver && (
@@ -220,13 +228,20 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
 
         {isOverclocked && !isHijacked && !isDestroyed && !isGameOver && (
             <>
-              {/* Radiant gold/emerald glowing double border */}
-              <div className="absolute inset-[3px] pointer-events-none z-40 border border-[#78F654]/85 rounded-[1px] shadow-[0_0_12px_rgba(120,246,84,0.45),inset_0_0_24px_rgba(255,215,0,0.22)]" />
+              {/* Radiant gold double border (overclock = gold, unmistakable) */}
+              <div className="absolute inset-[3px] pointer-events-none z-40 border-2 border-[#FFD700]/80 rounded-[1px] shadow-[0_0_14px_rgba(255,215,0,0.55),inset_0_0_34px_rgba(255,215,0,0.3)]" />
+              {/* Gold energy sheen sweeping across the panel */}
+              <div aria-hidden="true" className="absolute inset-0 pointer-events-none z-40 overflow-hidden">
+                <div
+                  className="absolute inset-y-0 left-0 w-1/3 meso-overclock-sheen"
+                  style={{ background: 'linear-gradient(90deg, transparent, rgba(255,236,150,0.16) 40%, rgba(255,255,230,0.28) 50%, rgba(255,236,150,0.16) 60%, transparent)' }}
+                />
+              </div>
               {/* Corner energy brackets */}
-              <div aria-hidden="true" className="absolute top-1 left-1 w-3.5 h-3.5 border-t-2 border-l-2 border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_6px_rgba(120,246,84,0.85)]" />
-              <div aria-hidden="true" className="absolute top-1 right-1 w-3.5 h-3.5 border-t-2 border-r-2 border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_6px_rgba(120,246,84,0.85)]" />
-              <div aria-hidden="true" className="absolute bottom-1 left-1 w-3.5 h-3.5 border-b-2 border-l-2 border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_6px_rgba(120,246,84,0.85)]" />
-              <div aria-hidden="true" className="absolute bottom-1 right-1 w-3.5 h-3.5 border-b-2 border-r-2 border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_6px_rgba(120,246,84,0.85)]" />
+              <div aria-hidden="true" className="absolute top-1 left-1 w-6 h-6 border-t-[3px] border-l-[3px] border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_8px_rgba(255,215,0,0.95)]" />
+              <div aria-hidden="true" className="absolute top-1 right-1 w-6 h-6 border-t-[3px] border-r-[3px] border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_8px_rgba(255,215,0,0.95)]" />
+              <div aria-hidden="true" className="absolute bottom-1 left-1 w-6 h-6 border-b-[3px] border-l-[3px] border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_8px_rgba(255,215,0,0.95)]" />
+              <div aria-hidden="true" className="absolute bottom-1 right-1 w-6 h-6 border-b-[3px] border-r-[3px] border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_8px_rgba(255,215,0,0.95)]" />
             </>
         )}
         

@@ -32,14 +32,14 @@ const StatRow = ({
         <div className="flex-1 flex items-center justify-between px-3 relative">
             {/* Label */}
             <div className="flex items-center gap-2 z-10 shrink-0">
-                <Icon size={12} className={clsx(text, "opacity-70")} />
-                <span className={clsx("text-[9px] font-mono font-bold tracking-widest", text)}>
+                <Icon size={14} className={clsx(text, "opacity-90")} />
+                <span className={clsx("text-[12px] font-tech font-bold tracking-[0.1em]", text)}>
                     {label}
                 </span>
             </div>
 
             {/* Diagonal Bar Graph */}
-            <div className={clsx("flex gap-1 h-3 ml-4 flex-1 justify-end", barMaxWidth)}>
+            <div className={clsx("flex gap-1 h-3 ml-3 flex-1 justify-end", barMaxWidth)}>
                 {Array.from({ length: max }).map((_, i) => (
                     <div 
                         key={i} 
@@ -47,7 +47,7 @@ const StatRow = ({
                             "flex-1 h-full skew-x-[-20deg] transition-all duration-300", 
                             i < level 
                                 ? clsx(color, "shadow-[0_0_8px_currentColor] opacity-100") 
-                                : "bg-white/10 opacity-30"
+                                : "bg-white/20 opacity-60"
                         )} 
                     />
                 ))}
@@ -74,7 +74,7 @@ export const SpitterBadge = memo(({ isPanelDead, onHoverCost }: SpitterBadgeProp
         
         {/* Header */}
         <div className="flex items-center justify-between pl-1 border-l-2 border-primary-green">
-            <h3 className="text-sm font-header font-black text-primary-green tracking-widest uppercase ml-2">
+            <h3 className="text-[15px] font-header font-black text-primary-green-light tracking-widest uppercase ml-2">
                 SPITTER
             </h3>
             <Crosshair size={14} className="text-primary-green opacity-50" />

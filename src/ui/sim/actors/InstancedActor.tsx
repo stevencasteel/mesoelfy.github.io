@@ -15,11 +15,12 @@ interface InstancedActorProps {
   filter?: any;
   baseColor?: string;
   z?: number;
+  renderOrder?: number;
 }
 
 export const InstancedActor = ({ 
     geometry, material, maxCount, 
-    renderKey 
+    renderKey, renderOrder = 0
 }: InstancedActorProps) => {
   const meshRef = useRef<THREE.InstancedMesh>(null);
 
@@ -145,6 +146,7 @@ export const InstancedActor = ({
       ref={meshRef} 
       args={[localGeometry, material, maxCount]} 
       frustumCulled={false}
+      renderOrder={renderOrder}
     />
   );
 };

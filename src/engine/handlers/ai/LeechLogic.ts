@@ -14,11 +14,13 @@ import { EnemyTypes, WeaponIDs } from '@/engine/config/Identifiers';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { GameStream, StreamKey } from '@/engine/state/GameStream';
-import { PALETTE } from '@/engine/config/Palette';
 import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
 import { getNearestPointOnRect } from '@/engine/math/GeometryUtils';
 
 const spawnPhase = new SpawnPhase();
+
+/** Contract: hijack-drain tethers are NON-lethal data links, always amber. */
+export const HIJACK_AMBER = '#FFB000';
 
 const hijackKey = (id: string): StreamKey =>
   `PANEL_HIJACKED_${id.toUpperCase()}` as StreamKey;
@@ -128,22 +130,22 @@ export const LeechLogic: EnemyLogic = {
         source: { x: transform.x, y: transform.y },
       });
 
-      // Bold pulsing crimson siphon tether to hijacked panel center
+      // Pulsing amber siphon tether (non-lethal drain link) to the hijacked panel center
       const pulse = 0.5 + 0.5 * Math.sin(ctx.time * 12.0);
       TelegraphBuffer.pushTether({
         x1: transform.x,
         y1: transform.y,
         x2: panel.x,
         y2: panel.y,
-        color: pulse > 0.35 ? PALETTE.RED.CRITICAL : PALETTE.EMBER.PRIMARY,
-        opacity: 0.96,
+        color: HIJACK_AMBER,
+        opacity: 0.78 + pulse * 0.2,
       });
       TelegraphBuffer.pushRing({
         x: transform.x,
         y: transform.y,
         radius: 1.05,
         progress: (ctx.time * 1.4) % 1,
-        color: PALETTE.RED.CRITICAL,
+        color: HIJACK_AMBER,
         opacity: 0.78,
       });
 
@@ -219,7 +221,7 @@ export const LeechLogic: EnemyLogic = {
         y1: transform.y,
         x2: chosenPanel.x,
         y2: chosenPanel.y,
-        color: PALETTE.RED.CRITICAL,
+        color: HIJACK_AMBER,
         opacity: 0.96,
       });
       ctx.emitEvent(GameEvents.PANEL_HIJACKED, {

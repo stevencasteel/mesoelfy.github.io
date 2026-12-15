@@ -98,8 +98,11 @@ export const SplicerLogic: EnemyLogic = {
     const beamDuration = params.beamDuration ?? 0.36;
     const cooldownDuration = params.cooldownDuration ?? 0.72;
     const beamLength = params.beamLength ?? 42.0;
-    const playerDamage = params.playerDamage ?? 6;
-    const panelDamage = params.panelDamage ?? 12;
+    const playerDamage = params.playerDamage ?? 3;
+    const panelDamage = params.panelDamage ?? 5;
+    const firstLockDelay = params.firstLockDelay ?? 0.6;
+    const repositionMin = params.repositionMin ?? 1.0;
+    const repositionJitter = params.repositionJitter ?? 0.6;
 
     const player = ctx.getPlayerPos();
     const px = player ? player.x : 0;
@@ -260,44 +263,48 @@ export const SplicerLogic: EnemyLogic = {
         state.timers[AITimerID.COOLDOWN] = timer;
         if (timer <= 0) {
           state.current = AI_STATE.ACTIVE;
-          state.timers[AITimerID.WAIT] = 0.15;
+          // Reposition window before the next lock: splicers strafe around the player instead of
+          // camping the spot they last fired from (deterministic per-entity jitter, 1.0-1.6s)
+          state.timers[AITimerID.WAIT] = repositionMin + (((entity.id as number) * 0.37) % 1) * repositionJitter;
         }
         break;
       }
 
       case AI_STATE.ACTIVE:
       default: {
-        // Engage LOCKING within 0.15s of spawning for unmistakable arena sightlines
+        // Engage: close into the anchor band (anchorMin..anchorMax from the player) while orbiting,
+        // then lock once the reposition window has elapsed.
         const dx = transform.x - px;
         const dy = transform.y - py;
         const dist = Math.hypot(dx, dy);
         const nx = dist > 0.001 ? dx / dist : 1;
         const ny = dist > 0.001 ? dy / dist : 0;
 
-        const waitTimer = (state.timers[AITimerID.WAIT] ?? 0.15) - ctx.delta;
+        const waitTimer = (state.timers[AITimerID.WAIT] ?? firstLockDelay) - ctx.delta;
         state.timers[AITimerID.WAIT] = waitTimer;
 
         const atEdgeX = Math.abs(transform.x) >= halfW - 0.6;
         const atEdgeY = Math.abs(transform.y) >= halfH - 0.6;
         const inBand = dist >= anchorMin && dist <= anchorMax;
         const pinnedAtPerimeter = dist < anchorMin && (atEdgeX || atEdgeY);
+        // Never stall forever: if the band is unreachable, fire anyway after a grace period
+        const overdue = waitTimer <= -0.9;
 
-        if (inBand || pinnedAtPerimeter || waitTimer <= 0) {
+        if (waitTimer <= 0 && (inBand || pinnedAtPerimeter || overdue)) {
           motion.vx *= 0.5;
           motion.vy *= 0.5;
           state.current = AI_STATE.LOCKING;
           state.timers[AITimerID.LOCK] = lockDuration;
-          state.timers[AITimerID.WAIT] = 0.15;
           state.data.lockedAngle = Math.atan2(py - transform.y, px - transform.x);
           state.data.beamHitDone = false;
           ctx.playSound('fx_railgun_charge', transform.x);
           break;
         }
 
-        const radial = dist < anchorMin ? 1.0 : -1.0;
+        const radial = dist < anchorMin ? 1.0 : dist > anchorMax ? -1.0 : 0.0;
         const strafeDir = ((entity.id as number) % 2 === 0) ? 1 : -1;
-        let steerX = nx * radial - ny * 0.35 * strafeDir;
-        let steerY = ny * radial + nx * 0.35 * strafeDir;
+        let steerX = nx * radial - ny * 0.9 * strafeDir;
+        let steerY = ny * radial + nx * 0.9 * strafeDir;
 
         if (transform.x < -halfW) steerX = Math.max(steerX, 1.0);
         else if (transform.x > halfW) steerX = Math.min(steerX, -1.0);

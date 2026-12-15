@@ -42,7 +42,6 @@ class VideoPlaylistController {
   private reshuffle() {
     // Create a new shuffled deck
     this.deck = [...VIDEO_POOL].sort(() => Math.random() - 0.5);
-    console.log('[VideoPlaylist] Deck Reshuffled');
   }
 
   public acquire(): VideoDef {

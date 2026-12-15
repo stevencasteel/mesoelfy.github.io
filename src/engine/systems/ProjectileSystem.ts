@@ -5,6 +5,10 @@ import { TransformData } from '@/engine/ecs/components/TransformData';
 import { MotionData } from '@/engine/ecs/components/MotionData';
 import { RenderTransform } from '@/engine/ecs/components/RenderTransform';
 import { Query } from '@/engine/ecs/Query';
+import { ViewportHelper } from '@/engine/math/ViewportHelper';
+
+/** Projectiles further than this outside the visible arena are culled (they never come back). */
+const OFFSCREEN_CULL_MARGIN = 3.0;
 
 export class ProjectileSystem implements IGameSystem {
   // CACHED QUERY
@@ -12,8 +16,11 @@ export class ProjectileSystem implements IGameSystem {
 
   constructor(private registry: IEntityRegistry) {}
 
-  update(delta: number, time: number): void {
+  update(_delta: number, _time: number): void {
     const entities = this.registry.query(this.chargeQuery);
+    const vp = ViewportHelper.viewport;
+    const cullX = vp.width > 2 ? vp.width * 0.5 + OFFSCREEN_CULL_MARGIN : Infinity;
+    const cullY = vp.height > 2 ? vp.height * 0.5 + OFFSCREEN_CULL_MARGIN : Infinity;
 
     for (const entity of entities) {
         if (!entity.active) continue;
@@ -23,6 +30,12 @@ export class ProjectileSystem implements IGameSystem {
         const motion = entity.getComponent<MotionData>(ComponentType.Motion);
         
         if (!proj || !transform) continue;
+
+        // Off-screen bullets are invisible clutter (and inflate collision work): retire them
+        if (proj.state !== 'CHARGING' && (Math.abs(transform.x) > cullX || Math.abs(transform.y) > cullY)) {
+            this.registry.destroyEntity(entity.id);
+            continue;
+        }
 
         // Logic for Charging projectiles (attached to parent)
         if (proj.state === 'CHARGING' && proj.ownerId !== -1) {

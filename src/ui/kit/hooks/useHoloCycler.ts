@@ -1,82 +1,59 @@
 import { useState, useEffect } from 'react';
 import { VideoPlaylistService, VideoDef } from '../molecules/VideoPlaylistService';
 
+const RETUNE_MS = 700;
+const MIN_CYCLE_MS = 9000;
+
+/**
+ * Drives one HOLO_COMM channel. The feeds themselves are procedural (no embeds), so the
+ * playlist entry only provides the channel's source id / outbound link. Channels are live the
+ * moment they mount; when the source rotates we raise a brief non-blocking `isRetuning` flag
+ * (a glitch accent) instead of masking the feed behind a placeholder.
+ */
 export const useHoloCycler = (slotIndex: number, isSystemActive: boolean) => {
   const [currentVideo, setCurrentVideo] = useState<VideoDef | null>(null);
-  const [isMasked, setIsMasked] = useState(true);
+  const [isRetuning, setIsRetuning] = useState(false);
 
-  // 1. Initial Load / Cleanup
   useEffect(() => {
-      let t: NodeJS.Timeout;
+    if (!isSystemActive) return;
 
-      if (isSystemActive) {
-          // Acquire unique video from global service
-          setCurrentVideo(prev => {
-              if (prev) return prev; // Already have one
-              return VideoPlaylistService.acquire();
-          });
-          
-          setIsMasked(true);
+    let cancelled = false;
+    let heldId: string | null = null;
+    let cycleTimer: ReturnType<typeof setTimeout> | undefined;
+    let retuneTimer: ReturnType<typeof setTimeout> | undefined;
 
-          // Staggered Reveal on boot
-          t = setTimeout(() => {
-              setIsMasked(false);
-          }, 1500 + (slotIndex * 800));
-      } else {
-          // System Shutdown: Release video back to pool
-          setCurrentVideo(curr => {
-              if (curr) VideoPlaylistService.release(curr.id);
-              return null;
-          });
-          setIsMasked(true);
+    const swap = (isFirst: boolean) => {
+      if (cancelled) return;
+      if (heldId) VideoPlaylistService.release(heldId);
+      const next = VideoPlaylistService.acquire();
+      heldId = next.id;
+      setCurrentVideo(next);
+
+      if (!isFirst) {
+        setIsRetuning(true);
+        clearTimeout(retuneTimer);
+        retuneTimer = setTimeout(() => {
+          if (!cancelled) setIsRetuning(false);
+        }, RETUNE_MS);
       }
 
-      return () => clearTimeout(t);
+      // Stagger channels so they never retune in lockstep.
+      cycleTimer = setTimeout(() => swap(false), Math.max(MIN_CYCLE_MS, next.duration - 2000) + slotIndex * 1300);
+    };
+
+    const startTimer = setTimeout(() => swap(true), 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(startTimer);
+      clearTimeout(cycleTimer);
+      clearTimeout(retuneTimer);
+      if (heldId) VideoPlaylistService.release(heldId);
+    };
   }, [isSystemActive, slotIndex]);
 
-  // 2. Cycling Logic (Exact Durations)
-  useEffect(() => {
-    if (!isSystemActive || !currentVideo) return;
-
-    // Config Duration = Real Length + 2000ms buffer.
-    // Goal: Trigger mask 0.5s BEFORE Real Length ends.
-    // Formula: (Duration - 2000) - 500 = Duration - 2500.
-    const maskTriggerTime = Math.max(1000, currentVideo.duration - 2500);
-    
-    const cycleTimer = setTimeout(() => {
-      // 1. Trigger "Establishing Uplink" Overlay
-      // (CSS transition takes 500ms, so it will be fully opaque exactly when video ends)
-      setIsMasked(true);
-      
-      // 2. Swap Video Source (Behind the mask)
-      const swapTimer = setTimeout(() => {
-        setCurrentVideo(curr => {
-            // Release old
-            if (curr) VideoPlaylistService.release(curr.id);
-            // Get new
-            return VideoPlaylistService.acquire();
-        });
-        
-        // 3. Reveal New Video
-        const unmaskTimer = setTimeout(() => {
-            setIsMasked(false);
-        }, 1500); // Wait 1.5s total for "connecting" effect
-        
-        return () => clearTimeout(unmaskTimer);
-      }, 1000); // Wait 1s after mask trigger to ensure opacity is 100%
-      
-      return () => clearTimeout(swapTimer);
-    }, maskTriggerTime);
-
-    return () => clearTimeout(cycleTimer);
-  }, [isSystemActive, currentVideo]); 
-
-  // 3. Final Safety Net
-  useEffect(() => {
-      return () => {
-          // Strict cleanup handled by logic above
-      };
-  }, []);
-
-  return { videoId: currentVideo?.id || null, isMasked };
+  return {
+    videoId: isSystemActive ? currentVideo?.id ?? null : null,
+    isRetuning: isSystemActive && isRetuning,
+  };
 };

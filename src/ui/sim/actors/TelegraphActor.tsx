@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
+import { GLOW_BLENDING } from '@/engine/graphics/GlowBlending';
+import { writeHexRGB } from '@/engine/graphics/ColorUtils';
 
 const MAX_BEAMS = 32;
 const MAX_TETHERS = 48;
@@ -9,85 +11,127 @@ const MAX_RINGS = 64;
 const MAX_LANES = 16;
 
 const TELEGRAPH_Z = 0.35;
-const tempColor = new THREE.Color();
+
+// Lethal beam corridor half-width used by the AI hit tests (~0.7..0.85). Locked
+// telegraph rails are drawn on this edge so the player reads the real hazard lane.
+const LETHAL_HALF_WIDTH = 0.8;
 
 const INSTANCED_VERT = /* glsl */ `
   attribute vec3 aColor;
-  attribute vec3 aMeta;
+  attribute vec4 aMeta;
 
   varying vec2 vUv;
   varying vec3 vColor;
-  varying vec3 vMeta;
+  varying vec4 vMeta;
+  varying float vSeed;
 
   void main() {
     vUv = uv;
     vColor = aColor;
     vMeta = aMeta;
+    vSeed = fract(instanceMatrix[3].x * 0.1371 + instanceMatrix[3].y * 0.7193);
     gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
   }
 `;
 
+/**
+ * Beam contract (#2):
+ *  0 'locking' -> thin, flickering, dashed low-opacity warning line
+ *  1 'locked'  -> thin bright STEADY line + faint hazard corridor rails at lethal width
+ *  2 'firing'  -> WIDE white-hot core with saturated colour body + glow falloff
+ * vMeta = (opacity, phase, length, quadWidthWorld)
+ */
 const BEAM_FRAG = /* glsl */ `
   uniform float uTime;
   varying vec2 vUv;
   varying vec3 vColor;
-  varying vec3 vMeta;
+  varying vec4 vMeta;
+  varying float vSeed;
 
   void main() {
     float opacity = vMeta.x;
     float phase = vMeta.y;
     float len = max(1.0, vMeta.z);
-    float distY = abs(vUv.y - 0.5) * 2.0;
+    float halfW = max(0.01, vMeta.w * 0.5);
+    float d = abs(vUv.y - 0.5) * 2.0 * halfW;   // world-unit distance from beam axis
+    float along = vUv.x * len;                   // world-unit distance from emitter
+
+    // Fade in right at the emitter and towards the far end so beams never hard-clip
+    float ends = smoothstep(0.0, 0.6, along) * (1.0 - smoothstep(len - 2.0, len, along));
+    vec3 hot = mix(vColor, vec3(1.0), 0.55);
 
     if (phase < 0.5) {
-      // LOCKING: razor-sharp scrolling dashed railgun laser with white-hot core filament
-      float dash = step(0.32, fract(vUv.x * len * 1.05 - uTime * 6.0));
-      float filament = 1.0 - smoothstep(0.0, 0.22, distY);
-      float sheath = 1.0 - smoothstep(0.18, 0.85, distY);
-      float alpha = clamp(sheath * (0.35 + 0.65 * dash) + filament * 0.9, 0.0, 1.0) * opacity;
+      // LOCKING: thin flickering dashed warning line
+      float flicker = 0.35 + 0.65 * step(0.42, fract(uTime * 13.0 + vSeed * 7.0));
+      float dash = step(0.38, fract(along * 0.85 - uTime * 3.2));
+      float line = 1.0 - smoothstep(0.035, 0.075, d);
+      float halo = exp(-d * d * 90.0) * 0.35;
+      float alpha = (line * (0.25 + 0.75 * dash) + halo) * flicker * ends * opacity * 0.62;
       if (alpha < 0.01) discard;
-      vec3 col = mix(vColor * 1.9, vec3(1.0) * 2.3, filament * 0.85);
-      gl_FragColor = vec4(col, alpha);
+      gl_FragColor = vec4(mix(vColor, hot, line), alpha);
     } else if (phase < 1.5) {
-      // LOCKED: crisp high-contrast danger corridor with glowing rails + central hot filament
-      float rail = smoothstep(0.7, 0.9, distY) * (1.0 - smoothstep(0.92, 1.0, distY));
-      float filament = 1.0 - smoothstep(0.0, 0.24, distY);
-      float body = (1.0 - smoothstep(0.0, 0.88, distY)) * (0.32 + 0.18 * sin(uTime * 30.0));
-      float pulse = 0.84 + 0.16 * sin(vUv.x * len * 0.9 - uTime * 16.0);
-      float alpha = clamp((rail * 1.2 + filament * 0.95 + body) * pulse, 0.0, 1.0) * opacity;
+      // LOCKED: crisp steady bright line + hazard corridor rails on the lethal edge
+      float line = 1.0 - smoothstep(0.05, 0.09, d);
+      float halo = exp(-d * d * 40.0) * 0.55;
+      float railD = abs(d - ${LETHAL_HALF_WIDTH.toFixed(2)});
+      float rail = (1.0 - smoothstep(0.015, 0.04, railD)) * step(d, ${(LETHAL_HALF_WIDTH + 0.05).toFixed(2)});
+      float tick = step(0.55, fract(along * 0.5 - uTime * 1.5));
+      float fill = (1.0 - smoothstep(${(LETHAL_HALF_WIDTH - 0.1).toFixed(2)}, ${LETHAL_HALF_WIDTH.toFixed(2)}, d)) * 0.10;
+      float alpha = clamp(line + halo + rail * (0.35 + 0.35 * tick) + fill, 0.0, 1.0) * ends * opacity;
       if (alpha < 0.01) discard;
-      vec3 col = mix(vColor * 2.0, vec3(1.0) * 2.5, clamp(rail * 0.6 + filament * 0.9, 0.0, 1.0));
+      vec3 col = mix(vColor, vec3(1.0), clamp(line * 0.85 + halo * 0.25, 0.0, 1.0));
       gl_FragColor = vec4(col, alpha);
     } else {
-      // FIRING: blazing white-hot plasma filament wrapped in vivid saturated neon outer core
-      float filament = 1.0 - smoothstep(0.0, 0.34, distY);
-      float core = 1.0 - smoothstep(0.24, 0.95, distY);
-      float ripple = 0.88 + 0.12 * sin(vUv.x * len * 2.2 - uTime * 28.0);
-      vec3 col = mix(vColor * 2.25, vec3(1.0, 1.0, 1.0) * 2.8, filament);
-      float alpha = clamp(core * ripple + filament * 0.95, 0.0, 1.0) * opacity;
+      // FIRING: wide white-hot core, saturated hot body, colour glow falloff (never dark)
+      float w = max(0.25, halfW / 1.2);             // nominal half-width of the lethal body
+      float core = 1.0 - smoothstep(w * 0.30, w * 0.48, d);
+      float body = 1.0 - smoothstep(w * 0.62, w * 0.95, d);
+      float glow = exp(-pow(d / (w * 0.95), 2.0) * 1.4);
+      float ripple = 0.86 + 0.14 * sin(along * 2.4 - uTime * 42.0);
+      float surge = 0.92 + 0.08 * sin(uTime * 61.0 + vSeed * 9.0);
+      vec3 col = mix(vColor, hot, body * 0.55);
+      col = mix(col, vec3(1.0), core);
+      float alpha = clamp(core + body * 0.92 * ripple + glow * 0.55, 0.0, 1.0) * ends * opacity * surge;
       if (alpha < 0.01) discard;
       gl_FragColor = vec4(col, alpha);
     }
   }
 `;
 
+/**
+ * Tethers are NON-lethal links: a faint guide line carrying bright square
+ * "data packets" that stream from (x1,y1) towards (x2,y2). No glow halo, so they
+ * can never be mistaken for a firing beam.
+ */
 const TETHER_FRAG = /* glsl */ `
   uniform float uTime;
   varying vec2 vUv;
   varying vec3 vColor;
-  varying vec3 vMeta;
+  varying vec4 vMeta;
+  varying float vSeed;
 
   void main() {
     float opacity = vMeta.x;
     float len = max(1.0, vMeta.z);
-    float distY = abs(vUv.y - 0.5) * 2.0;
+    float halfW = max(0.01, vMeta.w * 0.5);
+    float d = abs(vUv.y - 0.5) * 2.0 * halfW;
+    float along = vUv.x * len;
 
-    float filament = 1.0 - smoothstep(0.0, 0.24, distY);
-    float outerCore = 1.0 - smoothstep(0.16, 0.82, distY);
-    float flow = 0.72 + 0.28 * sin(vUv.x * len * 4.2 - uTime * 14.0);
-    float alpha = clamp(outerCore * flow + filament * 0.92, 0.0, 1.0) * opacity;
+    float guide = (1.0 - smoothstep(0.018, 0.04, d)) * 0.38;
+    float sideA = (1.0 - smoothstep(0.012, 0.03, abs(d - 0.15))) * 0.16;
+
+    float period = 0.95;
+    float s = fract((along - uTime * 6.5) / period + vSeed);
+    float packetLen = 0.34 / period;
+    float inPacket = step(s, packetLen);
+    float packetEdge = smoothstep(0.0, 0.04, s) * (1.0 - smoothstep(packetLen - 0.04, packetLen, s));
+    float packet = inPacket * packetEdge * (1.0 - smoothstep(0.075, 0.105, d));
+    float lead = inPacket * smoothstep(packetLen * 0.55, packetLen, s) * (1.0 - smoothstep(0.03, 0.06, d));
+
+    float ends = smoothstep(0.0, 0.35, along) * (1.0 - smoothstep(len - 0.35, len, along));
+    float alpha = clamp(guide + sideA + packet * 0.95, 0.0, 1.0) * ends * opacity;
     if (alpha < 0.01) discard;
-    vec3 col = mix(vColor * 1.95, vec3(1.0) * 2.4, filament * 0.9);
+    vec3 col = mix(vColor, vec3(1.0), clamp(lead * 0.8 + guide * 0.2, 0.0, 1.0));
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -96,7 +140,8 @@ const RING_FRAG = /* glsl */ `
   uniform float uTime;
   varying vec2 vUv;
   varying vec3 vColor;
-  varying vec3 vMeta;
+  varying vec4 vMeta;
+  varying float vSeed;
 
   void main() {
     float opacity = vMeta.x;
@@ -109,17 +154,14 @@ const RING_FRAG = /* glsl */ `
 
     float angle = atan(p.y, p.x);
 
-    // 8 segmented neon perimeter arcs (razor-sharp double octagonal rings)
     float segMask = smoothstep(-0.18, -0.05, cos(angle * 4.0 + uTime * 1.4));
     float outerRing = (1.0 - smoothstep(0.014, 0.036, abs(octR - 0.92))) * (0.35 + 0.65 * segMask);
     float innerBorder = (1.0 - smoothstep(0.01, 0.028, abs(octR - 0.80))) * 0.75;
 
-    // 4 crisp tactical corner ticks along the 45-degree diagonals
     float diagDist = abs(ap.x - ap.y) * 0.70710678;
     float tickRadial = step(0.66, octR) * step(octR, 0.98);
     float cornerTicks = (1.0 - smoothstep(0.016, 0.036, diagDist)) * tickRadial;
 
-    // Clean thin converging lock ring
     float lockRadius = mix(0.24, 0.84, progress);
     float lockRing = 1.0 - smoothstep(0.012, 0.03, abs(octR - lockRadius));
 
@@ -127,7 +169,7 @@ const RING_FRAG = /* glsl */ `
     float alpha = lineIntensity * opacity;
     if (alpha < 0.02) discard;
 
-    vec3 col = mix(vColor * 1.85, vec3(1.0) * 2.2, clamp(lockRing * 0.65 + cornerTicks * 0.45, 0.0, 1.0));
+    vec3 col = mix(vColor, vec3(1.0), clamp(lockRing * 0.55 + cornerTicks * 0.35, 0.0, 1.0));
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -136,31 +178,30 @@ const LANE_FRAG = /* glsl */ `
   uniform float uTime;
   varying vec2 vUv;
   varying vec3 vColor;
-  varying vec3 vMeta;
+  varying vec4 vMeta;
+  varying float vSeed;
 
   void main() {
     float opacity = vMeta.x;
     float len = max(1.0, vMeta.z);
     float distY = abs(vUv.y - 0.5) * 2.0;
 
-    // Glowing boundary rails
     float rail = smoothstep(0.84, 0.96, distY) * (1.0 - smoothstep(0.96, 1.0, distY));
-    // Forward-scrolling hazard chevrons pointing along the dash lane
     float chevronPattern = fract(vUv.x * len * 0.65 - uTime * 4.5 - distY * 0.55);
     float chevron = smoothstep(0.45, 0.55, chevronPattern) * (1.0 - smoothstep(0.75, 0.85, chevronPattern));
-    float body = (1.0 - smoothstep(0.0, 0.95, distY)) * (0.18 + 0.45 * chevron);
+    float body = (1.0 - smoothstep(0.0, 0.95, distY)) * (0.16 + 0.42 * chevron);
 
     float alpha = clamp(rail * 1.15 + body, 0.0, 1.0) * opacity;
     if (alpha < 0.01) discard;
-    vec3 col = mix(vColor * 1.35, vec3(1.0, 0.9, 0.45), rail * 0.7 + chevron * 0.35);
+    vec3 col = mix(vColor, vec3(1.0), clamp(rail * 0.55 + chevron * 0.3, 0.0, 1.0));
     gl_FragColor = vec4(col, alpha);
   }
 `;
 
-const createInstancedQuad = (maxCount: number, sizeX = 1, sizeY = 1) => {
-  const geo = new THREE.PlaneGeometry(sizeX, sizeY);
+const createInstancedQuad = (maxCount: number) => {
+  const geo = new THREE.PlaneGeometry(1, 1);
   geo.setAttribute('aColor', new THREE.InstancedBufferAttribute(new Float32Array(maxCount * 3), 3));
-  geo.setAttribute('aMeta', new THREE.InstancedBufferAttribute(new Float32Array(maxCount * 3), 3));
+  geo.setAttribute('aMeta', new THREE.InstancedBufferAttribute(new Float32Array(maxCount * 4), 4));
   return geo;
 };
 
@@ -171,8 +212,9 @@ const createTelegraphMaterial = (fragmentShader: string) =>
     uniforms: { uTime: { value: 0 } },
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    depthTest: false,
     side: THREE.DoubleSide,
+    ...GLOW_BLENDING,
   });
 
 const writeSegmentMatrix = (
@@ -264,8 +306,15 @@ const flushInstancedBuffers = (mesh: THREE.InstancedMesh, count: number) => {
 
   const metaAttr = mesh.geometry.getAttribute('aMeta') as THREE.InstancedBufferAttribute;
   metaAttr.clearUpdateRanges();
-  metaAttr.addUpdateRange(0, count * 3);
+  metaAttr.addUpdateRange(0, count * 4);
   metaAttr.needsUpdate = true;
+};
+
+/** Rendered quad width per beam phase (world units). */
+const beamQuadWidth = (phase: 'locking' | 'locked' | 'firing', width: number) => {
+  if (phase === 'locking') return Math.max(0.5, width);
+  if (phase === 'locked') return (LETHAL_HALF_WIDTH + 0.12) * 2;
+  return Math.max(1.0, width) * 2.4;
 };
 
 export const TelegraphActor = () => {
@@ -320,22 +369,23 @@ export const TelegraphActor = () => {
 
         for (let i = 0; i < count; i++) {
           const b = beams[i];
-          const len = writeSegmentMatrix(im, i, b.x1, b.y1, b.x2, b.y2, b.width, TELEGRAPH_Z + 0.04);
-          tempColor.set(b.color);
-          const c = i * 3;
-          colors[c] = tempColor.r;
-          colors[c + 1] = tempColor.g;
-          colors[c + 2] = tempColor.b;
+          const quadW = beamQuadWidth(b.phase, b.width);
+          // Firing beams render above locking/locked telegraphs
+          const z = TELEGRAPH_Z + (b.phase === 'firing' ? 0.06 : 0.04);
+          const len = writeSegmentMatrix(im, i, b.x1, b.y1, b.x2, b.y2, quadW, z);
+          writeHexRGB(b.color, colors, i * 3);
 
-          metas[c] = b.opacity;
-          metas[c + 1] = b.phase === 'locking' ? 0 : b.phase === 'locked' ? 1 : 2;
-          metas[c + 2] = len;
+          const m = i * 4;
+          metas[m] = b.opacity;
+          metas[m + 1] = b.phase === 'locking' ? 0 : b.phase === 'locked' ? 1 : 2;
+          metas[m + 2] = len;
+          metas[m + 3] = quadW;
         }
       }
       flushInstancedBuffers(beamMesh, count);
     }
 
-    // 2. Tethers (Aegis Shield Links & Leech Siphons)
+    // 2. Tethers (Aegis Shield Links, Leech hijack drains, dash slipstream)
     const tetherMesh = tetherRef.current;
     if (tetherMesh) {
       const tethers = TelegraphBuffer.tethers;
@@ -347,16 +397,15 @@ export const TelegraphActor = () => {
 
         for (let i = 0; i < count; i++) {
           const tr = tethers[i];
-          const len = writeSegmentMatrix(im, i, tr.x1, tr.y1, tr.x2, tr.y2, 0.34, TELEGRAPH_Z + 0.02);
-          tempColor.set(tr.color);
-          const c = i * 3;
-          colors[c] = tempColor.r;
-          colors[c + 1] = tempColor.g;
-          colors[c + 2] = tempColor.b;
+          const quadW = 0.42;
+          const len = writeSegmentMatrix(im, i, tr.x1, tr.y1, tr.x2, tr.y2, quadW, TELEGRAPH_Z + 0.02);
+          writeHexRGB(tr.color, colors, i * 3);
 
-          metas[c] = tr.opacity;
-          metas[c + 1] = 0;
-          metas[c + 2] = len;
+          const m = i * 4;
+          metas[m] = tr.opacity;
+          metas[m + 1] = 0;
+          metas[m + 2] = len;
+          metas[m + 3] = quadW;
         }
       }
       flushInstancedBuffers(tetherMesh, count);
@@ -375,21 +424,19 @@ export const TelegraphActor = () => {
         for (let i = 0; i < count; i++) {
           const r = rings[i];
           writeCircleMatrix(im, i, r.x, r.y, r.radius, TELEGRAPH_Z);
-          tempColor.set(r.color);
-          const c = i * 3;
-          colors[c] = tempColor.r;
-          colors[c + 1] = tempColor.g;
-          colors[c + 2] = tempColor.b;
+          writeHexRGB(r.color, colors, i * 3);
 
-          metas[c] = r.opacity;
-          metas[c + 1] = r.progress;
-          metas[c + 2] = r.radius;
+          const m = i * 4;
+          metas[m] = r.opacity;
+          metas[m + 1] = r.progress;
+          metas[m + 2] = r.radius;
+          metas[m + 3] = r.radius * 2;
         }
       }
       flushInstancedBuffers(ringMesh, count);
     }
 
-    // 4. Boss Dash Slam Lanes
+    // 4. Boss Dash Slam Lanes / Player dash slipstream
     const laneMesh = laneRef.current;
     if (laneMesh) {
       const lanes = TelegraphBuffer.lanes;
@@ -402,15 +449,13 @@ export const TelegraphActor = () => {
         for (let i = 0; i < count; i++) {
           const l = lanes[i];
           const len = writeSegmentMatrix(im, i, l.x1, l.y1, l.x2, l.y2, l.width, TELEGRAPH_Z + 0.01);
-          tempColor.set(l.color);
-          const c = i * 3;
-          colors[c] = tempColor.r;
-          colors[c + 1] = tempColor.g;
-          colors[c + 2] = tempColor.b;
+          writeHexRGB(l.color, colors, i * 3);
 
-          metas[c] = l.opacity;
-          metas[c + 1] = 0;
-          metas[c + 2] = len;
+          const m = i * 4;
+          metas[m] = l.opacity;
+          metas[m + 1] = 0;
+          metas[m + 2] = len;
+          metas[m + 3] = l.width;
         }
       }
       flushInstancedBuffers(laneMesh, count);
@@ -419,10 +464,10 @@ export const TelegraphActor = () => {
 
   return (
     <group name="telegraph_actor">
-      <instancedMesh ref={ringRef} args={[pool.ringGeo, pool.ringMat, MAX_RINGS]} frustumCulled={false} />
-      <instancedMesh ref={laneRef} args={[pool.laneGeo, pool.laneMat, MAX_LANES]} frustumCulled={false} />
-      <instancedMesh ref={tetherRef} args={[pool.tetherGeo, pool.tetherMat, MAX_TETHERS]} frustumCulled={false} />
-      <instancedMesh ref={beamRef} args={[pool.beamGeo, pool.beamMat, MAX_BEAMS]} frustumCulled={false} />
+      <instancedMesh ref={ringRef} args={[pool.ringGeo, pool.ringMat, MAX_RINGS]} frustumCulled={false} renderOrder={10} />
+      <instancedMesh ref={laneRef} args={[pool.laneGeo, pool.laneMat, MAX_LANES]} frustumCulled={false} renderOrder={11} />
+      <instancedMesh ref={tetherRef} args={[pool.tetherGeo, pool.tetherMat, MAX_TETHERS]} frustumCulled={false} renderOrder={12} />
+      <instancedMesh ref={beamRef} args={[pool.beamGeo, pool.beamMat, MAX_BEAMS]} frustumCulled={false} renderOrder={13} />
     </group>
   );
 };

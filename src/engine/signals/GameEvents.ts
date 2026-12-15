@@ -4,6 +4,8 @@ import { SpitterState, SnifferState } from '@/engine/types/game.types';
 export enum GameEvents {
   PLAYER_FIRED = 'PLAYER_FIRED',
   PLAYER_HIT = 'PLAYER_HIT',
+  PLAYER_DIED = 'PLAYER_DIED',
+  PLAYER_REVIVED = 'PLAYER_REVIVED',
   ENEMY_SPAWNED = 'ENEMY_SPAWNED',
   ENEMY_DAMAGED = 'ENEMY_DAMAGED',
   ENEMY_DESTROYED = 'ENEMY_DESTROYED',
@@ -76,6 +78,8 @@ export type FXVariant =
 export interface GameEventPayloads {
   [GameEvents.PLAYER_FIRED]: { x: number; y: number; angle: number };
   [GameEvents.PLAYER_HIT]: { damage: number };
+  [GameEvents.PLAYER_DIED]: { x: number; y: number };
+  [GameEvents.PLAYER_REVIVED]: { health: number };
   [GameEvents.ENEMY_SPAWNED]: { type: string; id: number };
   [GameEvents.ENEMY_DAMAGED]: { id: number; damage?: number; type?: string };
   [GameEvents.ENEMY_DESTROYED]: { id: number; type: string; x: number; y: number; preventSplit?: boolean };
@@ -112,7 +116,8 @@ export interface GameEventPayloads {
 
   [GameEvents.SCENARIO_CHANGED]: { id: string; index: number; label: string; modifierLabel: string; accentColor: string; sector: number };
   [GameEvents.SECTOR_CLEARED]: { sector: number };
-  [GameEvents.BOSS_SPAWNED]: { id: number; maxHp: number; sector: number };
+  /** `name` is the single canonical boss name ('OVERLORD_CORE') — UI logs should use it verbatim. */
+  [GameEvents.BOSS_SPAWNED]: { id: number; maxHp: number; sector: number; name: string };
   [GameEvents.BOSS_PHASE_CHANGED]: { phase: number; label: string; x: number; y: number };
   [GameEvents.BOSS_DEFEATED]: { sector: number; x: number; y: number };
   [GameEvents.PANEL_HIJACKED]: { id: PanelId; leechId: number };

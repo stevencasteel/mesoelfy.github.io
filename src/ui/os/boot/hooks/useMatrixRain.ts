@@ -1,7 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '@/engine/state/global/useStore';
 
-export const useMatrixRain = (canvasRef: React.RefObject<HTMLCanvasElement | null>, isVisible: boolean, isBreaching: boolean, step: number) => {
+const COL_W = 20;
+
+/** Background glyph rain. Colour mix follows the boot narrative step (green → red → purple). */
+export const useMatrixRain = (
+  canvasRef: React.RefObject<HTMLCanvasElement | null>,
+  isVisible: boolean,
+  isBreaching: boolean,
+  step: number,
+  reducedMotion = false
+) => {
   const stepRef = useRef(step);
 
   useEffect(() => {
@@ -9,89 +18,63 @@ export const useMatrixRain = (canvasRef: React.RefObject<HTMLCanvasElement | nul
   }, [step]);
 
   useEffect(() => {
-    if (!isVisible && !isBreaching) return;
+    if ((!isVisible && !isBreaching) || reducedMotion) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    const cols = Math.floor(canvas.width / 20);
-    const ypos = Array(cols).fill(0).map(() => Math.random() * -1000);
+    let ypos: number[] = [];
+    const resize = () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const cols = Math.ceil(canvas.width / COL_W);
+      const next = new Array<number>(cols);
+      for (let i = 0; i < cols; i++) next[i] = ypos[i] ?? Math.random() * -1000;
+      ypos = next;
+    };
+    resize();
+    window.addEventListener('resize', resize);
 
     const matrixEffect = () => {
-      const mode = useStore.getState().graphicsMode;
-      if (mode === 'POTATO') {
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          return;
+      if (useStore.getState().graphicsMode === 'POTATO') {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        return;
       }
 
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.1)'; 
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.font = '14px "Courier New"';
+      ctx.font = '14px "Courier New", monospace';
 
       const currentStep = stepRef.current;
-      
-      ypos.forEach((y, ind) => {
-        const charSet = Math.random() > 0.5 ? 0x16A0 : 0x2200; 
+      const speed = isBreaching ? 100 : 20;
+
+      for (let ind = 0; ind < ypos.length; ind++) {
+        const y = ypos[ind];
+        const charSet = Math.random() > 0.5 ? 0x16a0 : 0x2200;
         const text = String.fromCharCode(charSet + Math.random() * 64);
-        const x = ind * 20;
-        
-        // Reverted to per-frame random for "within strand" variation
         const rand = Math.random();
 
-        let color = '#0F0'; 
-        let shadowColor = '#0F0';
-        let shadowBlur = 0;
-
+        let color = '#2FD12A';
         if (currentStep === 3) {
-            // RED PHASE (UNSAFE): 70% Red, 30% Green
-            if (rand < 0.7) {
-                color = '#FF003C';
-                shadowColor = '#FF003C';
-                shadowBlur = 8;
-            }
+          if (rand < 0.7) color = '#FF003C';
         } else if (currentStep === 4) {
-            // PURPLE PHASE (BYPASS): 30% Green, 40% Purple, 30% Red
-            if (rand < 0.3) {
-                color = '#0F0';
-            } else if (rand < 0.7) {
-                color = '#9E4EA5';
-                shadowColor = '#9E4EA5';
-                shadowBlur = 8;
-            } else {
-                color = '#FF003C';
-                shadowColor = '#FF003C';
-                shadowBlur = 8;
-            }
+          if (rand >= 0.3) color = rand < 0.7 ? '#9E4EA5' : '#FF003C';
         } else if (currentStep >= 5) {
-            // DECRYPTED PHASE: 35% Green, 45% Purple, 20% Red
-            if (rand < 0.35) {
-                color = '#0F0';
-            } else if (rand < 0.80) { 
-                color = '#9E4EA5';
-                shadowColor = '#9E4EA5';
-                shadowBlur = 8;
-            } else {
-                color = '#FF003C';
-                shadowColor = '#FF003C';
-                shadowBlur = 8;
-            }
+          if (rand >= 0.4) color = rand < 0.85 ? '#9E4EA5' : '#FF003C';
         }
 
         ctx.fillStyle = color;
-        ctx.shadowBlur = shadowBlur;
-        ctx.shadowColor = shadowColor;
-        ctx.fillText(text, x, y);
-        ctx.shadowBlur = 0;
+        ctx.fillText(text, ind * COL_W, y);
 
-        const speed = isBreaching ? 100 : 20; 
         if (y > canvas.height + Math.random() * 10000) ypos[ind] = 0;
         else ypos[ind] = y + speed;
-      });
+      }
     };
     const interval = setInterval(matrixEffect, 50);
-    return () => clearInterval(interval);
-  }, [isVisible, isBreaching, canvasRef]);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('resize', resize);
+    };
+  }, [isVisible, isBreaching, canvasRef, reducedMotion]);
 };

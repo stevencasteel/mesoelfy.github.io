@@ -16,7 +16,6 @@ import { MotionData } from '@/engine/ecs/components/MotionData';
 import { IdentityData } from '@/engine/ecs/components/IdentityData';
 import { AIStateData } from '@/engine/ecs/components/AIStateData';
 import { RenderEffect } from '@/engine/ecs/components/RenderEffect';
-import { AITimerID } from '@/engine/ai/AITimerID';
 import {
   SECTOR_SCENARIOS,
   ScenarioId,
@@ -79,19 +78,16 @@ export interface CurrentScenarioInfo {
 
 const VALID_ENEMY_TYPES = new Set<string>(Object.values(EnemyTypes));
 
-const BOSS_PHASE_LABELS: Record<1 | 2 | 3, string> = {
-  1: 'PHASE I // KERNEL_AWAKENING',
-  2: 'PHASE II // OVERLOAD_PROTOCOL',
-  3: 'PHASE III // SYSTEM_MELTDOWN',
-};
-
 const BOSS_PHASE_HP_RATIO: Record<1 | 2 | 3, number> = {
   1: 1.0,
   2: 0.65,
   3: 0.3,
 };
 
-const DEFAULT_BOSS_BASE_HP = 420;
+const DEFAULT_BOSS_BASE_HP = 360;
+
+/** Single canonical boss name used by every log / HUD surface. */
+export const BOSS_DISPLAY_NAME = 'OVERLORD_CORE';
 
 export class WaveSystem implements IGameSystem {
   private sector = 1;
@@ -101,10 +97,10 @@ export class WaveSystem implements IGameSystem {
   private stageActive = false;
   private breatherTimer = 0;
   private pendingNextStageIndex: number | null = null;
+  private pendingSectorAdvance = false;
   private totalElapsed = 0;
 
   private activeBossId: number | null = null;
-  private bossSpawnedInStage = false;
   private formationToggle = 0;
 
   private spawnQueue: QueuedSpawn[] = [];
@@ -144,9 +140,9 @@ export class WaveSystem implements IGameSystem {
     this.stageActive = false;
     this.breatherTimer = 0;
     this.pendingNextStageIndex = null;
+    this.pendingSectorAdvance = false;
     this.totalElapsed = 0;
     this.activeBossId = null;
-    this.bossSpawnedInStage = false;
     this.formationToggle = 0;
     this.spawnQueue = [];
     this.telegraphedSpawns = [];
@@ -228,7 +224,7 @@ export class WaveSystem implements IGameSystem {
         const bx = nextEvent.fixedPos?.x ?? BOSS_SPAWN_POS.x;
         const by = nextEvent.fixedPos?.y ?? BOSS_SPAWN_POS.y;
         if (immediate) {
-          const boss = this.materializeEnemy(EnemyTypes.BOSS_OVERLORD, bx, by, true);
+          const boss = this.materializeBoss(bx, by);
           this.snapBossActive(boss);
         } else {
           this.queueTelegraphedSpawn(EnemyTypes.BOSS_OVERLORD, bx, by, 0.45, '#FFD700', true);
@@ -284,54 +280,35 @@ export class WaveSystem implements IGameSystem {
         sy = pos.y;
       }
 
-      const entity = this.materializeEnemy(resolvedType, sx, sy, resolvedType === EnemyTypes.BOSS_OVERLORD);
-      spawnedIds.push(entity.id as number);
+      const entity = this.materializeEnemy(resolvedType, sx, sy);
+      if (!spawnedIds.includes(entity.id as number)) spawnedIds.push(entity.id as number);
     }
 
     return spawnedIds;
   }
 
+  /**
+   * QA/debug: force the live boss into a phase. If no boss is alive this enters the boss stage
+   * (so the scenario always reads BOSS_OVERLORD while a boss exists) and materializes it.
+   * The phase change itself is applied - and logged exactly once - by BossOverlordLogic on its
+   * next tick, exactly like a natural HP-threshold transition.
+   */
   public setBossPhase(phase: 1 | 2 | 3): void {
     const clampedPhase = (Math.max(1, Math.min(3, Math.round(phase))) as 1 | 2 | 3);
     let boss = this.findActiveBossEntity();
 
     if (!boss) {
-      // Remove any pending telegraphed or queued boss spawns and materialize immediately
-      this.telegraphedSpawns = this.telegraphedSpawns.filter((s) => !s.isBoss);
-      this.spawnQueue = this.spawnQueue.filter((s) => !s.isBoss);
-      boss = this.materializeEnemy(EnemyTypes.BOSS_OVERLORD, BOSS_SPAWN_POS.x, BOSS_SPAWN_POS.y, true);
+      this.jumpToScenario('BOSS_OVERLORD', true);
+      boss = this.findActiveBossEntity();
+      if (!boss) return;
     }
 
     this.snapBossActive(boss);
 
-    let bx: number = BOSS_SPAWN_POS.x;
-    let by: number = BOSS_SPAWN_POS.y;
-
-    const transform = boss.getComponent<TransformData>(ComponentType.Transform);
-    if (transform) {
-      bx = transform.x;
-      by = transform.y;
-    }
-
     const aiState = boss.getComponent<AIStateData>(ComponentType.State);
     if (aiState) {
       aiState.data.bossPhase = clampedPhase;
-      aiState.treeState.appliedBossPhase = clampedPhase;
       aiState.treeState.invulnFloorHp = 0;
-      aiState.timers[AITimerID.BOSS_ATTACK] = 0.08;
-      aiState.timers[AITimerID.PULSE] = clampedPhase === 2 ? 0.10 : 0.35;
-      aiState.data.beamHitDone = false;
-
-      if (clampedPhase === 3) {
-        aiState.current = AI_STATE.LOCKED;
-        aiState.timers[AITimerID.LOCK] = 0.35;
-        aiState.timers[AITimerID.BEAM] = undefined;
-        aiState.data.lockedAngle = aiState.data.lockedAngle ?? 0;
-      } else {
-        aiState.current = AI_STATE.ACTIVE;
-        aiState.timers[AITimerID.LOCK] = undefined;
-        aiState.timers[AITimerID.BEAM] = undefined;
-      }
     }
 
     const health = boss.getComponent<HealthData>(ComponentType.Health);
@@ -342,21 +319,21 @@ export class WaveSystem implements IGameSystem {
       GameStream.set('BOSS_MAX_HP', health.max);
       GameStream.set('BOSS_HP', targetHp);
     }
+  }
 
-    GameStream.set('BOSS_PHASE', clampedPhase);
-    this.events.emit(GameEvents.BOSS_PHASE_CHANGED, {
-      phase: clampedPhase,
-      label: BOSS_PHASE_LABELS[clampedPhase],
-      x: bx,
-      y: by,
-    });
-    this.events.emit(GameEvents.SHOCKWAVE, {
-      x: bx,
-      y: by,
-      radius: 16,
-      color: clampedPhase === 3 ? '#FF003C' : '#FFAA00',
-      intensity: 1.0,
-    });
+  /**
+   * QA/debug arena wipe support: drops every queued/telegraphed spawn and removes the boss
+   * WITHOUT counting it as a defeat. The current stage keeps running.
+   */
+  public clearArena(): void {
+    this.spawnQueue = [];
+    this.telegraphedSpawns = [];
+    TelegraphBuffer.clearRings();
+    this.clearExistingBoss();
+  }
+
+  public isBossAlive(): boolean {
+    return this.findActiveBossEntity() !== null;
   }
 
   update(delta: number, _time: number): void {
@@ -378,7 +355,8 @@ export class WaveSystem implements IGameSystem {
     }
 
     this.totalElapsed += delta;
-    this.syncActiveBoss();
+    const bossAlive = this.syncActiveBoss();
+    if (bossAlive) this.enforceBossStageInvariant();
     this.applySectorSpeedScaling(delta);
     this.updateTelegraphedSpawns(delta);
 
@@ -402,19 +380,82 @@ export class WaveSystem implements IGameSystem {
         this.stageActive = false;
         this.breatherTimer = STAGE_BREATHER_SECONDS;
         this.pendingNextStageIndex = Math.min(SECTOR_SCENARIOS.length - 1, this.stageIndex + 1);
+      } else if (stage.isBossStage) {
+        this.ensureBossPresence();
       }
     }
 
-    this.handleBreaches(delta);
+    // Dead-panel breach spawns pause while the Overlord holds the arena (it summons its own adds)
+    if (!bossAlive) this.handleBreaches(delta);
+  }
+
+  /**
+   * Invariant: while a boss is alive the director stays on the boss stage — no breather,
+   * no pending stage advance, no scenario swap.
+   */
+  private enforceBossStageInvariant(): void {
+    if (this.breatherTimer > 0 || this.pendingNextStageIndex !== null) {
+      this.breatherTimer = 0;
+      this.pendingNextStageIndex = null;
+    }
+    const stage = this.getCurrentScenario();
+    if (!stage.isBossStage) {
+      const bossStage = getScenarioById('BOSS_OVERLORD');
+      if (bossStage) {
+        this.startStage(bossStage.index);
+        // The boss is already here: skip the stage's boss-spawn event
+        this.skipBossEventsInTimeline();
+      }
+    }
+    this.stageActive = true;
+  }
+
+  private skipBossEventsInTimeline(): void {
+    const stage = this.getCurrentScenario();
+    while (
+      this.stageEventCursor < stage.events.length &&
+      stage.events[this.stageEventCursor].type === EnemyTypes.BOSS_OVERLORD
+    ) {
+      this.stageEventCursor++;
+    }
+  }
+
+  /**
+   * Boss stage with no boss alive or pending and no recorded kill (e.g. the arena was wiped):
+   * re-summon the Overlord through the normal telegraph instead of soft-locking the stage.
+   */
+  private ensureBossPresence(): void {
+    if (this.activeBossId !== null) return;
+    const stage = this.getCurrentScenario();
+    for (let i = this.stageEventCursor; i < stage.events.length; i++) {
+      if (stage.events[i].type === EnemyTypes.BOSS_OVERLORD) return; // still scheduled
+    }
+    for (let i = 0; i < this.spawnQueue.length; i++) {
+      if (this.spawnQueue[i].isBoss) return;
+    }
+    for (let i = 0; i < this.telegraphedSpawns.length; i++) {
+      if (this.telegraphedSpawns[i].isBoss) return;
+    }
+    this.queueTelegraphedSpawn(
+      EnemyTypes.BOSS_OVERLORD,
+      BOSS_SPAWN_POS.x,
+      BOSS_SPAWN_POS.y,
+      BOSS_TELEGRAPH_SECONDS,
+      '#FFD700',
+      true
+    );
   }
 
   private startStage(index: number): void {
+    if (this.pendingSectorAdvance) {
+      this.pendingSectorAdvance = false;
+      this.sector += 1;
+    }
     const stage = getScenarioByIndex(index);
     this.stageIndex = stage.index;
     this.stageTimer = 0;
     this.stageEventCursor = 0;
     this.stageActive = true;
-    this.bossSpawnedInStage = false;
     this.spawnQueue = [];
 
     GameStream.set('SECTOR', this.sector);
@@ -494,8 +535,11 @@ export class WaveSystem implements IGameSystem {
         );
         if (!item.isBoss) pendingNonBossTelegraphs++;
       } else {
-        this.materializeEnemy(item.type, item.x, item.y, item.isBoss);
-        if (!item.isBoss) activeCount++;
+        if (item.isBoss) this.materializeBoss(item.x, item.y);
+        else {
+          this.materializeEnemy(item.type, item.x, item.y);
+          activeCount++;
+        }
       }
 
       this.spawnQueue.splice(i, 1);
@@ -511,6 +555,11 @@ export class WaveSystem implements IGameSystem {
     isBoss: boolean
   ): void {
     if (isBoss) {
+      // Exactly one boss: never telegraph a second one while one is alive or already incoming
+      if (this.findActiveBossEntity()) return;
+      for (let i = 0; i < this.telegraphedSpawns.length; i++) {
+        if (this.telegraphedSpawns[i].isBoss) return;
+      }
       this.events.emit(GameEvents.PLAY_SOUND, { key: 'loop_warning', x });
       this.events.emit(GameEvents.TRAUMA_ADDED, { amount: 0.35 });
     }
@@ -538,8 +587,11 @@ export class WaveSystem implements IGameSystem {
         if (!pending.isBoss && activeCount >= MAX_ACTIVE_ENEMIES) {
           pending.elapsed = Math.max(0, pending.duration - CAP_DEFER_SECONDS);
         } else {
-          this.materializeEnemy(pending.type, pending.x, pending.y, pending.isBoss);
-          if (!pending.isBoss) activeCount++;
+          if (pending.isBoss) this.materializeBoss(pending.x, pending.y);
+          else {
+            this.materializeEnemy(pending.type, pending.x, pending.y);
+            activeCount++;
+          }
           this.telegraphedSpawns.splice(i, 1);
           continue;
         }
@@ -568,7 +620,9 @@ export class WaveSystem implements IGameSystem {
     }
   }
 
-  private materializeEnemy(type: ArchetypeID, x: number, y: number, isBoss: boolean): Entity {
+  private materializeEnemy(type: ArchetypeID, x: number, y: number): Entity {
+    if (type === EnemyTypes.BOSS_OVERLORD) return this.materializeBoss(x, y);
+
     const entity = this.spawner.spawnEnemy(type, x, y);
     const scaling = this.getSectorScaling();
 
@@ -578,29 +632,52 @@ export class WaveSystem implements IGameSystem {
       health.max = scaledMax;
       health.current = scaledMax;
     }
+    return entity;
+  }
 
-    if (isBoss || type === EnemyTypes.BOSS_OVERLORD) {
-      const maxHp = health ? health.max : Math.round(DEFAULT_BOSS_BASE_HP * scaling.enemyHpMult);
-      const currentHp = health ? health.current : maxHp;
-      this.activeBossId = entity.id as number;
-      this.bossSpawnedInStage = true;
+  /**
+   * The only way a boss enters the world. Idempotent: if an Overlord is already alive it is
+   * returned as-is, so a boss can never be doubled and BOSS_SPAWNED is logged once per boss.
+   */
+  private materializeBoss(x: number, y: number): Entity {
+    const existing = this.findActiveBossEntity();
+    if (existing) return existing;
 
-      const aiState = entity.getComponent<AIStateData>(ComponentType.State);
-      if (aiState) {
-        aiState.data.bossPhase = 1;
-        aiState.treeState.appliedBossPhase = -1;
-      }
+    // Drop any other pending boss materializations
+    this.telegraphedSpawns = this.telegraphedSpawns.filter((s) => !s.isBoss);
+    this.spawnQueue = this.spawnQueue.filter((s) => !s.isBoss);
 
-      GameStream.set('BOSS_MAX_HP', maxHp);
-      GameStream.set('BOSS_HP', currentHp);
-      GameStream.set('BOSS_PHASE', 1);
+    const entity = this.spawner.spawnEnemy(EnemyTypes.BOSS_OVERLORD, x, y);
+    const scaling = this.getSectorScaling();
 
-      this.events.emit(GameEvents.BOSS_SPAWNED, {
-        id: entity.id as number,
-        maxHp,
-        sector: this.sector,
-      });
+    const health = entity.getComponent<HealthData>(ComponentType.Health);
+    if (health) {
+      const scaledMax = Math.max(1, Math.round(health.max * scaling.enemyHpMult));
+      health.max = scaledMax;
+      health.current = scaledMax;
     }
+
+    const maxHp = health ? health.max : Math.round(DEFAULT_BOSS_BASE_HP * scaling.enemyHpMult);
+    const currentHp = health ? health.current : maxHp;
+    this.activeBossId = entity.id as number;
+
+    const aiState = entity.getComponent<AIStateData>(ComponentType.State);
+    if (aiState) {
+      aiState.data.bossPhase = 1;
+      // -1 => BossOverlordLogic announces PHASE I exactly once on its first tick
+      aiState.treeState.appliedBossPhase = -1;
+    }
+
+    GameStream.set('BOSS_MAX_HP', maxHp);
+    GameStream.set('BOSS_HP', currentHp);
+    GameStream.set('BOSS_PHASE', 1);
+
+    this.events.emit(GameEvents.BOSS_SPAWNED, {
+      id: entity.id as number,
+      maxHp,
+      sector: this.sector,
+      name: BOSS_DISPLAY_NAME,
+    });
 
     return entity;
   }
@@ -608,13 +685,12 @@ export class WaveSystem implements IGameSystem {
   private handleEnemyDestroyed(payload: GameEventPayloads[GameEvents.ENEMY_DESTROYED]): void {
     if (payload.type !== EnemyTypes.BOSS_OVERLORD) return;
 
-    const matchesActiveBoss = this.activeBossId !== null && payload.id === this.activeBossId;
-    const isBossStageKill = this.getCurrentScenario().isBossStage && this.bossSpawnedInStage;
-    if (!matchesActiveBoss && !isBossStageKill) return;
+    // Only a real kill of the tracked boss counts. Arena wipes / scenario jumps remove the boss
+    // through clearExistingBoss() (no ENEMY_DESTROYED), so they can never advance the sector.
+    if (this.activeBossId === null || payload.id !== this.activeBossId) return;
 
     const clearedSector = this.sector;
     this.activeBossId = null;
-    this.bossSpawnedInStage = false;
 
     GameStream.set('BOSS_HP', 0);
     GameStream.set('BOSS_MAX_HP', 0);
@@ -628,8 +704,9 @@ export class WaveSystem implements IGameSystem {
     this.events.emit(GameEvents.SECTOR_CLEARED, { sector: clearedSector });
     this.events.emit(GameEvents.GRANT_UPGRADE_POINTS, { amount: 2 });
 
-    this.sector += 1;
-    GameStream.set('SECTOR', this.sector);
+    // The sector counter advances when the next sector's first breach actually begins, so the
+    // victory breather still reads "SECTOR N // PURGED" everywhere (HUD, banner, telemetry).
+    this.pendingSectorAdvance = true;
 
     this.stageActive = false;
     this.spawnQueue = [];
@@ -637,10 +714,19 @@ export class WaveSystem implements IGameSystem {
     this.pendingNextStageIndex = 0;
   }
 
-  private syncActiveBoss(): void {
-    if (this.activeBossId === null) return;
+  /** Publishes the live boss's HP/phase to the HUD stream. Returns whether a boss is alive. */
+  private syncActiveBoss(): boolean {
     const boss = this.findActiveBossEntity();
-    if (!boss) return;
+    if (!boss) {
+      if (this.activeBossId !== null) {
+        // Tracked boss vanished without a kill event (wiped): forget it, no defeat
+        this.activeBossId = null;
+        GameStream.set('BOSS_HP', 0);
+        GameStream.set('BOSS_MAX_HP', 0);
+        GameStream.set('BOSS_PHASE', 0);
+      }
+      return false;
+    }
 
     const health = boss.getComponent<HealthData>(ComponentType.Health);
     if (health) {
@@ -649,9 +735,11 @@ export class WaveSystem implements IGameSystem {
     }
 
     const aiState = boss.getComponent<AIStateData>(ComponentType.State);
-    if (aiState?.data.bossPhase && aiState.data.bossPhase > 0) {
-      GameStream.set('BOSS_PHASE', aiState.data.bossPhase);
+    const applied = aiState?.treeState.appliedBossPhase;
+    if (typeof applied === 'number' && applied > 0) {
+      GameStream.set('BOSS_PHASE', applied);
     }
+    return true;
   }
 
   private findActiveBossEntity(): Entity | null {
@@ -660,7 +748,14 @@ export class WaveSystem implements IGameSystem {
 
     if (this.activeBossId !== null) {
       const cached = registry.getEntity(this.activeBossId);
-      if (cached && cached.active) return cached;
+      // Entity IDs are recycled: verify the cached id still belongs to an Overlord
+      if (
+        cached &&
+        cached.active &&
+        cached.getComponent<IdentityData>(ComponentType.Identity)?.variant === EnemyTypes.BOSS_OVERLORD
+      ) {
+        return cached;
+      }
     }
 
     for (const entity of registry.getByTag(Tag.ENEMY)) {
@@ -691,7 +786,6 @@ export class WaveSystem implements IGameSystem {
     }
 
     this.activeBossId = null;
-    this.bossSpawnedInStage = false;
     GameStream.set('BOSS_HP', 0);
     GameStream.set('BOSS_MAX_HP', 0);
     GameStream.set('BOSS_PHASE', 0);
@@ -791,7 +885,8 @@ export class WaveSystem implements IGameSystem {
       }
 
       case 'flank': {
-        const side = (this.formationToggle + indexInBurst) % 2 === 0 ? -1 : 1;
+        // Alternate sides per spawn (toggle alone - adding the burst index would cancel it out)
+        const side = this.formationToggle % 2 === 0 ? -1 : 1;
         this.formationToggle++;
         return {
           x: side * halfW * 0.84,

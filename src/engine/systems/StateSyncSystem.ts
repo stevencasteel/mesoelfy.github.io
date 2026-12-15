@@ -6,9 +6,6 @@ import { GameStream } from '@/engine/state/GameStream';
 
 export class StateSyncSystem implements IGameSystem {
   private cache = {
-    health: -1,
-    maxHealth: -1,
-    reboot: -1,
     integrity: -1,
     score: -1,
     xp: -1,
@@ -33,24 +30,16 @@ export class StateSyncSystem implements IGameSystem {
   }
 
   private syncHealth() {
-    const hp = this.healthSys.playerHealth;
-    const max = this.healthSys.maxPlayerHealth;
-    const reboot = this.healthSys.playerRebootProgress;
-
-    if (hp !== this.cache.health) {
-      GameStream.set('PLAYER_HEALTH', hp);
-      this.cache.health = hp;
-    }
-
-    if (max !== this.cache.maxHealth) {
-      GameStream.set('PLAYER_MAX_HEALTH', max);
-      this.cache.maxHealth = max;
-    }
-
-    if (reboot !== this.cache.reboot) {
-      GameStream.set('PLAYER_REBOOT', reboot);
-      this.cache.reboot = reboot;
-    }
+    // GameStream.set() is a no-op when unchanged, so write-through is cheap and can never
+    // drift from the HealthSystem source of truth (e.g. after an external stream write).
+    GameStream.set('PLAYER_HEALTH', this.healthSys.playerHealth);
+    GameStream.set('PLAYER_MAX_HEALTH', this.healthSys.maxPlayerHealth);
+    GameStream.set('PLAYER_REBOOT', this.healthSys.playerRebootProgress);
+    // Quantize i-frames to 1/60s steps so listeners aren't spammed with float noise
+    const invuln = this.healthSys.playerHealth > 0
+      ? Math.round(this.healthSys.hitInvulnTimer * 60) / 60
+      : 0;
+    GameStream.set('PLAYER_INVULN', invuln);
   }
 
   private syncProgression() {

@@ -19,6 +19,7 @@ import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { FXCode } from '@/engine/signals/FastEventBus';
 import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
 import { InputSystem } from './InputSystem';
+import { HealthSystem } from './HealthSystem';
 import * as THREE from 'three';
 
 const PURGE_OFFSET = 1.2;
@@ -66,6 +67,8 @@ export class PlayerAbilitySystem implements IGameSystem {
 
   private overdriveActive: boolean = false;
   private overdriveRemaining: number = 0;
+  /** Temporary ghost daemons spawned by the current surge (dismissed if it ends early). */
+  private ghostDaemonIds: number[] = [];
   private isEmittingOverdrive: boolean = false;
   private input: IInputService | null = null;
   private fastBus: IFastEventService | null = null;
@@ -93,6 +96,7 @@ export class PlayerAbilitySystem implements IGameSystem {
       this.events.subscribe(GameEvents.OVERDRIVE_ACTIVATED, (p) => {
         if (this.isEmittingOverdrive || this.overdriveActive) return;
         if (GameStream.get('OVERDRIVE') < 100) return;
+        if (!HealthSystem.isPlayerAlive()) return;
         this.activateOverdrive(false, p?.duration ?? OVERDRIVE_DURATION);
       })
     );
@@ -154,6 +158,13 @@ export class PlayerAbilitySystem implements IGameSystem {
         this.resetAbilities();
       })
     );
+
+    // A dead ship can't sustain a surge: overdrive ends the instant the player dies
+    this.unsubs.push(
+      this.events.subscribe(GameEvents.PLAYER_DIED, () => {
+        this.endOverdrive(true);
+      })
+    );
   }
 
   update(delta: number, _time: number): void {
@@ -198,25 +209,28 @@ export class PlayerAbilitySystem implements IGameSystem {
         ? inputSys.consumeOverdriveRequest()
         : false;
 
+    const playerAlive = HealthSystem.isPlayerAlive();
+
     if (
       wantsOverdrive &&
       !this.overdriveActive &&
+      playerAlive &&
       GameStream.get('OVERDRIVE') >= 100 &&
-      GameStream.get('PLAYER_HEALTH') > 0 &&
       GameStream.get('SYSTEM_INTEGRITY') > 0
     ) {
       this.activateOverdrive(true, OVERDRIVE_DURATION);
+    }
+
+    // Safety net: never let a surge run on a dead ship (covers any path that skipped PLAYER_DIED)
+    if (this.overdriveActive && !playerAlive) {
+      this.endOverdrive(true);
     }
 
     // Drain active Overdrive Surge from 100 -> 0 over duration
     if (this.overdriveActive) {
       this.overdriveRemaining -= delta;
       if (this.overdriveRemaining <= 0) {
-        this.overdriveActive = false;
-        this.overdriveRemaining = 0;
-        GameStream.set('OVERDRIVE', 0);
-        GameStream.set('OVERDRIVE_ACTIVE', 0);
-        this.events.emit(GameEvents.OVERDRIVE_ENDED, null);
+        this.endOverdrive(false);
       } else {
         const pct = Math.max(
           0,
@@ -334,10 +348,12 @@ export class PlayerAbilitySystem implements IGameSystem {
       });
     }
 
+    this.ghostDaemonIds.length = 0;
     for (const ally of this.registry.getByTag(Tag.PLAYER)) {
       if (!ally.active || existingDaemons.has(ally.id as number)) continue;
       const id = ally.getComponent<IdentityData>(ComponentType.Identity);
       if (id?.variant !== EnemyTypes.DAEMON) continue;
+      this.ghostDaemonIds.push(ally.id as number);
 
       if (!ally.hasComponent(ComponentType.Lifetime)) {
         ally.addComponent(new LifetimeData(activeDuration, activeDuration));
@@ -504,7 +520,41 @@ export class PlayerAbilitySystem implements IGameSystem {
     }
   }
 
-  private resetAbilities(): void {
+  /**
+   * Ends an active surge. `dismissGhosts` also removes the temporary ghost daemons it summoned
+   * (used when the surge is cut short by death / arena reset rather than expiring naturally).
+   */
+  public endOverdrive(dismissGhosts: boolean): void {
+    if (dismissGhosts) this.dismissGhostDaemons();
+    this.ghostDaemonIds.length = 0;
+    if (!this.overdriveActive) return;
+    this.overdriveActive = false;
+    this.overdriveRemaining = 0;
+    GameStream.set('OVERDRIVE', 0);
+    GameStream.set('OVERDRIVE_ACTIVE', 0);
+    this.events.emit(GameEvents.OVERDRIVE_ENDED, null);
+  }
+
+  public isOverdriveActive(): boolean {
+    return this.overdriveActive;
+  }
+
+  private dismissGhostDaemons(): void {
+    for (let i = 0; i < this.ghostDaemonIds.length; i++) {
+      const ghost = this.registry.getEntity(this.ghostDaemonIds[i]);
+      if (!ghost || !ghost.active) continue;
+      const id = ghost.getComponent<IdentityData>(ComponentType.Identity);
+      if (id?.variant !== EnemyTypes.DAEMON || !ghost.hasComponent(ComponentType.Lifetime)) continue;
+      const t = ghost.getComponent<TransformData>(ComponentType.Transform);
+      if (t && this.fastBus) this.fastBus.spawnFX(FXCode.IMPACT_WHITE, t.x, t.y, 0);
+      this.registry.destroyEntity(ghost.id);
+    }
+    this.ghostDaemonIds.length = 0;
+  }
+
+  /** Cancels every active ability (surge, purge, dash slipstream) — used by GAME_OVER and arena resets. */
+  public resetAbilities(): void {
+    this.endOverdrive(true);
     this.overdriveActive = false;
     this.overdriveRemaining = 0;
     this.purgeState.active = false;

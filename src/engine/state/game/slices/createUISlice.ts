@@ -137,10 +137,10 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
           newDestroyed = true;
           newHealth = 0;
           GameStream.set(getDeadKey(id), 1);
-          if (!silent) {
-              GameEventBus.emit(GameEvents.PANEL_DESTROYED, { id });
-              GameEventBus.emit(GameEvents.LOG_DEBUG, { msg: `SECTOR LOST: ${id}`, source: 'UISlice' });
-          }
+          // `silent` only suppresses per-tick PANEL_DAMAGED spam (e.g. leech drains); a panel
+          // going offline is always announced exactly once.
+          GameEventBus.emit(GameEvents.PANEL_DESTROYED, { id });
+          GameEventBus.emit(GameEvents.LOG_DEBUG, { msg: `SECTOR LOST: ${id}`, source: 'UISlice' });
       } else if (!silent) {
           GameEventBus.emit(GameEvents.PANEL_DAMAGED, { 
               id, amount, currentHealth: newHealth, 

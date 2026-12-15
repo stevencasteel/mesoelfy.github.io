@@ -3,22 +3,100 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameContext } from '@/engine/state/GameContext';
 import { AssetService } from '@/ui/sim/assets/AssetService';
-import { ParticleSystem } from '@/engine/systems/ParticleSystem';
+import {
+  ParticleSystem,
+  MAX_FLASH_RINGS,
+  PARTICLE_SHAPE_SHARD,
+  PARTICLE_SHAPE_EMBER,
+} from '@/engine/systems/ParticleSystem';
 import { ParticleShape } from '@/engine/ecs/types';
+import { GLOW_BLENDING } from '@/engine/graphics/GlowBlending';
 
 const MAX_PARTICLES = 20000;
 const COS_45 = Math.SQRT1_2;
 const SIN_45 = Math.SQRT1_2;
+const RING_Z = 0.6;
 
 const getZDepth = (index: number) => {
     const h = (index * 9301 + 49297) % 233280;
-    const norm = h / 233280; 
-    return (norm * 4.0) - 2.0; 
+    const norm = h / 233280;
+    return (norm * 4.0) - 2.0;
 };
+
+const getSpinSeed = (index: number) => {
+    const h = (index * 7919 + 104729) % 65521;
+    return (h / 65521) * 2 - 1; // -1..1
+};
+
+const RING_VERT = /* glsl */ `
+  attribute vec3 aColor;
+  attribute vec4 aRing;
+  varying vec2 vUv;
+  varying vec3 vColor;
+  varying vec4 vRing;
+  void main() {
+    vUv = uv;
+    vColor = aColor;
+    vRing = aRing;
+    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  }
+`;
+
+// aRing = (progress 0..1, unused, thickness fraction, style)
+const RING_FRAG = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vColor;
+  varying vec4 vRing;
+
+  void main() {
+    float p = clamp(vRing.x, 0.0, 1.0);
+    float thick = max(0.01, vRing.z);
+    float style = vRing.w;
+    vec2 q = (vUv - 0.5) * 2.0 * (1.0 + thick);
+    float r = length(q);
+
+    float e = 1.0 - pow(1.0 - p, 3.0);
+    float R = mix(0.06, 1.0, e);
+    float fade = pow(1.0 - p, 1.5);
+    float band = thick * (1.0 + p * 0.6);
+    float ring = 1.0 - smoothstep(0.0, band, abs(r - R));
+    float lead = 1.0 - smoothstep(0.0, band * 0.35, abs(r - R));
+
+    float alpha;
+    vec3 col;
+    if (style < 0.5) {
+      // FLASH: crisp ring + brief filled flash disc
+      float disc = (1.0 - smoothstep(R * 0.55, R, r)) * (1.0 - smoothstep(0.0, 0.3, p)) * 0.6;
+      alpha = (ring * 0.85 + lead * 0.5) * fade + disc;
+      col = mix(vColor, vec3(1.0), clamp(lead * 0.6 + disc * 1.2, 0.0, 1.0));
+    } else if (style < 1.5) {
+      // SHOCK: thick band with trailing inner gradient + white leading edge
+      float inside = step(r, R);
+      float trail = smoothstep(R - band * 3.5, R, r) * inside * 0.5;
+      alpha = (ring * 0.8 + trail + lead * 0.5) * fade;
+      col = mix(vColor, vec3(1.0), clamp(lead * 0.75, 0.0, 1.0));
+    } else {
+      // NOVA: double ring + radial spokes + strong early flash
+      float R2 = R * 0.74;
+      float ring2 = 1.0 - smoothstep(0.0, band * 0.7, abs(r - R2));
+      float insideR = 1.0 - smoothstep(R * 0.92, R, r);
+      float flash = insideR * (1.0 - smoothstep(0.0, 0.32, p)) * 0.7;
+      float ang = atan(q.y, q.x);
+      float spokes = pow(abs(cos(ang * 6.0 + p * 1.5)), 28.0) * insideR * smoothstep(R * 0.2, R * 0.9, r) * 0.55 * fade;
+      alpha = (ring + ring2 * 0.6 + lead * 0.6) * fade + flash + spokes;
+      col = mix(vColor, vec3(1.0), clamp(lead * 0.8 + flash + spokes, 0.0, 1.0));
+    }
+    alpha = clamp(alpha, 0.0, 1.0);
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
 
 export const ParticleActor = () => {
   const { getSystem } = useGameContext();
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  const ringMeshRef = useRef<THREE.InstancedMesh>(null);
+
   const geometry = useMemo(() => {
       const cloned = AssetService.get<THREE.BufferGeometry>('GEO_PARTICLE').clone();
       cloned.setAttribute('shapeID', new THREE.InstancedBufferAttribute(new Float32Array(MAX_PARTICLES), 1));
@@ -26,11 +104,28 @@ export const ParticleActor = () => {
   }, []);
   const material = useMemo(() => AssetService.get<THREE.Material>('MAT_PARTICLE'), []);
 
+  const ring = useMemo(() => {
+      const geo = new THREE.PlaneGeometry(1, 1);
+      geo.setAttribute('aColor', new THREE.InstancedBufferAttribute(new Float32Array(MAX_FLASH_RINGS * 3), 3));
+      geo.setAttribute('aRing', new THREE.InstancedBufferAttribute(new Float32Array(MAX_FLASH_RINGS * 4), 4));
+      const mat = new THREE.ShaderMaterial({
+          vertexShader: RING_VERT,
+          fragmentShader: RING_FRAG,
+          transparent: true,
+          depthWrite: false,
+          depthTest: false,
+          ...GLOW_BLENDING,
+      });
+      return { geo, mat };
+  }, []);
+
   useEffect(() => {
       return () => {
           geometry.dispose();
+          ring.geo.dispose();
+          ring.mat.dispose();
       };
-  }, [geometry]);
+  }, [geometry, ring]);
 
   useLayoutEffect(() => {
       if (meshRef.current && !meshRef.current.instanceColor) {
@@ -39,10 +134,59 @@ export const ParticleActor = () => {
   }, [geometry]);
 
   useFrame(() => {
-    if (!meshRef.current) return;
     const sys = getSystem<ParticleSystem>('ParticleSystem');
     if (!sys) return;
 
+    // --- FLASH RINGS ---
+    const ringMesh = ringMeshRef.current;
+    if (ringMesh) {
+        const rc = Math.min(sys.ringCount, MAX_FLASH_RINGS);
+        let visible = 0;
+        if (rc > 0) {
+            const im = ringMesh.instanceMatrix.array as Float32Array;
+            const colors = (ringMesh.geometry.getAttribute('aColor') as THREE.InstancedBufferAttribute).array as Float32Array;
+            const metas = (ringMesh.geometry.getAttribute('aRing') as THREE.InstancedBufferAttribute).array as Float32Array;
+            for (let i = 0; i < rc; i++) {
+                if (sys.ringDelay[i] > 0) continue;
+                const maxLife = Math.max(0.0001, sys.ringMaxLife[i]);
+                const progress = 1 - Math.max(0, sys.ringLife[i]) / maxLife;
+                const thick = sys.ringThickness[i];
+                const d = sys.ringRadius[i] * 2 * (1 + thick);
+                const o = visible * 16;
+                im[o + 0] = d; im[o + 1] = 0; im[o + 2] = 0; im[o + 3] = 0;
+                im[o + 4] = 0; im[o + 5] = d; im[o + 6] = 0; im[o + 7] = 0;
+                im[o + 8] = 0; im[o + 9] = 0; im[o + 10] = 1; im[o + 11] = 0;
+                im[o + 12] = sys.ringX[i]; im[o + 13] = sys.ringY[i]; im[o + 14] = RING_Z; im[o + 15] = 1;
+                const c = visible * 3;
+                colors[c] = sys.ringR[i];
+                colors[c + 1] = sys.ringG[i];
+                colors[c + 2] = sys.ringB[i];
+                const m = visible * 4;
+                metas[m] = progress;
+                metas[m + 1] = 0;
+                metas[m + 2] = thick;
+                metas[m + 3] = sys.ringStyle[i];
+                visible++;
+            }
+        }
+        ringMesh.count = visible;
+        if (visible > 0) {
+            ringMesh.instanceMatrix.clearUpdateRanges();
+            ringMesh.instanceMatrix.addUpdateRange(0, visible * 16);
+            ringMesh.instanceMatrix.needsUpdate = true;
+            const cAttr = ringMesh.geometry.getAttribute('aColor') as THREE.InstancedBufferAttribute;
+            cAttr.clearUpdateRanges();
+            cAttr.addUpdateRange(0, visible * 3);
+            cAttr.needsUpdate = true;
+            const mAttr = ringMesh.geometry.getAttribute('aRing') as THREE.InstancedBufferAttribute;
+            mAttr.clearUpdateRanges();
+            mAttr.addUpdateRange(0, visible * 4);
+            mAttr.needsUpdate = true;
+        }
+    }
+
+    // --- PARTICLES ---
+    if (!meshRef.current) return;
     const count = Math.min(sys.count, MAX_PARTICLES);
     if (count === 0) { meshRef.current.count = 0; return; }
 
@@ -57,7 +201,7 @@ export const ParticleActor = () => {
         const x = sys.x[i]; const y = sys.y[i]; const vx = sys.vx[i]; const vy = sys.vy[i];
         const life = sys.life[i]; const maxLife = sys.maxLife[i];
         const baseSize = sys.size[i]; const shape = sys.shape[i];
-        
+
         const zDepth = getZDepth(i);
         const speedSq = vx * vx + vy * vy;
         const lifeScale = Math.max(0, Math.min(1, life / Math.max(0.0001, maxLife)));
@@ -68,20 +212,30 @@ export const ParticleActor = () => {
         let scaleX: number;
         let scaleY: number;
 
-        if (speedSq > 0.64) {
-            // Moving particles align to velocity (Geometry Wars velocity-stretched neon sparks)
+        if (shape === PARTICLE_SHAPE_SHARD) {
+            // Tumbling hull shard: spins, holds size then shrinks late
+            const seed = getSpinSeed(i);
+            const angle = seed * 6.283 + (maxLife - life) * (5.0 + 9.0 * seed);
+            cos = Math.cos(angle);
+            sin = Math.sin(angle);
+            scaleX = baseSize * (0.35 + 0.65 * Math.pow(lifeScale, 0.35));
+            scaleY = scaleX;
+        } else if (shape === PARTICLE_SHAPE_EMBER) {
+            scaleX = baseSize * (0.3 + 0.7 * Math.sqrt(lifeScale));
+            scaleY = scaleX;
+        } else if (speedSq > 0.64) {
+            // Velocity-aligned sparks: short neon streaks (deliberately shorter than player bolts)
             const speed = Math.sqrt(speedSq);
             cos = vx / speed;
             sin = vy / speed;
             if (shape === ParticleShape.SQUARE) {
-                scaleX = lifeFade * baseSize * Math.min(9.5, 1.45 + speed * 0.48);
+                scaleX = lifeFade * baseSize * Math.min(4.2, 1.3 + speed * 0.14);
                 scaleY = lifeFade * baseSize * 0.42;
             } else {
-                scaleX = lifeFade * baseSize * Math.min(4.5, 1.05 + speed * 0.22);
-                scaleY = lifeFade * baseSize * 0.65;
+                scaleX = lifeFade * baseSize * Math.min(2.2, 1.0 + speed * 0.08);
+                scaleY = lifeFade * baseSize * 0.85;
             }
         } else {
-            // Stationary / flash core particles
             if (shape === ParticleShape.SQUARE) {
                 cos = COS_45;
                 sin = SIN_45;
@@ -113,12 +267,12 @@ export const ParticleActor = () => {
 
         if (icArray) {
             const cOffset = i * 3;
-            const hotBoost = 1.0 + lifeScale * 0.35;
-            icArray[cOffset] = sys.r[i] * hotBoost;
-            icArray[cOffset + 1] = sys.g[i] * hotBoost;
-            icArray[cOffset + 2] = sys.b[i] * hotBoost;
+            icArray[cOffset] = sys.r[i];
+            icArray[cOffset + 1] = sys.g[i];
+            icArray[cOffset + 2] = sys.b[i];
         }
-        shapeArray[i] = shape;
+        // Integer part = shape, fractional part = remaining life (read by the particle shader)
+        shapeArray[i] = shape + lifeScale * 0.998;
     }
 
     meshRef.current.count = count;
@@ -139,6 +293,9 @@ export const ParticleActor = () => {
   });
 
   return (
-    <instancedMesh ref={meshRef} args={[geometry, material, MAX_PARTICLES]} frustumCulled={false} />
+    <>
+      <instancedMesh ref={meshRef} args={[geometry, material, MAX_PARTICLES]} frustumCulled={false} renderOrder={38} />
+      <instancedMesh ref={ringMeshRef} args={[ring.geo, ring.mat, MAX_FLASH_RINGS]} frustumCulled={false} renderOrder={39} />
+    </>
   );
 };

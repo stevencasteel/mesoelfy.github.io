@@ -12,6 +12,11 @@ import { Tag } from '@/engine/ecs/types';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 import { TransformData } from '@/engine/ecs/components/TransformData';
 import { IdentityData } from '@/engine/ecs/components/IdentityData';
+import { AIStateData } from '@/engine/ecs/components/AIStateData';
+import { HealthData } from '@/engine/ecs/components/HealthData';
+import { EnemyTypes } from '@/engine/config/Identifiers';
+import { AI_STATE } from '@/engine/ai/AIStateTypes';
+import { HealthSystem } from './HealthSystem';
 
 export interface PanelBuffMeta {
   id: PanelId;
@@ -255,6 +260,10 @@ export class PanelBuffSystem implements IGameSystem {
   }
 
   private activateOverclock(id: PanelId): void {
+    // An overclock surge is a full purge: it severs any hijack on this panel and fries the leech,
+    // so the panel's state is never "overclocked" and "hijacked" at the same time.
+    this.purgeHijack(id);
+
     this.damagedPanels.delete(id);
     this.overclockTimers.set(id, OVERCLOCK_DURATION);
     this.cooldownTimers.set(id, OVERCLOCK_COOLDOWN);
@@ -294,7 +303,12 @@ export class PanelBuffSystem implements IGameSystem {
   ): void {
     switch (id) {
       case PanelId.IDENTITY: {
-        this.playerMutator.healPlayer(4);
+        if (HealthSystem.isPlayerAlive()) {
+          this.playerMutator.healPlayer(4);
+        } else {
+          // Signal lost: the surge jump-starts half of the IDENTITY_CORE reboot instead
+          this.playerMutator.tickReboot(50);
+        }
         const playerPos = this.getPlayerPosition();
         const fxX = playerPos?.x ?? panelX;
         const fxY = playerPos?.y ?? panelY;
@@ -327,6 +341,42 @@ export class PanelBuffSystem implements IGameSystem {
         // 6s TWIN-BARREL is driven via PANEL_OVERCLOCK_VIDEO stream
         break;
       }
+    }
+  }
+
+  private purgeHijack(id: PanelId): void {
+    const wasHijacked = GameStream.get(hijackKey(id)) > 0;
+
+    for (const entity of this.registry.getByTag(Tag.ENEMY)) {
+      if (!entity.active) continue;
+      const identity = entity.getComponent<IdentityData>(ComponentType.Identity);
+      if (identity?.variant !== EnemyTypes.LEECH) continue;
+      const ai = entity.getComponent<AIStateData>(ComponentType.State);
+      if (!ai || ai.data.hijackedPanelId !== id) continue;
+
+      // Sever the latch and short-circuit the leech: LifeCycleSystem resolves the kill this tick
+      // (ENEMY_DESTROYED -> score/XP/death FX); the stun keeps it from re-latching meanwhile.
+      ai.data.hijackedPanelId = undefined;
+      ai.current = AI_STATE.ACTIVE;
+      ai.data.stunTimer = Math.max(ai.data.stunTimer ?? 0, 1.0);
+      const hp = entity.getComponent<HealthData>(ComponentType.Health);
+      if (hp) hp.current = 0;
+
+      const t = entity.getComponent<TransformData>(ComponentType.Transform);
+      if (t) {
+        this.events.emit(GameEvents.SHOCKWAVE, {
+          x: t.x,
+          y: t.y,
+          radius: 4.5,
+          color: '#FFD700',
+          intensity: 0.9,
+        });
+      }
+    }
+
+    if (wasHijacked) {
+      GameStream.set(hijackKey(id), 0);
+      this.events.emit(GameEvents.PANEL_PURGED, { id });
     }
   }
 

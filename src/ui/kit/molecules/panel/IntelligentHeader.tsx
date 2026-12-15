@@ -106,6 +106,8 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
 
   const buffMeta = gameId ? PANEL_BUFF_META[gameId as PanelId] : undefined;
 
+  // Precedence: failure > hijacked > offline/rebooting > OVERCLOCKED > healing > damaged > nominal.
+  // Overclock always wins over [HEALING...] so a gold panel can never read as "being repaired".
   let mainColor = "text-primary-green";
   let statusText = "SECURE";
   
@@ -125,44 +127,54 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
       }
   } else if (isOverclocked) {
       mainColor = "text-[#FFD700]";
-      statusText = "OVERCLOCK";
+      statusText = "OVERCLOCKED";
   } else if (isInteracting && isDamaged) {
       mainColor = "text-service-pink";
       statusText = "HEALING...";
   } else if (isDamaged) {
       mainColor = "text-alert-yellow"; 
-      statusText = "ATTENTION_REQ";
+      statusText = "DAMAGED";
   } else if (!showOptimal) {
-      mainColor = "text-primary-green-dim";
+      mainColor = "text-primary-green-light";
       statusText = "ONLINE";
   }
 
   return (
     <div className={clsx(
-        "relative flex flex-col border-b transition-colors duration-300 shrink-0 z-10",
-        isGameOver ? "bg-critical-red/10 border-critical-red/50" :
-        isHijacked ? "bg-[#FF003C]/15 border-[#FF003C]/70" :
-        isDestroyed ? (isInteracting ? "bg-latent-purple/10 border-latent-purple/50" : "bg-critical-red/10 border-critical-red/50") :
-        isOverclocked ? "bg-gradient-to-r from-[#FFD700]/15 via-[#78F654]/10 to-[#FFD700]/15 border-[#FFD700]/70" :
-        (isInteracting && isDamaged) ? "bg-service-pink/10 border-service-pink/50" :
-        isDamaged ? "bg-alert-yellow/10 border-alert-yellow/30" : 
-        "bg-primary-green/5 border-primary-green-dim/30"
+        // z-[45]: title bar sits above the panel's hijack/overclock glow layers (z-40) so its text
+        // keeps full contrast; hazard stripes / corner brackets (z-50) still frame it.
+        "relative flex flex-col border-b transition-colors duration-300 shrink-0 z-[45]",
+        isGameOver ? "bg-[#1A0006] border-critical-red/50" :
+        isHijacked ? "bg-[#260009] border-[#FF003C]/70" :
+        isDestroyed ? (isInteracting ? "bg-[#14061A] border-latent-purple/50" : "bg-[#1A0006] border-critical-red/50") :
+        isOverclocked ? "bg-gradient-to-r from-[#3D3000] via-[#1F1A00] to-[#3D3000] border-[#FFD700]" :
+        (isInteracting && isDamaged) ? "bg-[#1F121F] border-service-pink/50" :
+        isDamaged ? "bg-[#151405] border-alert-yellow/40" : 
+        "bg-[#060C05] border-primary-green-dim/30"
     )}>
-        <div className="flex items-center justify-between gap-2 px-3 py-1.5 h-8 min-w-0">
-            <div className="flex items-baseline gap-2 min-w-0">
-                <span className={clsx("text-sm md:text-base font-header font-bold uppercase tracking-wider drop-shadow-md transition-colors duration-300 truncate", mainColor)}>
+        {isOverclocked && !isGameOver && !isHijacked && !isDestroyed && (
+            <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none">
+                <div
+                    className="absolute inset-y-0 left-0 w-1/4 meso-overclock-sheen"
+                    style={{ background: 'linear-gradient(90deg, transparent, rgba(255,240,170,0.35) 50%, transparent)' }}
+                />
+            </div>
+        )}
+        <div className="relative flex items-center justify-between gap-2 px-3 h-9 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+                <span className={clsx("text-base md:text-[18px] leading-none font-header font-bold uppercase tracking-wider meso-hud-text-shadow transition-colors duration-300 truncate", mainColor)}>
                     {title}
                 </span>
-                <span className={clsx("text-[8px] font-mono tracking-widest opacity-80 shrink-0", mainColor)}>[{statusText}]</span>
+                <span className={clsx("text-[14px] leading-none font-tech font-bold tracking-[0.04em] shrink-0 meso-hud-text-shadow", mainColor)}>[{statusText}]</span>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
                 {!isGameOver && isHijacked && (
                     <span
                         role="status"
-                        className="inline-flex items-center px-2 py-0.5 rounded-sm bg-[#33000D] border border-[#FF003C] text-[#FFE8EC] text-[9px] font-mono font-extrabold tracking-wider uppercase animate-pulse whitespace-nowrap shadow-[0_0_12px_rgba(255,0,60,0.75)]"
+                        className="inline-flex items-center px-2 py-[3px] rounded-sm bg-[#E0002F] border border-[#FF8FA3] text-white text-[13px] leading-none font-tech font-extrabold tracking-wide uppercase whitespace-nowrap shadow-[0_0_14px_rgba(255,0,60,0.85)]"
                     >
-                        HIJACKED // DRAIN
+                        ⚠ DRAINING
                     </span>
                 )}
 
@@ -170,18 +182,19 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
                     <span
                         role="status"
                         title={buffMeta ? `Overclock active: ${buffMeta.overclockLabel}` : 'Overclock active'}
-                        className="inline-flex items-center px-2 py-0.5 rounded-sm bg-gradient-to-r from-[#2A2000] via-[#072B30] to-[#2A2000] border border-[#FFD700] text-[#FFF4B8] text-[9px] font-mono font-extrabold tracking-wider uppercase whitespace-nowrap shadow-[0_0_12px_rgba(255,215,0,0.6),0_0_8px_rgba(0,240,255,0.4)]"
+                        className="inline-flex items-center gap-1 px-2 py-[3px] rounded-sm bg-[#FFD700] border border-[#FFF2A8] text-black text-[13px] leading-none font-tech font-extrabold tracking-wide uppercase whitespace-nowrap shadow-[0_0_14px_rgba(255,215,0,0.85)]"
                     >
-                        <span className="text-[#00F0FF] mr-1">⚡</span>OVERCLOCKED
+                        <Zap size={12} className="fill-black shrink-0" aria-hidden="true" />
+                        {buffMeta ? buffMeta.overclockLabel : 'OVERCLOCKED'}
                     </span>
                 )}
 
                 {!isGameOver && !isHijacked && !isDestroyed && !isOverclocked && buffMeta && (
                     <span
                         title={`Online Passive Bonus: ${buffMeta.passiveTag} | Full Repair Overclock: ${buffMeta.overclockLabel}`}
-                        className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-sm bg-black/80 border border-primary-green/40 text-[#9BF981] text-[9px] font-mono font-semibold tracking-wider uppercase whitespace-nowrap"
+                        className="hidden sm:inline-flex items-center px-1.5 py-[3px] rounded-sm bg-black/85 border border-primary-green/50 text-[#B4FB9F] text-[13px] leading-none font-tech font-semibold uppercase whitespace-nowrap"
                     >
-                        BUFF: {buffMeta.passiveTag}
+                        BUFF {buffMeta.passiveTag}
                     </span>
                 )}
 
@@ -217,16 +230,16 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
             </div>
         </div>
         {!isGameOver && (
-            <div className="w-full h-1 bg-black/50 relative overflow-hidden">
+            <div className="w-full h-[5px] bg-black/70 relative overflow-hidden">
                 <div 
                     ref={barRef}
                     className={clsx(
-                        "h-full transition-all duration-300 ease-out",
+                        "h-full transition-[width] duration-150 ease-out",
                         isHijacked ? "bg-[#FF003C] animate-pulse shadow-[0_0_10px_#FF003C]" :
                         (isDestroyed && isInteracting) ? "bg-latent-purple shadow-[0_0_10px_#9E4EA5]" :
                         (isDestroyed && health > 0) ? "bg-latent-purple opacity-60" : 
                         isDestroyed ? "bg-transparent" : 
-                        isOverclocked ? "bg-gradient-to-r from-[#FFD700] to-[#78F654] shadow-[0_0_10px_#FFD700]" :
+                        isOverclocked ? "bg-gradient-to-r from-[#FFD700] via-[#FFF2A8] to-[#FFD700] shadow-[0_0_10px_#FFD700]" :
                         (isInteracting && isDamaged) ? "bg-service-pink" :
                         isDamaged ? "bg-alert-yellow" : 
                         "bg-primary-green"

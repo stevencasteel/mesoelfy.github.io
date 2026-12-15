@@ -151,7 +151,7 @@ export const AegisLogic: EnemyLogic = {
         y1: transform.y,
         x2: c.x,
         y2: c.y,
-        color: PALETTE.CYAN.PRIMARY,
+        color: PALETTE.COBALT.LIGHT,
         opacity: 0.95,
       });
 
@@ -160,7 +160,7 @@ export const AegisLogic: EnemyLogic = {
         y: c.y,
         radius: 0.95,
         progress: 0.5 + 0.45 * Math.sin(ctx.time * 4.5 + i),
-        color: '#00F0FF',
+        color: PALETTE.COBALT.LIGHT,
         opacity: 0.78,
       });
     }

@@ -2,7 +2,7 @@ import { useGameStore } from '@/engine/state/game/useGameStore';
 import { useGameStream } from '@/ui/hooks/useGameStream';
 import { clsx } from 'clsx';
 import { PanelId } from '@/engine/config/PanelConfig';
-import { VitalsRing } from '@/ui/kit/atoms/VitalsRing';
+import { VitalsRing, VitalsReadout } from '@/ui/kit/atoms/VitalsRing';
 import { UpgradeTerminal } from './UpgradeTerminal';
 import { RepairButton, PurgeButton } from './SystemOps';
 import { IdentityFooter } from './IdentityFooter';
@@ -36,7 +36,7 @@ const PointCounter = ({ value, isActive }: { value: number, isActive: boolean })
 
     return (
         <motion.span 
-            className="font-header font-black text-xl tabular-nums block relative z-10" 
+            className="font-header font-black text-2xl tabular-nums block relative z-10" 
             animate={{ 
                 color: colors[flash],
                 scale: flash !== 'none' ? 1.1 : 1,
@@ -71,69 +71,63 @@ export const IdentityHUD = () => {
   return (
     <div className={clsx("flex flex-col h-full w-full relative overflow-hidden", isPanelDead ? 'grayscale opacity-50 pointer-events-none' : '')}>
       
-      {/* HEADER: Points Display */}
-      <div className="flex-none px-6 py-4 border-b border-primary-green/10 bg-black/20">
-          <div className="flex flex-col gap-2 w-full">
-                {/* Badge Header */}
-                <div className={clsx("flex items-center justify-between pl-1 border-l-2 transition-colors duration-300", hasPoints ? "border-primary-green" : "border-white/20")}>
-                    <h3 className={clsx("text-xs font-header font-black tracking-widest uppercase ml-2 transition-colors duration-300", hasPoints ? "text-primary-green" : "text-gray-400")}>
-                        SYSTEM_RESOURCES
-                    </h3>
-                    <Cpu size={14} className={clsx("transition-colors duration-300", hasPoints ? "text-primary-green opacity-50" : "text-gray-400")} />
-                </div>
+      {/* HEADER: Points Display (single compact row) */}
+      <div className="flex-none px-5 pt-3 pb-3 border-b border-primary-green/10 bg-black/20">
+          <div className={clsx("flex h-11 w-full bg-black/50 border relative group overflow-hidden transition-colors duration-300", hasPoints ? "border-primary-green/40" : "border-white/10")}>
+              {/* Left Indicator */}
+              <div className={clsx("w-10 h-full flex items-center justify-center border-r transition-colors duration-300", hasPoints ? "bg-primary-green/15 border-primary-green/30" : "bg-white/5 border-white/10")}>
+                  <Cpu size={16} className={clsx("transition-colors duration-300", hasPoints ? "text-primary-green-light" : "text-gray-400")} />
+              </div>
 
-                {/* Data Row */}
-                <div className="flex h-10 w-full bg-black/40 border border-white/5 relative group overflow-hidden">
-                    {/* Left Indicator */}
-                    <div className={clsx("w-10 h-full flex items-center justify-center border-r border-white/10 transition-colors duration-300", hasPoints ? "bg-primary-green/10" : "bg-white/5")}>
-                        <div className={clsx("w-1.5 h-1.5 transition-all duration-500", hasPoints ? "bg-primary-green shadow-[0_0_5px_#78F654]" : "bg-transparent border border-white/20 rounded-full")} />
-                    </div>
+              {/* Labels */}
+              <div className="flex-1 flex flex-col justify-center px-3 leading-none gap-1 min-w-0">
+                  <span className={clsx("text-[13px] font-header font-black tracking-[0.16em] uppercase transition-colors duration-300", hasPoints ? "text-primary-green-light" : "text-gray-300")}>
+                      SYSTEM_RESOURCES
+                  </span>
+                  <span className={clsx("text-[11px] font-tech font-bold tracking-[0.16em] transition-colors duration-300", hasPoints ? "text-primary-green-light/90" : "text-gray-400")}>
+                      {hasPoints ? 'UPGRADE_PTS READY' : 'AVAILABLE_PTS'}
+                  </span>
+              </div>
 
-                    {/* Right Content */}
-                    <div className="flex-1 flex items-center justify-between px-3 relative">
-                        <span className={clsx("text-[9px] font-mono font-bold tracking-widest transition-colors duration-300", hasPoints ? "text-primary-green-dim group-hover:text-primary-green" : "text-gray-400")}>
-                            AVAILABLE_PTS
-                        </span>
-                        
-                        <div className="flex items-center gap-3 relative">
-                            {/* Cost Indicator */}
-                            <AnimatePresence>
-                                {hoverCost !== null && hasPoints && (
-                                    <motion.span 
-                                        initial={{ opacity: 0, x: 10 }}
-                                        animate={{ opacity: 1, x: 0 }}
-                                        exit={{ opacity: 0, x: 5 }}
-                                        className="text-lg font-header font-black text-critical-red drop-shadow-[0_0_5px_#FF003C] absolute right-full mr-3"
-                                    >
-                                        -{hoverCost}
-                                    </motion.span>
-                                )}
-                            </AnimatePresence>
-                            
-                            <div className={clsx("transition-all duration-500", hasPoints ? "opacity-100" : "opacity-60")}>
-                                <PointCounter value={upgradePoints} isActive={hasPoints} />
-                            </div>
-                        </div>
-                    </div>
-                    
-                    {/* Decorative Diagonal Lines */}
-                    <div className={clsx("absolute right-0 top-0 bottom-0 w-12 flex justify-end pointer-events-none transition-opacity duration-500", hasPoints ? "opacity-10" : "opacity-0")}>
-                         <div className="w-full h-full" style={{ backgroundImage: `repeating-linear-gradient(-45deg, transparent, transparent 2px, ${PALETTE.GREEN.PRIMARY} 2px, ${PALETTE.GREEN.PRIMARY} 3px)` }} />
-                    </div>
-                </div>
+              <div className="flex items-center gap-3 relative pr-4">
+                  {/* Cost Indicator */}
+                  <AnimatePresence>
+                      {hoverCost !== null && hasPoints && (
+                          <motion.span 
+                              initial={{ opacity: 0, x: 10 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: 5 }}
+                              className="text-lg font-header font-black text-critical-red drop-shadow-[0_0_5px_#FF003C] absolute right-full mr-3"
+                          >
+                              -{hoverCost}
+                          </motion.span>
+                      )}
+                  </AnimatePresence>
+                  
+                  <div className={clsx("transition-all duration-500", hasPoints ? "opacity-100" : "opacity-70")}>
+                      <PointCounter value={upgradePoints} isActive={hasPoints} />
+                  </div>
+              </div>
+              
+              {/* Decorative Diagonal Lines */}
+              <div className={clsx("absolute right-0 top-0 bottom-0 w-12 flex justify-end pointer-events-none transition-opacity duration-500", hasPoints ? "opacity-10" : "opacity-0")}>
+                   <div className="w-full h-full" style={{ backgroundImage: `repeating-linear-gradient(-45deg, transparent, transparent 2px, ${PALETTE.GREEN.PRIMARY} 2px, ${PALETTE.GREEN.PRIMARY} 3px)` }} />
+              </div>
           </div>
       </div>
 
       {/* TOP SECTION: Vitals & Ops */}
-      {/* RESTORED: justify-center and gap-8 for original layout feel, adapting only when space runs out */}
-      <div className="flex-none flex items-center justify-center gap-2 md:gap-8 px-4 md:px-6 py-4 border-b border-primary-green/10 w-full overflow-visible">
-          <RepairButton isPanelDead={isPanelDead} onHoverCost={handleCostHover} />
-          <VitalsRing isDead={isPlayerDead} />
-          <PurgeButton isPanelDead={isPanelDead} onHoverCost={handleCostHover} />
+      <div className="flex-none flex flex-col gap-2.5 px-4 md:px-5 pt-3.5 pb-3 border-b border-primary-green/10 w-full overflow-visible">
+          <div className="flex items-center justify-center gap-2 md:gap-8 w-full">
+              <RepairButton isPanelDead={isPanelDead} onHoverCost={handleCostHover} />
+              <VitalsRing isDead={isPlayerDead} />
+              <PurgeButton isPanelDead={isPanelDead} onHoverCost={handleCostHover} />
+          </div>
+          <VitalsReadout />
       </div>
 
       {/* BOTTOM SECTION: Upgrade Badges */}
-      <div className="flex-1 min-h-0 w-full px-4 overflow-y-auto scrollbar-hide relative py-4">
+      <div className="flex-1 min-h-0 w-full px-4 overflow-y-auto scrollbar-hide relative pt-3.5 pb-1">
          <div className={isPlayerDead ? "opacity-50 pointer-events-none" : ""}>
              <UpgradeTerminal isPanelDead={isPanelDead} onHoverCost={handleCostHover} />
          </div>

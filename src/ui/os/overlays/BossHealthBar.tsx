@@ -1,166 +1,138 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { GameStream } from '@/engine/state/GameStream';
 
-const PHASE_LABELS: Record<number, string> = {
+/**
+ * Single source of truth for how the boss is named / phased in the HUD.
+ * The ScenarioBanner (docked stage band) renders this meter whenever a boss is alive,
+ * so the banner label and the boss HP readout can never disagree.
+ */
+export const BOSS_NAME = 'OVERLORD_CORE';
+
+export const BOSS_PHASE_LABELS: Record<number, string> = {
   1: 'PHASE I // KERNEL_AWAKENING',
   2: 'PHASE II // OVERLOAD_PROTOCOL',
   3: 'PHASE III // SYSTEM_MELTDOWN',
 };
 
-export const BossHealthBar: React.FC = () => {
-  const [hp, setHp] = useState(() => GameStream.get('BOSS_HP'));
-  const [maxHp, setMaxHp] = useState(() => GameStream.get('BOSS_MAX_HP'));
-  const [phase, setPhase] = useState(() => GameStream.get('BOSS_PHASE'));
-  const [sector, setSector] = useState(() => GameStream.get('SECTOR') || 1);
+export const getBossPhaseLabel = (phase: number): string =>
+  BOSS_PHASE_LABELS[Math.max(1, Math.min(3, Math.round(phase || 1)))] ?? BOSS_PHASE_LABELS[1];
+
+export const getBossPhaseColor = (phase: number): string =>
+  phase >= 3 ? '#FF003C' : phase === 2 ? '#FF8A00' : '#FFD700';
+
+/** True while a boss is alive according to the engine stream. */
+export const isBossAlive = (hp: number, maxHp: number, phase: number): boolean =>
+  maxHp > 0 && hp > 0 && phase > 0;
+
+const BAR_GRADIENTS: Record<number, string> = {
+  1: 'linear-gradient(90deg, #A3002B 0%, #FF003C 68%, #FFAD33 100%)',
+  2: 'linear-gradient(90deg, #CC0033 0%, #FF5500 62%, #FFD700 100%)',
+  3: 'linear-gradient(90deg, #FF003C 0%, #FF3B00 55%, #FFD700 100%)',
+};
+
+interface BossHealthBarProps {
+  phase: number;
+}
+
+/**
+ * Compact boss HP meter. Values are written straight to the DOM from the GameStream
+ * subscription (no React re-render, no lerp) so the readout always equals the engine value.
+ */
+export const BossHealthBar: React.FC<BossHealthBarProps> = memo(({ phase }) => {
+  const fillRef = useRef<HTMLDivElement>(null);
+  const hpTextRef = useRef<HTMLSpanElement>(null);
+  const maxTextRef = useRef<HTMLSpanElement>(null);
+  const pctTextRef = useRef<HTMLSpanElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const u1 = GameStream.subscribe('BOSS_HP', setHp);
-    const u2 = GameStream.subscribe('BOSS_MAX_HP', setMaxHp);
-    const u3 = GameStream.subscribe('BOSS_PHASE', setPhase);
-    const u4 = GameStream.subscribe('SECTOR', setSector);
+    let hp = GameStream.get('BOSS_HP');
+    let maxHp = GameStream.get('BOSS_MAX_HP');
+
+    const paint = () => {
+      const pct = maxHp > 0 ? Math.max(0, Math.min(100, (hp / maxHp) * 100)) : 0;
+      if (fillRef.current) fillRef.current.style.width = `${pct}%`;
+      if (hpTextRef.current) hpTextRef.current.textContent = String(Math.ceil(Math.max(0, hp)));
+      if (maxTextRef.current) maxTextRef.current.textContent = String(Math.ceil(Math.max(0, maxHp)));
+      if (pctTextRef.current) pctTextRef.current.textContent = `${Math.ceil(pct)}%`;
+      if (rootRef.current) {
+        rootRef.current.setAttribute('aria-label', `${BOSS_NAME} health ${Math.ceil(hp)} of ${Math.ceil(maxHp)}`);
+        rootRef.current.setAttribute('aria-valuenow', String(Math.round(pct)));
+      }
+    };
+
+    const u1 = GameStream.subscribe('BOSS_HP', (v) => {
+      hp = v;
+      paint();
+    });
+    const u2 = GameStream.subscribe('BOSS_MAX_HP', (v) => {
+      maxHp = v;
+      paint();
+    });
+    paint();
     return () => {
       u1();
       u2();
-      u3();
-      u4();
     };
   }, []);
 
-  if (maxHp <= 0 || hp <= 0) return null;
-
-  const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
-  const activePhase = phase >= 1 && phase <= 3 ? phase : pct > 66 ? 1 : pct > 33 ? 2 : 3;
-  const phaseLabel = PHASE_LABELS[activePhase] ?? PHASE_LABELS[1];
-
+  const activePhase = Math.max(1, Math.min(3, Math.round(phase || 1)));
   const isPhase3 = activePhase === 3;
-  const isPhase2 = activePhase === 2;
-
-  const barGradient = isPhase3
-    ? 'linear-gradient(90deg, #FF003C 0%, #FF3B00 55%, #FFD700 100%)'
-    : isPhase2
-      ? 'linear-gradient(90deg, #CC0033 0%, #FF5500 62%, #FFD700 100%)'
-      : 'linear-gradient(90deg, #A3002B 0%, #FF003C 68%, #FFAD33 100%)';
-
-  const accentBorder = isPhase3
-    ? 'border-critical-red/90 shadow-[0_-8px_28px_rgba(255,0,60,0.42),inset_0_1px_0_rgba(255,215,0,0.35)]'
-    : isPhase2
-      ? 'border-[#FF8A00]/80 shadow-[0_-8px_24px_rgba(255,138,0,0.32),inset_0_1px_0_rgba(255,215,0,0.28)]'
-      : 'border-critical-red/70 shadow-[0_-8px_24px_rgba(255,0,60,0.28),inset_0_1px_0_rgba(255,0,60,0.35)]';
-
-  const topHairline = isPhase3
-    ? 'linear-gradient(90deg, transparent 0%, #FF003C 20%, #FFD700 50%, #FF003C 80%, transparent 100%)'
-    : 'linear-gradient(90deg, transparent 0%, #FF003C 30%, #FFD700 70%, transparent 100%)';
-
-  const sectorTag = `SEC-${String(Math.max(1, Math.round(sector))).padStart(2, '0')}`;
 
   return (
     <div
-      className="fixed bottom-[38px] left-1/2 -translate-x-1/2 z-[95] pointer-events-none w-[min(600px,84vw)] select-none"
-      role="status"
-      aria-live="polite"
-      aria-label={`Overlord boss health ${Math.ceil(hp)} of ${Math.ceil(maxHp)}`}
+      ref={rootRef}
+      role="meter"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={100}
+      className="flex items-center gap-2 min-w-0 font-tech tabular-nums"
       data-testid="boss-health-bar"
     >
       <div
-        className={`relative bg-[#050208]/98 backdrop-blur-md border px-4 py-1.5 overflow-hidden ${accentBorder}`}
+        className="relative h-[11px] w-[180px] lg:w-[240px] xl:w-[320px] shrink bg-black border overflow-hidden"
         style={{
-          clipPath: 'polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%, 0 10px)',
+          borderColor: isPhase3 ? 'rgba(255,215,0,0.75)' : 'rgba(255,0,60,0.6)',
+          boxShadow: isPhase3 ? '0 0 12px rgba(255,0,60,0.6)' : '0 0 8px rgba(255,0,60,0.35)',
         }}
       >
-        {/* Top Crimson-Gold Hairline */}
         <div
-          className="absolute inset-x-[10px] top-0 h-[1.5px] pointer-events-none"
-          style={{ background: topHairline }}
+          ref={fillRef}
+          className="relative h-full transition-[width] duration-100 ease-out"
+          style={{
+            width: '100%',
+            background: BAR_GRADIENTS[activePhase],
+            boxShadow: '0 0 12px rgba(255, 0, 60, 0.8)',
+          }}
+        >
+          <div className="absolute inset-x-0 top-0 h-[40%] bg-gradient-to-b from-white/35 to-transparent" />
+        </div>
+        {/* Segment grid */}
+        <div
+          className="absolute inset-0 pointer-events-none opacity-40"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(90deg, transparent 0px, transparent 14px, rgba(0,0,0,0.9) 14px, rgba(0,0,0,0.9) 16px)',
+          }}
         />
-
-        {/* Subtle Bottom Corner Tactical Notches */}
-        <span className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-[#FFD700]/75 pointer-events-none" />
-        <span className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[#FFD700]/75 pointer-events-none" />
-
-        {/* Compact Top Metadata + Live HP Row */}
-        <div className="relative z-10 flex items-center justify-between gap-2 mb-1.5 font-mono text-[10px] leading-none tracking-wider uppercase">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className={`inline-block w-1.5 h-1.5 rounded-full bg-critical-red shrink-0 motion-reduce:animate-none ${
-                isPhase3 ? 'animate-ping' : 'animate-pulse'
-              }`}
-            />
-            <span className="px-1.5 py-0.5 bg-critical-red/20 border border-critical-red/60 text-critical-red font-bold text-[9px] tracking-widest shrink-0">
-              {sectorTag}
-            </span>
-            <span className="font-header font-black text-white text-[11px] tracking-[0.16em] whitespace-nowrap">
-              OVERLORD_CORE
-            </span>
-            <span className="hidden sm:inline text-white/25">|</span>
-            <span
-              className={`hidden sm:inline font-tech font-bold text-[9px] tracking-widest truncate ${
-                isPhase3
-                  ? 'text-[#FFD700] animate-pulse motion-reduce:animate-none'
-                  : isPhase2
-                    ? 'text-[#FFB84D]'
-                    : 'text-critical-red/95'
-              }`}
-            >
-              {phaseLabel}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-            <span className="text-[9px] text-white/65 tracking-widest">
-              {Math.round(pct)}%
-            </span>
-            <span className="px-1.5 py-0.5 bg-black/75 border border-critical-red/45 text-[10px] font-bold text-white tracking-wider">
-              <span className="text-critical-red">{Math.ceil(hp)}</span>
-              <span className="text-white/40 mx-0.5">/</span>
-              <span className="text-[#FFD700]/90">{Math.ceil(maxHp)}</span>
-              <span className="text-[8px] text-white/50 ml-1">HP</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Glowing Segmented HP Bar */}
-        <div className="relative h-3 w-full bg-black/95 border border-critical-red/45 overflow-hidden">
-          {/* Active Fill */}
-          <div
-            className="h-full transition-[width] duration-100 ease-out relative"
-            style={{
-              width: `${pct}%`,
-              background: barGradient,
-              boxShadow: '0 0 14px rgba(255, 0, 60, 0.75), 0 0 6px rgba(255, 215, 0, 0.45)',
-            }}
-          >
-            {/* Specular highlight */}
-            <div className="absolute inset-x-0 top-0 h-[40%] bg-gradient-to-b from-white/30 to-transparent" />
-          </div>
-
-          {/* Fine tactical segment grid */}
-          <div
-            className="absolute inset-0 pointer-events-none opacity-35"
-            style={{
-              backgroundImage:
-                'repeating-linear-gradient(90deg, transparent 0px, transparent 18px, rgba(0,0,0,0.85) 18px, rgba(0,0,0,0.85) 20px)',
-            }}
-          />
-
-          {/* Phase threshold notches at 33.33% and 66.66% */}
-          <div
-            className="absolute top-0 bottom-0 w-[2px] bg-[#FFD700] shadow-[0_0_6px_rgba(255,215,0,0.95)]"
-            style={{ left: '33.33%' }}
-          />
-          <div
-            className="absolute top-0 bottom-0 w-[2px] bg-[#FFD700] shadow-[0_0_6px_rgba(255,215,0,0.95)]"
-            style={{ left: '66.66%' }}
-          />
-
-          {/* Subtle scanline texture */}
-          <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.28)_50%)] bg-[length:100%_4px]" />
-        </div>
+        {/* Phase threshold notches (phase II at 66%, phase III at 33%) */}
+        <div className="absolute top-0 bottom-0 w-[2px] bg-[#FFD700] shadow-[0_0_6px_rgba(255,215,0,0.95)]" style={{ left: '33.33%' }} />
+        <div className="absolute top-0 bottom-0 w-[2px] bg-[#FFD700] shadow-[0_0_6px_rgba(255,215,0,0.95)]" style={{ left: '66.66%' }} />
       </div>
+
+      <span className="flex items-baseline gap-1 px-1.5 py-[1px] bg-black border border-critical-red/60 text-[12px] font-bold leading-none whitespace-nowrap shrink-0">
+        <span ref={hpTextRef} className="text-[#FF4D6D]">0</span>
+        <span className="text-white/45">/</span>
+        <span ref={maxTextRef} className="text-[#FFD700]">0</span>
+        <span className="text-[10px] text-white/70 ml-0.5">HP</span>
+      </span>
+      <span ref={pctTextRef} className="hidden xl:inline text-[11px] font-bold text-white/85 w-9 text-right shrink-0">
+        0%
+      </span>
     </div>
   );
-};
+});
 
 BossHealthBar.displayName = 'BossHealthBar';
-

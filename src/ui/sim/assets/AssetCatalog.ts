@@ -15,54 +15,15 @@ import { ShaderLib } from '@/engine/graphics/ShaderLib';
 import { MATERIAL_IDS, GEOMETRY_IDS } from '@/engine/config/AssetKeys';
 import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { WEAPONS } from '@/engine/config/defs/Weapons';
-import { EnemyTypes, WeaponIDs } from '@/engine/config/Identifiers';
-import { Uniforms } from '@/engine/graphics/Uniforms';
-import { PALETTE } from '@/engine/config/Palette';
-import { Tag } from '@/engine/ecs/types';
+import { EnemyTypes } from '@/engine/config/Identifiers';
+import { applyGlowBlending } from '@/engine/graphics/GlowBlending';
+import { setDisplayColor } from '@/engine/graphics/ColorUtils';
 
 let isRegistered = false;
 
-/**
- * Sharp 8-triangle elongated tapered diamond prism laser bolt pointing along +Y.
- * Uses smooth shared-vertex normals so the central spine burns white-hot while
- * the beveled outer diamond blades blaze with saturated additive neon plasma.
- */
-const createLaserBoltGeo = (): THREE.BufferGeometry => {
-  const geo = new THREE.BufferGeometry();
-  const positions = new Float32Array([
-    0.0,  0.65,  0.0,  // 0: razor forward nose
-    0.0, -0.65,  0.0,  // 1: long tapered tail tip
-    0.32, 0.12,  0.0,  // 2: right shoulder blade
-   -0.32, 0.12,  0.0,  // 3: left shoulder blade
-    0.0,  0.12,  0.14, // 4: front spine ridge
-    0.0,  0.12, -0.14, // 5: back spine ridge
-  ]);
-  const uvs = new Float32Array([
-    0.5, 1.0,
-    0.5, 0.0,
-    1.0, 0.6,
-    0.0, 0.6,
-    0.5, 0.6,
-    0.5, 0.6,
-  ]);
-  const indices = [
-    // Upper 4 forward nose facets (CCW outward)
-    0, 4, 2,
-    0, 3, 4,
-    0, 5, 3,
-    0, 2, 5,
-    // Lower 4 tapering tail facets (CCW outward)
-    1, 2, 4,
-    1, 4, 3,
-    1, 3, 5,
-    1, 5, 2,
-  ];
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-};
+// Hostile projectile rim colours (contract: hot white core + red / magenta rim)
+const HOSTILE_RED = '#FF2D55';
+const HOSTILE_MAGENTA = '#FF3BD4';
 
 export const registerAllAssets = () => {
   if (isRegistered) return;
@@ -89,96 +50,62 @@ export const registerAllAssets = () => {
     MaterialFactory.create(MATERIAL_IDS.BOSS_CORE, {
       ...ShaderLib.presets.boss_core,
       transparent: false,
-      side: THREE.FrontSide
+      side: THREE.FrontSide,
+      uniforms: {
+        // 0 -> 1 blend into the Phase 3 SYSTEM_MELTDOWN look (driven by RenderSystem)
+        uPhase3: { value: 0 }
+      }
     })
   );
   
   AssetService.registerGenerator(MATERIAL_IDS.PARTICLE, () => {
     const mat = MaterialFactory.create(MATERIAL_IDS.PARTICLE, ShaderLib.presets.particle);
-    mat.blending = THREE.AdditiveBlending;
-    mat.depthWrite = false;
+    applyGlowBlending(mat);
+    // Sparks & debris always composite above bodies (Geometry Wars style)
+    mat.depthTest = false;
     return mat;
   });
   AssetService.registerGenerator(MATERIAL_IDS.PLAYER, () => new THREE.MeshBasicMaterial({ color: 0xffffff }));
   
   // Projectile Materials
-  
-  // Player: blazing additive neon laser bolts (Geometry Wars style)
+  // Faction-keyed: the shaders below ignore per-shot hue so every player shot reads as the
+  // reserved white-cyan identity and every hostile shot as hot-white core + red/magenta rim.
+
+  // Player faction (spitter / sniffer bolts, purge & daemon orbs): bright elongated cyan-white bolts
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_PLAYER, () => {
-      const mat = MaterialFactory.create('MAT_SPITTER_PLAYER', {
-          ...ShaderLib.presets.spitter_proto,
+      const mat = MaterialFactory.create(MATERIAL_IDS.PROJECTILE_PLAYER, {
+          ...ShaderLib.presets.player_bolt,
           transparent: true,
           depthWrite: false,
-          side: THREE.FrontSide,
-          uniforms: {
-              [Uniforms.INTENSITY]: { value: 0.08 },
-              [Uniforms.SPEED]: { value: 2.5 }
-          }
+          side: THREE.DoubleSide
       });
-      mat.blending = THREE.AdditiveBlending;
-      mat.toneMapped = false;
+      applyGlowBlending(mat);
+      mat.depthTest = false;
       return mat;
   });
 
-  // Enemy Generic: 60% Distortion (opaque FrontSide)
-  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_ENEMY, () => {
-      return MaterialFactory.create('MAT_SPITTER_ENEMY', {
-          ...ShaderLib.presets.spitter_proto,
-          transparent: false,
-          side: THREE.FrontSide,
+  // Hostile faction: one shared bullet language for enemy + boss projectiles
+  const createHostileOrb = (id: string, rimHex: string, solid: boolean) => () => {
+      const mat = MaterialFactory.create(id, {
+          ...ShaderLib.presets.hostile_orb,
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
           uniforms: {
-              [Uniforms.INTENSITY]: { value: 0.60 }, 
-              [Uniforms.SPEED]: { value: 3.0 }
+              uRimColor: { value: setDisplayColor(new THREE.Color(), rimHex) },
+              uSolid: { value: solid ? 1.0 : 0.0 },
+              uQuadScale: { value: solid ? 1.75 : 1.85 }
           }
       });
-  });
+      applyGlowBlending(mat);
+      mat.depthTest = false;
+      return mat;
+  };
 
-  // Hunter & Shootable Boss Orb Energy Shader
-  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_HUNTER, () => {
-      return MaterialFactory.create(MATERIAL_IDS.PROJECTILE_HUNTER, {
-          ...ShaderLib.presets.hunter_energy,
-          uniforms: {
-              [Uniforms.COLOR]: { value: new THREE.Color(PALETTE.ORANGE.PRIMARY) },
-              [Uniforms.INTENSITY]: { value: 0.5 }, // Base distortion
-              [Uniforms.SPEED]: { value: 1.0 },
-              uFresnelPower: { value: 2.25 }, // 45%
-              uNoiseStr: { value: 0.8 },      // 80%
-              uCoreOpacity: { value: 0.8 }    // 80%
-          }
-      });
-  });
-
-  // Leech Pulse Energy Shader
-  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_LEECH, () => {
-      return MaterialFactory.create(MATERIAL_IDS.PROJECTILE_LEECH, {
-          ...ShaderLib.presets.hunter_energy,
-          uniforms: {
-              [Uniforms.COLOR]: { value: new THREE.Color(PALETTE.EMBER.PRIMARY) },
-              [Uniforms.INTENSITY]: { value: 0.55 },
-              [Uniforms.SPEED]: { value: 2.4 },
-              uFresnelPower: { value: 2.0 },
-              uNoiseStr: { value: 0.85 },
-              uCoreOpacity: { value: 0.85 }
-          }
-      });
-  });
-
-  // Indestructible Solid Boss Orb (dense opaque crimson core + sharp hot rim)
-  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, () => {
-      return MaterialFactory.create(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, {
-          ...ShaderLib.presets.hunter_energy,
-          transparent: false,
-          side: THREE.FrontSide,
-          uniforms: {
-              [Uniforms.COLOR]: { value: new THREE.Color(PALETTE.RED.CRITICAL) },
-              [Uniforms.INTENSITY]: { value: 0.32 },
-              [Uniforms.SPEED]: { value: 3.4 },
-              uFresnelPower: { value: 1.8 },
-              uNoiseStr: { value: 0.9 },
-              uCoreOpacity: { value: 1.0 }
-          }
-      });
-  });
+  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_ENEMY, createHostileOrb(MATERIAL_IDS.PROJECTILE_ENEMY, HOSTILE_RED, false));
+  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_HUNTER, createHostileOrb(MATERIAL_IDS.PROJECTILE_HUNTER, HOSTILE_MAGENTA, false));
+  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_LEECH, createHostileOrb(MATERIAL_IDS.PROJECTILE_LEECH, HOSTILE_RED, false));
+  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, createHostileOrb(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, HOSTILE_RED, true));
 
   // 2. Static Geometries
   AssetService.registerGenerator(GEOMETRY_IDS.PLAYER, () => new THREE.BoxGeometry(1, 1, 1));
@@ -199,25 +126,13 @@ export const registerAllAssets = () => {
   });
 
   // 4. Dynamic Registration (Weapons)
-  // Construct weapon geometries lazily per-asset without retaining leaked template geometries.
-  // Hunter high detail reduced from 12 (3,380 tris/bullet) to 2 (80 tris/bullet) for ~40x less vertex work.
+  // Every projectile is a single billboarded quad: the faction shaders (player_bolt /
+  // hostile_orb) build the bolt / orb silhouette procedurally from the instance scale.
   Object.values(WEAPONS).forEach(def => {
-      const isEnemy = def.tags.includes(Tag.ENEMY);
-      const isLaserBolt =
-          def.id === WeaponIDs.PLAYER_SPITTER || def.id === WeaponIDs.PLAYER_SNIFFER;
-
-      if (isLaserBolt) {
-          AssetService.registerGenerator(`GEO_${def.id}_HIGH`, () => createLaserBoltGeo());
-          AssetService.registerGenerator(`GEO_${def.id}_LOW`, () => createLaserBoltGeo());
-          AssetService.registerGenerator(`GEO_${def.id}`, () => createLaserBoltGeo());
-          return;
-      }
-      
-      AssetService.registerGenerator(`GEO_${def.id}_HIGH`, () =>
-          isEnemy ? new THREE.IcosahedronGeometry(0.5, 2) : new THREE.IcosahedronGeometry(0.5, 1)
-      );
-      AssetService.registerGenerator(`GEO_${def.id}_LOW`, () => new THREE.IcosahedronGeometry(0.5, 0));
-      AssetService.registerGenerator(`GEO_${def.id}`, () => new THREE.IcosahedronGeometry(0.5, 0));
+      const quad = () => new THREE.PlaneGeometry(1, 1);
+      AssetService.registerGenerator(`GEO_${def.id}_HIGH`, quad);
+      AssetService.registerGenerator(`GEO_${def.id}_LOW`, quad);
+      AssetService.registerGenerator(`GEO_${def.id}`, quad);
   });
 };
 

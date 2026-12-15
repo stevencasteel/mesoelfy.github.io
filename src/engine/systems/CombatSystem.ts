@@ -4,6 +4,7 @@ import {
   IGameEventService,
   IAudioService,
   IFastEventService,
+  IPanelSystem,
 } from '@/engine/interfaces';
 import { Entity } from '@/engine/ecs/Entity';
 import { ColliderData } from '@/engine/ecs/components/ColliderData';
@@ -26,10 +27,11 @@ import { VFXKey } from '@/engine/config/AssetKeys';
 import { getFXCode, getSoundCode, FXCode, SoundCode } from '@/engine/signals/FastEventBus';
 import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { PanelId } from '@/engine/config/PanelConfig';
+import { PALETTE } from '@/engine/config/Palette';
 import { GameStream, StreamKey } from '@/engine/state/GameStream';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { getActiveScenarioModifiers } from '@/engine/config/Scenarios';
-import { PlayerMovementSystem } from './PlayerMovementSystem';
+import { HealthSystem } from './HealthSystem';
 
 const ENEMY_TYPE_SET = new Set<string>(Object.values(EnemyTypes));
 
@@ -78,7 +80,10 @@ export class CombatSystem implements IGameSystem {
         this.fastBus.hitStop(HITSTOP_PLAYER_HIT_MS);
       },
       damagePanel: (id, amount, options) => {
-        this.events.emit(GameEvents.CMD_DAMAGE_PANEL, { id, amount, options });
+        // Route through the panel system so debug panel-god-mode applies to contact hits too
+        const panelSys = this.getPanelSystem();
+        if (panelSys) panelSys.damagePanel(id, amount, options);
+        else this.events.emit(GameEvents.CMD_DAMAGE_PANEL, { id, amount, options });
       },
       destroyEntity: (entity, fx, angle) => this.destroyEntity(entity, fx, angle),
       spawnFX: (type, x, y) => {
@@ -113,6 +118,18 @@ export class CombatSystem implements IGameSystem {
 
   update(_delta: number, _time: number): void {}
 
+  private panelSystem: IPanelSystem | null = null;
+  private getPanelSystem(): IPanelSystem | null {
+    if (!this.panelSystem) {
+      try {
+        this.panelSystem = ServiceLocator.getSystem<IPanelSystem>('PanelRegistrySystem');
+      } catch {
+        return null;
+      }
+    }
+    return this.panelSystem;
+  }
+
   public resolveCollision(e1: Entity, e2: Entity) {
     const col1 = e1.getComponent<ColliderData>(ComponentType.Collider);
     const col2 = e2.getComponent<ColliderData>(ComponentType.Collider);
@@ -132,16 +149,8 @@ export class CombatSystem implements IGameSystem {
   }
 
   private isPlayerInvulnerable(): boolean {
-    if (PlayerMovementSystem.isPlayerInvulnerable()) return true;
-    for (const p of this.registry.getByTag(Tag.PLAYER)) {
-      if (!p.active) continue;
-      const id = p.getComponent<IdentityData>(ComponentType.Identity);
-      if (id?.variant === 'PLAYER') {
-        const hp = p.getComponent<HealthData>(ComponentType.Health);
-        return (hp?.invincibilityTime ?? 0) > 0;
-      }
-    }
-    return false;
+    // Post-hit i-frames (HealthSystem) + dash i-frames (PlayerMovementSystem)
+    return HealthSystem.isPlayerShielded();
   }
 
   private destroyEntity(entity: Entity, fx?: string, impactAngle?: number) {
@@ -267,7 +276,10 @@ export class CombatSystem implements IGameSystem {
       if (dx * dx + dy * dy > empRadiusSq) continue;
 
       const otherAI = other.getComponent<AIStateData>(ComponentType.State);
-      if (otherAI) {
+      const otherIsBoss =
+        other.getComponent<IdentityData>(ComponentType.Identity)?.variant === EnemyTypes.BOSS_OVERLORD;
+      // The Overlord shrugs off EMP stuns (a stunned boss would freeze its phase logic)
+      if (otherAI && !otherIsBoss) {
         otherAI.data.shieldHP = 0;
         otherAI.stunTimer = Math.max(otherAI.stunTimer, AEGIS_EMP_STUN_SECONDS);
         otherAI.data.stunTimer = Math.max(
@@ -301,7 +313,7 @@ export class CombatSystem implements IGameSystem {
       x: originX,
       y: originY,
       radius: empRadius,
-      color: '#00F0FF',
+      color: PALETTE.COBALT.PRIMARY,
       intensity: 0.9,
     });
   }

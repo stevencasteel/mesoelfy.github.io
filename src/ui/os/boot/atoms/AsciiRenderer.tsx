@@ -2,30 +2,62 @@ import { useMemo } from 'react';
 import { useStore } from '@/engine/state/global/useStore';
 import { ASCII_TITLE } from '@/engine/config/TextAssets';
 import { motion } from 'framer-motion';
-import { PALETTE } from '@/engine/config/Palette';
+import { clsx } from 'clsx';
 
 interface Props {
   step: number;
+  /** Tailwind font-size class for the art (defaults to the legacy 11px). */
+  sizeClass?: string;
+  glow?: boolean;
 }
 
-export const AsciiRenderer = ({ step }: Props) => {
+// Static per-glyph colour classes; the boot-ascii-* animated variants live in BootStyles.
+// Solid glyphs carry the letterforms, shade glyphs (░▒▓) are the "drip"/depth layer — colour
+// is assigned by that structure (not uniformly at random) so the wordmark stays legible in
+// every narrative phase.
+const GREEN = { base: 'text-[#78F654]', anim: 'boot-ascii-g' };
+const SHADE_GREEN = { base: 'text-[#2FA81E]', anim: '' };
+const PURPLE = { base: 'text-[#BC86BA]', anim: 'boot-ascii-p' };
+const SHADE_PURPLE = { base: 'text-[#7A3F82]', anim: '' };
+const RED = { base: 'text-[#FF2D55]', anim: 'boot-ascii-r' };
+const SHADE_RED = { base: 'text-[#8A0F2A]', anim: '' };
+
+const SOLID = new Set(['█', '▀', '▄', '▌', '▐']);
+
+/** Cheap deterministic hash so glyph colour/phase never changes between renders. */
+const hash01 = (r: number, c: number) => {
+  let h = Math.imul(r * 374761393 + c * 668265263, 1274126177);
+  h ^= h >>> 13;
+  return ((h >>> 0) % 1000) / 1000;
+};
+
+const pickTone = (step: number, char: string, rand: number) => {
+  const solid = SOLID.has(char);
+  if (step === 3) return solid ? (rand < 0.78 ? RED : GREEN) : SHADE_RED;
+  if (step === 4) return solid ? (rand < 0.08 ? RED : rand < 0.72 ? PURPLE : GREEN) : SHADE_PURPLE;
+  if (step >= 5) return solid ? (rand < 0.16 ? PURPLE : GREEN) : rand < 0.5 ? SHADE_PURPLE : SHADE_GREEN;
+  return solid ? GREEN : SHADE_GREEN;
+};
+
+export const AsciiRenderer = ({ step, sizeClass = 'text-[11px]', glow = false }: Props) => {
   const graphicsMode = useStore((state) => state.graphicsMode);
   const isHigh = graphicsMode === 'HIGH';
 
   const grid = useMemo(() => {
-    const cleanTitle = ASCII_TITLE.replace(/^\n/, '');
-    const rows = cleanTitle.split('\n');
-    return rows.map((row) => {
-      return row.split('').map((char) => ({
-        char,
-        rand: Math.random(),
-        delay: Math.random() * 2
-      }));
-    });
+    const rows = ASCII_TITLE.replace(/^\n/, '').replace(/\n$/, '').split('\n');
+    return rows.map((row, r) =>
+      row.split('').map((char, c) => {
+        const rand = hash01(r + 1, c + 1);
+        return { char, rand, delay: hash01(c + 7, r + 3) * 2 };
+      })
+    );
   }, []);
 
   return (
-    <div className="font-mono font-bold leading-[0.95] whitespace-pre text-center select-none overflow-hidden text-[11px] shrink-0">
+    <div
+      className={clsx('font-mono font-bold leading-[0.95] whitespace-pre text-center select-none overflow-hidden shrink-0', sizeClass)}
+      style={glow ? { textShadow: '0 0 12px currentColor, 0 0 2px currentColor' } : undefined}
+    >
       {grid.map((row, rowIndex) => (
         <motion.div
           key={rowIndex}
@@ -35,69 +67,14 @@ export const AsciiRenderer = ({ step }: Props) => {
         >
           {row.map((cell, charIndex) => {
             if (cell.char === ' ') return <span key={charIndex}> </span>;
-
-            let baseClass = 'transition-colors duration-500 ';
-            let animClass = '';
-            
-            // NOTE: Matrix colors are hard to do with classes + dynamic palette
-            // We'll map them to the closest Tailwind class defined in the config which matches the Palette
-            // or we could inline style color. Let's assume standard tailwind classes exist for these core colors.
-            // However, to strictly follow the palette request, we should use inline styles or standard colors.
-            // But 'animate-matrix-red' relies on keyframes in tailwind.config.ts which are HARDCODED.
-            // Changing palette.ts doesn't change keyframes.
-            // We updated the hexes in the previous step, so 'text-critical-red' is correct.
-            
-            if (step === 3) {
-                // RED PHASE (70% Red)
-                if (cell.rand < 0.7) {
-                    baseClass += 'text-critical-red';
-                    animClass = 'animate-matrix-red';
-                } else {
-                    baseClass += 'text-primary-green-dark';
-                    animClass = 'animate-matrix-green';
-                }
-            } else if (step === 4) {
-                // PURPLE PHASE (30G / 40P / 30R)
-                if (cell.rand < 0.3) {
-                    baseClass += 'text-primary-green-dark';
-                    animClass = 'animate-matrix-green';
-                } else if (cell.rand < 0.7) {
-                    baseClass += 'text-latent-purple';
-                    animClass = 'animate-matrix-purple';
-                } else {
-                    baseClass += 'text-critical-red';
-                    animClass = 'animate-matrix-red';
-                }
-            } else if (step >= 5) { 
-                // DECRYPTED PHASE (35G / 45P / 20R)
-                if (cell.rand < 0.35) {
-                    baseClass += 'text-primary-green-dark';
-                    animClass = 'animate-matrix-green';
-                } else if (cell.rand < 0.80) {
-                    baseClass += 'text-latent-purple';
-                    animClass = 'animate-matrix-purple';
-                } else {
-                    baseClass += 'text-critical-red';
-                    animClass = 'animate-matrix-red';
-                }
-            } else {
-                // DEFAULT GREEN
-                if (['█', '▀', '▄', '▌', '▐'].includes(cell.char)) {
-                    baseClass += 'text-primary-green-dark';
-                    animClass = 'animate-matrix-green';
-                } else if (['░', '▒', '▓'].includes(cell.char)) {
-                    baseClass += 'text-primary-green-dim';
-                    animClass = 'animate-matrix-green';
-                } else {
-                    baseClass += 'text-primary-green-dark';
-                }
-            }
-
-            const finalClass = isHigh ? `${baseClass} ${animClass}` : baseClass;
-            const style = isHigh ? { animationDelay: `${cell.delay}s` } : {};
-
+            const tone = pickTone(step, cell.char, cell.rand);
+            const animClass = isHigh ? tone.anim : '';
             return (
-              <span key={charIndex} className={finalClass} style={style}>
+              <span
+                key={charIndex}
+                className={clsx('transition-colors duration-500', tone.base, animClass)}
+                style={isHigh && animClass ? { animationDelay: `${cell.delay}s` } : undefined}
+              >
                 {cell.char}
               </span>
             );
