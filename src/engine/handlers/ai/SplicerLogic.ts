@@ -18,9 +18,15 @@ import { ViewportHelper, WorldRect } from '@/engine/math/ViewportHelper';
 
 const spawnPhase = new SpawnPhase();
 
-// Beam colors follow the shared warning language (renderer also enforces it by phase).
-const BEAM_WARN = '#FFE45C';
+// Beam colours follow the shared warning language (renderer also enforces it by phase):
+// telegraphs = white outline (+ red countdown sweep), lethal = white core + red-orange falloff.
+const BEAM_WARN = '#FFFFFF';
 const BEAM_FIRE = '#FF5A1F';
+/**
+ * Beam emitter: the lance's needle tip (spire tip at 1.41 model units x 1.35 render scale). Beams
+ * are pushed from here outward, never through the splicer's own body.
+ */
+export const SPLICER_NOSE = 1.9;
 
 /**
  * Attack token: splicers take turns. No two lock-ons start within this window, so a pack of
@@ -170,14 +176,17 @@ export const SplicerLogic: EnemyLogic = {
 
         const timer = (state.timers[AITimerID.LOCK] ?? lockDuration) - ctx.delta;
         state.timers[AITimerID.LOCK] = timer;
+        // Contract: 'locking'/'locked' opacity = 0 -> 1 progress through the phase (countdown sweep)
         const progress = Math.max(0, Math.min(1, 1 - timer / lockDuration));
 
-        const x2 = transform.x + Math.cos(nextAngle) * beamLength;
-        const y2 = transform.y + Math.sin(nextAngle) * beamLength;
+        const cosL = Math.cos(nextAngle);
+        const sinL = Math.sin(nextAngle);
+        const nx = transform.x + cosL * SPLICER_NOSE;
+        const ny = transform.y + sinL * SPLICER_NOSE;
 
         pushSplicerBeam(
-          ctx.time, transform.x, transform.y, x2, y2, 0.38, BEAM_WARN,
-          0.92 + progress * 0.08, 'locking'
+          ctx.time, nx, ny, nx + cosL * beamLength, ny + sinL * beamLength, 0.38, BEAM_WARN,
+          progress, 'locking'
         );
 
         // Post-hit mercy: keep tracking (early-warning line stays up) but never commit a lethal
@@ -206,13 +215,16 @@ export const SplicerLogic: EnemyLogic = {
 
         const timer = (state.timers[AITimerID.LOCK] ?? lockedDuration) - ctx.delta;
         state.timers[AITimerID.LOCK] = timer;
+        const progress = Math.max(0, Math.min(1, 1 - timer / lockedDuration));
 
-        const x2 = transform.x + Math.cos(angle) * beamLength;
-        const y2 = transform.y + Math.sin(angle) * beamLength;
+        const cosL = Math.cos(angle);
+        const sinL = Math.sin(angle);
+        const nx = transform.x + cosL * SPLICER_NOSE;
+        const ny = transform.y + sinL * SPLICER_NOSE;
 
         pushSplicerBeam(
-          ctx.time, transform.x, transform.y, x2, y2, 0.68, BEAM_WARN,
-          0.98, 'locked'
+          ctx.time, nx, ny, nx + cosL * beamLength, ny + sinL * beamLength, 0.68, BEAM_WARN,
+          progress, 'locked'
         );
 
         if (timer <= 0) {
@@ -229,8 +241,10 @@ export const SplicerLogic: EnemyLogic = {
 
         const cosA = Math.cos(angle);
         const sinA = Math.sin(angle);
-        const x2 = transform.x + cosA * beamLength;
-        const y2 = transform.y + sinA * beamLength;
+        const nx = transform.x + cosA * SPLICER_NOSE;
+        const ny = transform.y + sinA * SPLICER_NOSE;
+        const x2 = nx + cosA * beamLength;
+        const y2 = ny + sinA * beamLength;
 
         if (!state.data.beamHitDone) {
           state.data.beamHitDone = true;
@@ -240,12 +254,12 @@ export const SplicerLogic: EnemyLogic = {
           motion.vy = -sinA * 9.5;
           ctx.playSound('fx_railgun_fire', transform.x);
           ctx.emitEvent(GameEvents.TRAUMA_ADDED, { amount: 0.38 });
-          ctx.spawnFX('EXPLOSION_YELLOW', transform.x + cosA * 0.9, transform.y + sinA * 0.9, angle);
+          ctx.spawnFX('IMPACT_RED', nx, ny, angle);
           if (effect) effect.flash = 1.0;
 
           // Damage player if inside beam corridor
           if (player) {
-            const pDist = pointToSegmentDist(px, py, transform.x, transform.y, x2, y2);
+            const pDist = pointToSegmentDist(px, py, nx, ny, x2, y2);
             if (pDist <= 0.85) {
               ctx.damagePlayer(playerDamage);
             }
@@ -256,9 +270,9 @@ export const SplicerLogic: EnemyLogic = {
           for (let i = 0; i < panels.length; i++) {
             const panel = panels[i];
             if (panel.isDestroyed) continue;
-            if (segmentIntersectsRect(transform.x, transform.y, x2, y2, panel)) {
+            if (segmentIntersectsRect(nx, ny, x2, y2, panel)) {
               ctx.damagePanel(panel.id as PanelId, panelDamage, {
-                source: { x: transform.x, y: transform.y },
+                source: { x: nx, y: ny },
               });
             }
           }
@@ -272,7 +286,7 @@ export const SplicerLogic: EnemyLogic = {
         const beamFrac = Math.max(0.35, timer / beamDuration);
 
         pushSplicerBeam(
-          ctx.time, transform.x, transform.y, x2, y2, 1.32 * (0.6 + beamFrac * 0.4), BEAM_FIRE,
+          ctx.time, nx, ny, x2, y2, 1.32 * (0.6 + beamFrac * 0.4), BEAM_FIRE,
           1.0, 'firing'
         );
 

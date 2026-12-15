@@ -12,6 +12,7 @@ import {
 } from '@/engine/systems/ParticleSystem';
 import { ParticleShape } from '@/engine/ecs/types';
 import { GLOW_BLENDING } from '@/engine/graphics/GlowBlending';
+import { WorldFX } from '@/engine/graphics/WorldFX';
 
 const MAX_PARTICLES = 20000;
 const COS_45 = Math.SQRT1_2;
@@ -35,19 +36,24 @@ const RING_VERT = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vColor;
   varying vec4 vRing;
+  varying vec2 vWorldXY;
   void main() {
     vUv = uv;
     vColor = aColor;
     vRing = aRing;
-    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    vWorldXY = world.xy;
+    gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
 
 // aRing = (progress 0..1, unused, thickness fraction, style: 0 flash, 1 shock, 2 nova, 3 chroma)
 const RING_FRAG = /* glsl */ `
+  uniform vec3 uPlayer; // (x, y, active): flash discs / rings never white-out the ship
   varying vec2 vUv;
   varying vec3 vColor;
   varying vec4 vRing;
+  varying vec2 vWorldXY;
 
   void main() {
     float p = clamp(vRing.x, 0.0, 1.0);
@@ -84,9 +90,9 @@ const RING_FRAG = /* glsl */ `
       float rr = 1.0 - smoothstep(0.0, band, abs(r - R - split));
       float rg = 1.0 - smoothstep(0.0, band, abs(r - R));
       float rb = 1.0 - smoothstep(0.0, band, abs(r - R + split));
-      // warm-to-cold split (red / yellow-green / pale ice-blue): reads as an RGB tear while
-      // staying out of the pink-magenta range reserved for enemy bullets
-      vec3 chroma = vec3(1.0, 0.18, 0.06) * rr + vec3(0.8, 1.0, 0.25) * rg + vec3(0.55, 0.72, 1.0) * rb;
+      // warm-to-cold split (red / white / pale ice-blue): reads as an RGB tear while staying out
+      // of the pink-magenta (enemy bullets) and yellow (mitosis only) ranges
+      vec3 chroma = vec3(1.0, 0.18, 0.06) * rr + vec3(0.95, 0.95, 1.0) * rg + vec3(0.55, 0.72, 1.0) * rb;
       float disc = (1.0 - smoothstep(R * 0.6, R, r)) * (1.0 - smoothstep(0.0, 0.22, p)) * 0.55;
       alpha = clamp(max(max(rr, rg), rb) * fade + disc, 0.0, 1.0);
       col = clamp(chroma * 1.2 + vec3(disc * 1.5), 0.0, 1.0);
@@ -102,7 +108,10 @@ const RING_FRAG = /* glsl */ `
       alpha = (ring + ring2 * 0.6 + lead * 0.6) * fade + flash + spokes;
       col = mix(vColor, vec3(1.0), clamp(lead * 0.8 + flash + spokes, 0.0, 1.0));
     }
-    alpha = clamp(alpha, 0.0, 1.0);
+    // Bloom cap within ~60px of the ship (Round 4): rings pass around it, never over it
+    float nearShip = uPlayer.z * (1.0 - smoothstep(0.85, 1.9, length(vWorldXY - uPlayer.xy)));
+    alpha = clamp(alpha, 0.0, 1.0) * (1.0 - nearShip * 0.85);
+    col = mix(col, vColor, nearShip * 0.6);
     if (alpha < 0.01) discard;
     gl_FragColor = vec4(col, alpha);
   }
@@ -127,6 +136,7 @@ export const ParticleActor = () => {
       const mat = new THREE.ShaderMaterial({
           vertexShader: RING_VERT,
           fragmentShader: RING_FRAG,
+          uniforms: { uPlayer: { value: new THREE.Vector3(0, 0, 0) } },
           transparent: true,
           depthWrite: false,
           depthTest: false,
@@ -152,6 +162,13 @@ export const ParticleActor = () => {
   useFrame(() => {
     const sys = getSystem<ParticleSystem>('ParticleSystem');
     if (!sys) return;
+
+    // Ship position for the bloom cap (particles + flash rings)
+    (ring.mat.uniforms.uPlayer.value as THREE.Vector3).set(WorldFX.playerX, WorldFX.playerY, WorldFX.playerActive);
+    const pmat = material as THREE.ShaderMaterial;
+    if (pmat.uniforms && pmat.uniforms.uPlayer) {
+      (pmat.uniforms.uPlayer.value as THREE.Vector3).set(WorldFX.playerX, WorldFX.playerY, WorldFX.playerActive);
+    }
 
     // --- FLASH RINGS ---
     const ringMesh = ringMeshRef.current;

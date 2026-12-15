@@ -44,35 +44,44 @@ interface PipStyle {
   glow?: string;
   /** Dark text on a solid fill (overclock) skips the legibility text-shadow. */
   solid?: boolean;
+  /** Extra background layer (hijack hazard stripes). */
+  pattern?: string;
 }
 
 /**
- * Colour grammar (shared with the panel headers): secure green, damaged yellow, critical / offline
- * red, hijack amber, overclock gold, player repair cyan. Never pink / magenta — that hue family is
- * reserved for enemy bullets.
+ * Round 4 colour grammar (contract 4, shared with the panel frames / chips / feed):
+ * - OVERCLOCK = bright green-white #C8FF9E + ⚡ + animated sweep (no gold anywhere)
+ * - HIJACK    = amber-orange #FF9F1A + diagonal hazard stripes
+ * - secure green · damaged = light damage coral · critical / offline = red · player repair = cyan
+ * Never yellow (the mitosis enemy's body) and never pink / magenta (enemy bullets).
  */
+const OVERCLOCK = HUD_COLORS.OVERCLOCK; // #C8FF9E
+const HIJACK = HUD_COLORS.HIJACK; // #FF9F1A
+const HIJACK_LIGHT = '#FFD3A0';
+const HAZARD_STRIPES = `repeating-linear-gradient(-45deg, rgba(255,159,26,0.42) 0 3px, rgba(10,5,0,0.92) 3px 6px)`;
+
 const PIP_STYLES: Record<PipState, PipStyle> = {
   secure: {
     label: 'SECURE',
     icon: Check,
     fg: '#9DF57F',
-    bg: 'rgba(120,246,84,0.07)',
-    border: 'rgba(120,246,84,0.42)',
+    bg: 'rgba(4,10,4,0.88)',
+    border: 'rgba(120,246,84,0.5)',
     bar: HUD_COLORS.SECURE,
   },
   damaged: {
     label: 'DAMAGED',
     icon: AlertTriangle,
-    fg: '#F2EF6B',
-    bg: 'rgba(234,231,71,0.12)',
-    border: 'rgba(234,231,71,0.8)',
+    fg: '#FFB4A8',
+    bg: 'rgba(30,8,6,0.9)',
+    border: 'rgba(255,127,110,0.8)',
     bar: HUD_COLORS.DAMAGED,
   },
   critical: {
     label: 'CRITICAL',
     icon: AlertTriangle,
     fg: '#FF8A80',
-    bg: 'rgba(255,59,48,0.2)',
+    bg: 'rgba(60,8,5,0.92)',
     border: HUD_COLORS.CRITICAL,
     bar: HUD_COLORS.CRITICAL,
     glow: '0 0 8px rgba(255,59,48,0.6)',
@@ -89,27 +98,28 @@ const PIP_STYLES: Record<PipState, PipStyle> = {
   hijacked: {
     label: 'HIJACKED // DRAINING',
     icon: ChevronsDown,
-    fg: HUD_COLORS.HIJACK_LIGHT,
-    bg: 'rgba(255,176,0,0.18)',
-    border: HUD_COLORS.HIJACK,
-    bar: HUD_COLORS.HIJACK,
-    glow: '0 0 9px rgba(255,176,0,0.65)',
+    fg: HIJACK_LIGHT,
+    bg: '#140A00',
+    border: HIJACK,
+    bar: HIJACK,
+    glow: '0 0 9px rgba(255,159,26,0.6)',
+    pattern: HAZARD_STRIPES,
   },
   overclocked: {
     label: 'OVERCLOCKED',
     icon: Zap,
     fg: '#000000',
-    bg: HUD_COLORS.OVERCLOCK,
-    border: '#FFF2A8',
-    bar: '#FFF6C2',
-    glow: '0 0 10px rgba(255,215,0,0.8)',
+    bg: OVERCLOCK,
+    border: '#F2FFE8',
+    bar: '#F2FFE8',
+    glow: '0 0 10px rgba(200,255,158,0.75)',
     solid: true,
   },
   repair: {
     label: 'REPAIRING',
     icon: RefreshCw,
     fg: HUD_COLORS.REPAIR_LIGHT,
-    bg: 'rgba(0,240,255,0.12)',
+    bg: 'rgba(0,30,34,0.9)',
     border: HUD_COLORS.REPAIR,
     bar: HUD_COLORS.REPAIR,
   },
@@ -186,6 +196,8 @@ const PanelPip = memo(({ def }: { def: PipDef }) => {
   const s = PIP_STYLES[state];
   const Icon = s.icon;
   const blink = state === 'offline';
+  const isOverclock = state === 'overclocked';
+  const isHijack = state === 'hijacked';
 
   return (
     <div
@@ -196,18 +208,41 @@ const PanelPip = memo(({ def }: { def: PipDef }) => {
       className="relative flex items-center gap-[3px] h-[22px] pl-[5px] pr-[6px] rounded-[2px] border overflow-hidden font-tech font-bold leading-none whitespace-nowrap select-none transition-colors duration-150"
       style={{ color: s.fg, background: s.bg, borderColor: s.border, boxShadow: s.glow }}
     >
+      {/* HIJACK: diagonal hazard stripes behind a dark text plate (amber-orange, never yellow) */}
+      {isHijack && <span aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ backgroundImage: s.pattern }} />}
+      {/* OVERCLOCK: animated light sweep across the green-white fill (static under reduced motion) */}
+      {isOverclock && (
+        <span aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none">
+          <span
+            className="absolute inset-y-0 left-0 w-1/2 meso-overclock-sheen"
+            style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.75) 50%, transparent)' }}
+          />
+        </span>
+      )}
       {/* OFFLINE blink: a red alarm wash pulses behind the text, so the tag stays legible in any frame */}
       {blink && <span aria-hidden="true" className="absolute inset-0 bg-[#FF3B30]/50 meso-danger-pulse-fast pointer-events-none" />}
-      <span className={clsx('relative text-[11px] tracking-[0.04em]', !s.solid && 'meso-hud-text-shadow')}>{def.tag}</span>
+      <span
+        className={clsx(
+          'relative text-[11px] tracking-[0.04em]',
+          !s.solid && 'meso-hud-text-shadow',
+          isHijack && 'px-[2px] -mx-[2px] bg-[#140A00]/90'
+        )}
+      >
+        {def.tag}
+      </span>
       <Icon
         size={10}
         strokeWidth={3}
         aria-hidden="true"
-        className={clsx('relative shrink-0', s.solid && 'fill-black', state === 'hijacked' && 'meso-danger-pulse-fast')}
+        className={clsx('relative shrink-0', s.solid && 'fill-black', isHijack && 'meso-danger-pulse-fast')}
       />
       <span
         ref={valueRef}
-        className={clsx('relative min-w-[3ch] text-right text-[11px] tabular-nums', !s.solid && 'meso-hud-text-shadow')}
+        className={clsx(
+          'relative min-w-[3ch] text-right text-[11px] tabular-nums',
+          !s.solid && 'meso-hud-text-shadow',
+          isHijack && 'px-[2px] -mr-[2px] bg-[#140A00]/90'
+        )}
       >
         100
       </span>

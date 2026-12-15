@@ -70,12 +70,12 @@ export const useHeaderViewModel = () => {
   let statusColor = "text-primary-green";
   if (isZenMode) statusColor = "text-purple-300";
   else if (isCritical) statusColor = "text-critical-red";
-  else if (isWarning) statusColor = "text-alert-yellow";
+  else if (isWarning) statusColor = "text-damage-coral";
 
   const borderColor = isZenMode
     ? "border-purple-500/30"
     : isOverdriveActive
-      ? "border-[#FFD700]/50"
+      ? "border-[#00F0FF]/50"
       : "border-white/10";
   const heartbeatControls = useHeartbeat();
   const slowTransition = "transition-colors duration-[2000ms]";

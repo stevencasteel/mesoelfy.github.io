@@ -134,7 +134,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ai: EnemyTypes.LEECH,
     physics: { radius: 0.72, mass: 1.8, friction: 0.0 },
     visual: {
-      // Ember-amber: the hijacker wears the hijack colour (#FFB000 everywhere)
+      // Hijack amber: the hijacker wears the hijack colour (#FF9F1A everywhere)
       model: 'TORUS', color: PALETTE.ENEMY.LEECH, scale: [1.15, 1.15, 1.15], material: 'ENEMY_BASE'
     },
     params: {

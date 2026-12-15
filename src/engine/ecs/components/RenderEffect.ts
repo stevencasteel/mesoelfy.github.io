@@ -11,8 +11,8 @@ export class RenderEffect extends Component {
     public spawnVelocity: number = 0.0, 
     public elasticity: number = 0.1,
     public pulseSpeed: number = 0,
-    // Hit flash is WHITE-hot (a red flash lerped over blue / green bodies passed through magenta,
-    // which is reserved for enemy bullets)
+    // Legacy flash target. Round 4: RenderSystem flashes every body over-bright in ITS OWN hue
+    // (hue-tinted, never a pure-white silhouette), so these are no longer read.
     public flashR: number = 3.2,
     public flashG: number = 3.2,
     public flashB: number = 3.2,

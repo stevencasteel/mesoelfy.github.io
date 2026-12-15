@@ -32,9 +32,11 @@ export const PALETTE = {
     SHARD: '#FFF27A',
     DIM: '#7A6A00'
   },
+  // Molten / ember family (boss core, slam lanes). Round 4: the hot core is white-hot orange,
+  // never gold (yellow belongs to the mitosis body only).
   EMBER: {
     PRIMARY: '#FF2A00',
-    CORE: '#FFD700',
+    CORE: '#FF7A2E',
     DIM: '#8F1600'
   },
   RED: {
@@ -84,24 +86,38 @@ export const PALETTE = {
     HUNTER: '#FF8C00',    // orange
     MITOSIS: '#FFE81A',   // toxic yellow
     AEGIS: '#3D6BFF',     // cobalt
-    LEECH: '#FFB000',     // ember-amber (the hijacker wears the hijack colour)
+    LEECH: '#FF9F1A',     // hijack amber (the hijacker wears the hijack colour)
     SPLICER: '#00FF8C',   // spring green (lance silhouette, never a lime pickup ring)
     BOSS: '#FF2B1F',      // crimson shell tint (obsidian armour + molten core in the shader)
   },
-  // Telegraph / warning language, enforced by the beam renderer per phase
+  // ROUND 4 telegraph / warning language (enforced by the renderer, whatever colour logic passes):
+  // WHITE outlines + RED translucent fill sweep. Never yellow, never brown chevron bands.
   WARNING: {
-    DASH: '#FFE45C',      // 'locking'  thin dashed warning yellow-white
-    SOLID: '#FFF3A6',     // 'locked'   thin solid bright yellow-white
-    LETHAL: '#FF5A1F',    // 'firing'   red-orange falloff around a narrow white core
+    DASH: '#FFFFFF',      // 'locking'  thin dashed white lane edges
+    SOLID: '#FFFFFF',     // 'locked'   pulsing white / red outline
+    FILL: '#FF3B30',      // red fill sweep (countdown) + spawn ring accent
+    LETHAL: '#FF4A1F',    // 'firing'   red-orange falloff around a white-hot core
     CORE: '#FFFFFF',
+  },
+  // Stage accent ladder (grid / banner): green -> cobalt -> indigo -> red -> boss crimson
+  STAGE: {
+    S1: '#78F654',
+    S2: '#3D8BFF',
+    S3: '#5B5BFF',
+    S4: '#FF3B30',
+    BOSS: '#C8102E',
   },
   // Enemy bullets are the ONLY pink/magenta things on screen
   BULLET: {
     RIM: '#FF2D8A',
     RIM_HOT: '#FF3BD4',
   },
-  HIJACK: { AMBER: '#FFB000' },
-  OVERCLOCK: { GOLD: '#FFD700' },
+  // Hijack = amber/orange + hazard stripes (tethers render as amber diamond chains)
+  HIJACK: { AMBER: '#FF9F1A', LEGACY: '#FFB000' },
+  // Overclock = bright green-white (replaces gold everywhere on the canvas)
+  OVERCLOCK: { GREEN_WHITE: '#C8FF9E', GOLD: '#C8FF9E' },
+  // Overdrive = the player's own power: ice white-cyan (never gold)
+  OVERDRIVE: { CORE: '#E8FFFF', GLOW: '#5CF6FF', DEEP: '#00B8FF' },
   DAMAGE: { RED: '#FF3B30' },
   MONO: {
     BLACK: '#050505',
@@ -124,8 +140,9 @@ export const COLOR_SETS = {
   MAGENTA:[PALETTE.MAGENTA.PRIMARY, PALETTE.MAGENTA.LIGHT, '#FFFFFF'],
   CHARTREUSE: [PALETTE.CHARTREUSE.PRIMARY, PALETTE.CHARTREUSE.SHARD, '#FFFBD0'],
   EMBER:  [PALETTE.EMBER.PRIMARY, PALETTE.EMBER.CORE, '#FF7733'],
-  YELLOW: [PALETTE.YELLOW.SOFT, '#FFE5A0', '#FFA500', PALETTE.MONO.WHITE],
-  ORANGE: [PALETTE.ORANGE.PRIMARY, PALETTE.ORANGE.BRIGHT, '#E65100', PALETTE.YELLOW.SOFT],
+  // (legacy key) warm white-orange sparks: no yellow / gold on the canvas outside the mitosis body
+  YELLOW: ['#FFC9A0', '#FF9A4D', '#FF7A1A', PALETTE.MONO.WHITE],
+  ORANGE: [PALETTE.ORANGE.PRIMARY, PALETTE.ORANGE.BRIGHT, '#E65100', '#FFB27A'],
   RED:    [PALETTE.RED.CRITICAL, PALETTE.RED.LIGHT, PALETTE.RED.DIM],
   CYAN:   [PALETTE.CYAN.PRIMARY, PALETTE.CYAN.DIM, PALETTE.MONO.WHITE],
   COBALT: [PALETTE.COBALT.PRIMARY, PALETTE.COBALT.LIGHT, '#5C84FF', '#C9D5FF'],
@@ -133,8 +150,12 @@ export const COLOR_SETS = {
   // Round 2 archetype VFX sets (no pink / magenta / violet)
   DRILLER: [PALETTE.ENEMY.DRILLER, '#7F95FF', '#2E46E0', '#C4CEFF'],
   KAMIKAZE: [PALETTE.ENEMY.KAMIKAZE, '#FF6A3D', '#C81E12', '#FFC2A8'],
-  LEECH: [PALETTE.ENEMY.LEECH, '#FFD166', '#FF7A00', '#FFF1C2'],
+  LEECH: [PALETTE.ENEMY.LEECH, '#FFB866', '#FF7A00', '#FFE2C4'],
   SPLICER: [PALETTE.ENEMY.SPLICER, '#7DFFD0', '#00C27A', '#E0FFF4'],
-  BOSS: ['#FF2B1F', '#FF6A00', '#FFB347', '#FFF1C2', '#8A0A0A'],
-  WARNING: [PALETTE.WARNING.DASH, PALETTE.WARNING.SOLID, '#FFFFFF']
+  BOSS: ['#FF2B1F', '#FF6A00', '#FF9A5C', '#FFE6DC', '#8A0A0A'],
+  WARNING: [PALETTE.WARNING.DASH, PALETTE.WARNING.FILL, '#FFFFFF'],
+  // Overclock / restore (beneficial) green-white
+  OVERCLOCK: [PALETTE.OVERCLOCK.GREEN_WHITE, '#E8FFD6', PALETTE.PICKUP.PRIMARY, PALETTE.MONO.WHITE],
+  // Popped destructible boss orb: pink shell fragments + white spark
+  ORB_POP: [PALETTE.BULLET.RIM, PALETTE.BULLET.RIM_HOT, '#FFB8E6', PALETTE.MONO.WHITE]
 };

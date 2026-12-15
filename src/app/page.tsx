@@ -28,6 +28,7 @@ import { DOM_ID } from '@/ui/config/DOMConfig';
 import { SemanticContent } from '@/ui/system/SemanticContent';
 import { PWARegister } from '@/ui/system/PWARegister';
 import { CombatGroundLayer } from '@/ui/os/system/CombatGroundLayer';
+import { useHeaderOcclusionMask } from '@/ui/hooks/useHeaderOcclusionMask';
 
 const SceneCanvas = dynamic(() => import('@/ui/sim/SceneCanvas').then((m) => m.SceneCanvas), { ssr: false });
 const GameOverlay = dynamic(() => import('@/ui/sim/GameCanvas').then((m) => m.GameOverlay), { ssr: false });
@@ -74,12 +75,23 @@ export default function Home() {
 
   const startGame = useGameStore((s) => s.startGame);
   const isZenMode = useGameStore((s) => s.isZenMode);
+  const isGameOver = useGameStore((s) => s.systemIntegrity <= 0);
 
   const isSandbox = bootState === 'sandbox';
   const showHoloBackground = isSandbox && (sandboxView === 'lab' || sandboxView === 'audio');
 
   const [dashboardScale, setDashboardScale] = useState(1);
   const contentRef = useRef<HTMLDivElement>(null);
+  const gameOverlayRef = useRef<HTMLDivElement>(null);
+
+  // Panel title bars + status chips stay legible above gameplay: the game-overlay layer is masked
+  // to ~40% over every panel header strip (rebuilt on layout changes only, never per frame).
+  useHeaderOcclusionMask(
+    gameOverlayRef,
+    contentRef,
+    bootState === 'active' && !isSandbox && !isZenMode && !isGameOver,
+    `${dashboardScale}|${sessionId}`
+  );
 
   const [showGate, setShowGate] = useState(false);
   const [gateVariant, setGateVariant] = useState<GateVariant>('MOBILE');
@@ -231,7 +243,7 @@ export default function Home() {
 
             <WebGLErrorBoundary key={sessionId}>
               <SceneCanvas className={clsx("blur-0 transition-opacity duration-[500ms]", isSceneVisible ? "opacity-100" : "opacity-0")} />
-              <div className={clsx("absolute inset-0 z-game-overlay transition-opacity duration-[500ms] pointer-events-none", isSceneVisible ? "opacity-100" : "opacity-0")}>
+              <div ref={gameOverlayRef} className={clsx("absolute inset-0 z-game-overlay transition-opacity duration-[500ms] pointer-events-none", isSceneVisible ? "opacity-100" : "opacity-0")}>
                 <GameOverlay />
               </div>
             </WebGLErrorBoundary>

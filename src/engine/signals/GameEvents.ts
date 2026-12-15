@@ -58,6 +58,12 @@ export enum GameEvents {
   SECTOR_CLIMAX = 'SECTOR_CLIMAX',
   PANEL_HIJACKED = 'PANEL_HIJACKED',
   PANEL_PURGED = 'PANEL_PURGED',
+  /**
+   * Every panel was just repaired wholesale (arena restore / SECTOR_CLIMAX): panels are at full HP,
+   * online and un-hijacked. UI must drop any held panel alert (OFFLINE / TAKING DAMAGE / HIJACKED)
+   * and re-derive its status lines from the streams. Emitted BEFORE SECTOR_CLIMAX on a boss stage.
+   */
+  PANELS_RESET = 'PANELS_RESET',
   PANEL_OVERCLOCKED = 'PANEL_OVERCLOCKED',
   PLAYER_DASH = 'PLAYER_DASH',
   OVERDRIVE_ACTIVATED = 'OVERDRIVE_ACTIVATED',
@@ -130,6 +136,8 @@ export interface GameEventPayloads {
   [GameEvents.SECTOR_CLIMAX]: { sector: number; label: string };
   [GameEvents.PANEL_HIJACKED]: { id: PanelId; leechId: number };
   [GameEvents.PANEL_PURGED]: { id: PanelId };
+  /** `restored` = panels that were OFFLINE right before the reset (all panels are now at 100). */
+  [GameEvents.PANELS_RESET]: { reason: 'ARENA_RESTORED' | 'SECTOR_CLIMAX'; restored: PanelId[] };
   [GameEvents.PANEL_OVERCLOCKED]: { id: PanelId; duration: number; buffLabel: string };
   [GameEvents.PLAYER_DASH]: { fromX: number; fromY: number; toX: number; toY: number; clearedBullets: number };
   [GameEvents.OVERDRIVE_ACTIVATED]: { duration: number };

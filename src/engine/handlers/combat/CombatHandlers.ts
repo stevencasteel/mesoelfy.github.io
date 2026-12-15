@@ -271,7 +271,14 @@ export const handleEnemyHit = (enemy: Entity, bullet: Entity, ctx: CombatContext
   // Mass-scaled knockback: (3.8 + girth * 0.5) / Math.max(0.5, mass)
   const bPos = getPos(bullet);
   const knockbackForce = (3.8 + girth * 0.5) / Math.max(0.5, mass);
-  applyKnockback(enemy, bPos, knockbackForce, mass);
+  if (isBoss(enemy)) {
+    // The Overlord is a monumental citadel: hits make it shudder but never shove it (sustained fire
+    // from below used to push it up into the HUD header band)
+    const fx = getEffect(enemy);
+    if (fx) fx.shudder = 1.0;
+  } else {
+    applyKnockback(enemy, bPos, knockbackForce, mass);
+  }
 
   const hpEnemy = getHp(enemy);
   const hpBullet = getHp(bullet);
@@ -364,15 +371,51 @@ export const handleEnemyHit = (enemy: Entity, bullet: Entity, ctx: CombatContext
   if (soundKey) ctx.playSpatialAudio(soundKey, ePos ? ePos.x : 0);
 };
 
-const isOverlordOrb = (e: Entity): boolean => {
-  const id = e.getComponent<ProjectileData>(ComponentType.Projectile)?.configId;
-  return id === WeaponIDs.BOSS_ORB || id === WeaponIDs.BOSS_ORB_SOLID;
+const getConfigId = (e: Entity): string | undefined =>
+  e.getComponent<ProjectileData>(ComponentType.Projectile)?.configId;
+
+/**
+ * A player shot pops a DESTRUCTIBLE Overlord orb (BOSS_ORB) in one hit: the orb bursts in its own
+ * hue (+ white pop sparks) and the shot is spent, unless it is a piercing round, which punches on.
+ */
+const popDestructibleOrb = (orb: Entity, shot: Entity, ctx: CombatContext) => {
+  if (!orb.active || !shot.active) return;
+  const pos = getPos(orb);
+  const sPos = getPos(shot);
+  const x = pos ? pos.x : 0;
+  if (pos) {
+    const angle = sPos ? Math.atan2(pos.y - sPos.y, pos.x - sPos.x) : 0;
+    resolveImpactVisuals(orb, pos.x, pos.y, angle, ctx);
+  }
+  ctx.destroyEntity(orb, 'IMPACT_WHITE');
+
+  const meta = getProjectileMeta(shot);
+  if (meta && meta.pierceRemaining > 0) {
+    meta.pierceRemaining -= 1;
+  } else {
+    ctx.destroyEntity(shot, undefined);
+  }
+  ctx.playSpatialAudio('fx_impact_light', x);
 };
 
+/**
+ * NieR split for the Overlord's bullets:
+ *  - BOSS_ORB_SOLID (indestructible): player fire passes straight through - dodge it;
+ *  - BOSS_ORB (destructible): any player shot pops it (see popDestructibleOrb).
+ * Other hostile shots trade mass with player fire as before.
+ */
 export const handleBulletClash = (bulletA: Entity, bulletB: Entity, ctx: CombatContext) => {
-  // Overlord patterns are dodged, not shot: player fire passes through its orbs, so the rings and
-  // spirals stay crisp geometric figures and the stream visibly reaches (and sparks on) the core.
-  if (isOverlordOrb(bulletA) || isOverlordOrb(bulletB)) return;
+  const idA = getConfigId(bulletA);
+  const idB = getConfigId(bulletB);
+  if (idA === WeaponIDs.BOSS_ORB_SOLID || idB === WeaponIDs.BOSS_ORB_SOLID) return;
+  if (idA === WeaponIDs.BOSS_ORB) {
+    if (idB !== WeaponIDs.BOSS_ORB) popDestructibleOrb(bulletA, bulletB, ctx);
+    return;
+  }
+  if (idB === WeaponIDs.BOSS_ORB) {
+    popDestructibleOrb(bulletB, bulletA, ctx);
+    return;
+  }
   handleMassExchange(bulletA, bulletB, ctx, 'CLASH_YELLOW');
 };
 

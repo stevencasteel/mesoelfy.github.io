@@ -40,10 +40,10 @@ export const DiagnosticsPanel = ({ step, completed, accent }: { step: number; co
     phase === 'hostile'
       ? { status: 'BREACH', cls: 'text-[#FF3B30] boot-blink', color: '#FF3B30', fill: 0.27 }
       : phase === 'bypass'
-        ? { status: 'BYPASS', cls: 'text-[#FFB000]', color: '#FFB000', fill: 0.58 }
+        ? { status: 'BYPASS', cls: 'text-[#FF9F1A]', color: '#FF9F1A', fill: 0.58 }
         : phase === 'clear'
           ? { status: 'OWNED', cls: 'text-primary-green-light', color: '#78F654', fill: 1 }
-          : { status: 'SCAN', cls: 'text-alert-yellow', color: '#eae747', fill: 0.42 };
+          : { status: 'SCAN', cls: 'text-gray-100', color: '#DDE6EE', fill: 0.42 };
 
   const passedRows = DIAGNOSTIC_ROWS.filter((row) => completed >= row.passAt).length;
   const passed = passedRows + (phase === 'clear' ? 1 : 0);
@@ -55,7 +55,7 @@ export const DiagnosticsPanel = ({ step, completed, accent }: { step: number; co
       accent={accent}
       right={
         <span className="tabular-nums">
-          POST // <span className={allPassed ? 'text-primary-green-light' : 'text-alert-yellow'}>{passed}/{DIAGNOSTIC_CHECK_COUNT} PASS</span>
+          POST // <span className={allPassed ? 'text-primary-green-light' : 'text-gray-100'}>{passed}/{DIAGNOSTIC_CHECK_COUNT} PASS</span>
         </span>
       }
       className="h-[262px]"
@@ -71,9 +71,9 @@ export const DiagnosticsPanel = ({ step, completed, accent }: { step: number; co
             label={row.label}
             detail={isGpu ? (graphicsMode === 'POTATO' ? 'POTATO // 30FPS' : 'HIGH_VOLTAGE') : row.detail}
             fill={ok ? row.fill : PENDING_FILL}
-            color={ok ? '#78F654' : '#eae747'}
+            color={ok ? '#78F654' : '#DDE6EE'}
             status={ok ? 'OK' : 'TEST'}
-            statusClass={ok ? 'text-primary-green-light' : 'text-alert-yellow boot-blink'}
+            statusClass={ok ? 'text-primary-green-light' : 'text-gray-100 boot-blink'}
           />
         );
       })}

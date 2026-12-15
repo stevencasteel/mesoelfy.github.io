@@ -107,6 +107,8 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false,
     <div
       ref={rootRef}
       data-reboot-crystal=""
+      // COMBAT-EXEMPT: the HP ring + crystal (and the reboot target while down) stay fully lit above the combat scrim
+      data-combat-exempt=""
       className={clsx('relative w-40 h-auto aspect-square max-w-[48%] shrink-0 group', deadState && 'cursor-pointer')}
       aria-label={deadState ? 'Player signal lost: hover the core crystal to reboot' : 'Player vitals'}
       style={{
@@ -118,7 +120,9 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false,
         '--hp-color': hpColor(initialRatio),
       } as React.CSSProperties}
     >
-      <div className={clsx('absolute inset-[6%] rounded-full bg-black/50 overflow-hidden transition-opacity duration-500 clip-circle', deadState ? 'opacity-90' : 'opacity-100')}>
+      {/* Solid dark disc behind the segmented ring so the HP arc reads over any background */}
+      <div aria-hidden="true" className="absolute inset-0 rounded-full bg-[#020403]/90 shadow-[0_0_0_1px_rgba(0,0,0,0.9),0_0_14px_rgba(0,0,0,0.85)]" />
+      <div className={clsx('absolute inset-[6%] rounded-full bg-black/80 overflow-hidden transition-opacity duration-500 clip-circle', deadState ? 'opacity-90' : 'opacity-100')}>
         <MiniCrystalCanvas />
       </div>
 
@@ -126,8 +130,8 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false,
       <div className={clsx('absolute inset-0 flex items-center justify-center pointer-events-none z-20', deadState ? 'visible' : 'invisible')}>
         <div className="flex flex-col items-center gap-0.5 px-1.5 py-1 bg-black/45 rounded-sm">
           <Power className="w-5 h-5 text-[#FF3B30] drop-shadow-[0_0_6px_rgba(255,59,48,0.9)]" strokeWidth={3} />
-          <span ref={rebootTextRef} className="font-header font-black text-[22px] leading-none text-alert-yellow tabular-nums drop-shadow-[0_0_8px_rgba(234,231,71,0.6)]">0%</span>
-          <span className="font-tech font-bold text-[10px] tracking-[0.18em] text-alert-yellow leading-none">REBOOT</span>
+          <span ref={rebootTextRef} className="font-header font-black text-[22px] leading-none text-[#7FF8FF] tabular-nums drop-shadow-[0_0_8px_rgba(0,240,255,0.6)]">0%</span>
+          <span className="font-tech font-bold text-[10px] tracking-[0.18em] text-[#CFFCFF] leading-none">REBOOT</span>
         </div>
       </div>
 
@@ -169,8 +173,8 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false,
           transform={`rotate(-90 ${center} ${center})`}
           mask={`url(#${maskId})`}
           style={{
-            stroke: deadState ? '#eae747' : 'var(--hp-color)',
-            filter: deadState ? 'drop-shadow(0 0 4px #eae747)' : 'drop-shadow(0 0 3px var(--hp-color))',
+            stroke: deadState ? VITALS_COLORS.REBOOT : 'var(--hp-color)',
+            filter: deadState ? `drop-shadow(0 0 4px ${VITALS_COLORS.REBOOT})` : 'drop-shadow(0 0 3px var(--hp-color))',
             transition: 'stroke 0.2s ease',
           }}
         />
@@ -236,9 +240,17 @@ export const VitalsReadout = memo(() => {
   });
 
   return (
-    <div ref={rootRef} className="relative w-full h-8" style={{ '--hp-color': VITALS_COLORS.STABLE } as React.CSSProperties} role="status" aria-live="polite">
-      {/* Dark backing plate + text-shadow so the readout survives entities / glow passing over it */}
-      <div className={clsx('absolute inset-0 flex items-center justify-between gap-3 px-3 border border-white/20 bg-black/90 meso-hud-text-shadow', isDead ? 'invisible' : 'visible')}>
+    <div
+      ref={rootRef}
+      // COMBAT-EXEMPT key readout (PLAYER_HP): sits above the combat scrim, fully readable
+      data-combat-exempt=""
+      className="relative w-full h-8"
+      style={{ '--hp-color': VITALS_COLORS.STABLE } as React.CSSProperties}
+      role="status"
+      aria-live="polite"
+    >
+      {/* Solid dark backing plate + text-shadow so the readout survives entities / glow passing over it */}
+      <div className={clsx('absolute inset-0 flex items-center justify-between gap-3 px-3 border border-white/25 bg-[#020403]/[0.96] shadow-[0_0_0_1px_rgba(0,0,0,0.9)] meso-hud-text-shadow', isDead ? 'invisible' : 'visible')}>
         <span className="font-tech font-bold text-[12px] tracking-[0.18em] text-gray-200">PLAYER_HP</span>
         <span className="font-header font-black text-[18px] leading-none tabular-nums" style={{ color: 'var(--hp-color)' }}>
           <span ref={hpTextRef}>100</span>
@@ -257,7 +269,7 @@ export const VitalsReadout = memo(() => {
         <span className="relative font-tech font-black text-[13px] leading-none tracking-[0.1em] text-black bg-[#FF3B30] px-1.5 py-1 whitespace-nowrap">SIGNAL_LOST</span>
         <span className="relative font-tech font-bold text-[12px] tracking-[0.1em] text-white whitespace-nowrap">HOVER CORE TO REBOOT</span>
         {/* PLAYER_REBOOT progress */}
-        <div ref={rebootBarRef} aria-hidden="true" className="absolute left-0 bottom-0 h-[3px] w-full origin-left bg-alert-yellow shadow-[0_0_6px_#eae747]" style={{ transform: 'scaleX(0)' }} />
+        <div ref={rebootBarRef} aria-hidden="true" className="absolute left-0 bottom-0 h-[3px] w-full origin-left bg-[#00F0FF] shadow-[0_0_6px_#00F0FF]" style={{ transform: 'scaleX(0)' }} />
       </motion.div>
     </div>
   );

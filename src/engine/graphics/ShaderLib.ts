@@ -69,8 +69,9 @@ export const ShaderLib = {
           // Round 3 NEON VECTOR LOOK (Geometry Wars): near-black faceted fill, bright glowing
           // edge tubes in the archetype hue with a white-hot centre line, hue-tinted fresnel rim.
           float intensity = max(max(vColor.r, vColor.g), vColor.b);
-          // Hit flash arrives as an over-bright instance colour (RenderEffect flash): the whole
-          // silhouette pops white for ~0.15s so struck targets read in a still frame
+          // Hit flash arrives as an over-bright instance colour in the body's OWN hue (RenderSystem):
+          // the facets fill with that hue and the edges go hot for ~0.2s, so a struck target reads in
+          // a still frame and still keeps its colour (Round 4: no pure-white silhouettes)
           float isFlash = smoothstep(1.05, 2.6, intensity);
           vec3 hue = clamp(vColor / max(intensity, 0.001), 0.0, 1.0);
 
@@ -83,7 +84,9 @@ export const ShaderLib = {
           vec3 edgeCol = mix(hue, vec3(1.0), 0.45 * line);
           vec3 finalColor = mix(fill, hue * 0.95, pow(tube, 1.6) * 0.85);
           finalColor = mix(finalColor, edgeCol, line);
-          finalColor = mix(finalColor, vec3(1.0), isFlash * 0.88);
+          vec3 flashFill = mix(hue, vec3(1.0), 0.16) * (0.95 + 0.25 * facet);
+          finalColor = mix(finalColor, flashFill, isFlash * 0.7);
+          finalColor = mix(finalColor, mix(hue, vec3(1.0), 0.55), isFlash * line * 0.7);
           // Spawn materialisation edge burns in the enemy's own hue (cyan-white is reserved for the player)
           vec3 burnColor = mix(hue, vec3(1.0), 0.55) * 3.2;
           finalColor += burnColor * edgeIntensity;
@@ -141,7 +144,8 @@ export const ShaderLib = {
           vec3 fill = vec3(0.012, 0.03, 0.12) + cobaltHot * fresnel * 0.45 * pulse + cobaltHot * scanBand * 0.12;
           vec3 finalColor = mix(fill, cobaltHot * 0.9, pow(tube, 1.6) * 0.85);
           finalColor = mix(finalColor, mix(cobaltHot, vec3(0.92, 0.95, 1.0), 0.45), line);
-          finalColor = mix(finalColor, vec3(1.0), isFlash * 0.88);
+          // Hit flash: cobalt fill + hot edges (own hue, never a white silhouette)
+          finalColor = mix(finalColor, mix(cobaltHot, vec3(1.0), 0.25), isFlash * 0.7);
           finalColor += vec3(0.80, 0.88, 1.0) * 3.0 * edgeIntensity;
           gl_FragColor = vec4(finalColor, 1.0);
         }
@@ -207,19 +211,21 @@ export const ShaderLib = {
           float burn = smoothstep(threshold, threshold + 0.12, dissolveNoise);
           float edgeIntensity = 1.0 - burn;
 
-          // Hit flash arrives as an over-bright instance colour (RenderEffect flash)
+          // Hit flash arrives as an over-bright instance colour in the boss's OWN hue (RenderSystem).
+          // Round 4: under sustained fire the hull must stay obsidian + crimson neon (never a pale
+          // porcelain silhouette): a hit only makes the neon edges + rim flare hotter (crimson ->
+          // orange-red) and the reactor surge.
           float intensity = max(max(vColor.r, vColor.g), vColor.b);
-          // Hit pop: the armour edges + rim flash white for ~0.15s (the body keeps its phase
-          // colouring, so sustained fire reads as sparking edges rather than a white blob)
-          float isFlash = smoothstep(1.5, 3.0, intensity);
+          float isFlash = smoothstep(1.4, 2.8, intensity);
           float pulse = 0.76 + 0.24 * sin(uTime * 6.5);
           float meltPulse = 0.5 + 0.5 * sin(uTime * 15.0);
           float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 2.2);
 
           float r = length(vPos);
           float outerMask = smoothstep(0.70, 0.80, r);
+          float facing = abs(dot(normalize(vNormal), normalize(vViewDir)));
 
-          // --- INNER REACTOR CORE ---
+          // --- INNER REACTOR CORE: molten (crimson -> orange -> white-hot), never gold ---
           float veinA = abs(snoise(vPos * 2.8 + vec3(uTime * 0.28, -uTime * 0.36, uTime * 0.18)));
           float veinB = abs(snoise(vPos * 5.6 - vec3(uTime * 0.42, uTime * 0.24, 0.0)));
           float crack = 1.0 - smoothstep(0.02, 0.16, min(veinA, veinB * 1.25));
@@ -227,51 +233,56 @@ export const ShaderLib = {
           float coreWire = edgeFactor(vBarycentric, 1.45);
           float coreWireGlow = pow(1.0 - coreWire, 0.48);
 
-          vec3 crimsonCore = mix(vec3(0.72, 0.05, 0.04), min(vColor, vec3(1.0)), 0.45);
-          vec3 moltenGold = vec3(1.0, 0.84, 0.14);
-          vec3 whiteGold = vec3(1.0, 0.95, 0.68);
-          float innerHot = 1.0 - smoothstep(0.52, 0.78, r);
+          // (mixed, not summed: additive stacking clipped the molten orange into yellow)
+          vec3 crimsonCore = vec3(0.46, 0.02, 0.03);
+          vec3 molten = vec3(1.0, 0.3, 0.06);
+          vec3 whiteHot = vec3(1.0, 0.82, 0.74);
+          float innerHot = 1.0 - smoothstep(0.30, 0.66, r);
 
-          vec3 coreResult = mix(crimsonCore, moltenGold * 1.35, coreWireGlow * 0.65);
-          coreResult += moltenGold * crack * 2.0 * pulse;
-          coreResult += whiteGold * innerHot * (0.45 + 0.40 * pulse);
-          coreResult += mix(vec3(1.0, 0.24, 0.14), moltenGold, 0.62) * fresnel * 1.95 * pulse;
+          vec3 coreResult = mix(crimsonCore, molten * 0.9, coreWireGlow * 0.55);
+          coreResult = mix(coreResult, molten, clamp(crack * pulse * 1.2, 0.0, 1.0));
+          coreResult = mix(coreResult, vec3(1.0, 0.12, 0.1), fresnel * 0.6 * pulse);
+          // white-hot heart where the reactor faces the camera (the core surface sits at r ~0.6)
+          coreResult = mix(coreResult, whiteHot, clamp(pow(facing, 5.0) * (0.55 + 0.3 * pulse) + pow(innerHot, 2.0) * 0.4, 0.0, 0.85));
           // Phase 3: white-hot throbbing reactor laced with molten orange-red fissures
-          vec3 meltCore = mix(vec3(1.0, 0.97, 0.88), vec3(1.0, 0.36, 0.06), crack * 0.85);
-          meltCore = mix(meltCore, vec3(1.0, 0.55, 0.12), (1.0 - innerHot) * 0.6);
+          vec3 meltCore = mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.93, 0.86), pow(facing, 7.0));
+          meltCore = mix(meltCore, vec3(1.0, 0.26, 0.04), crack * 0.85);
           meltCore *= 0.82 + 0.3 * meltPulse;
           coreResult = mix(coreResult, meltCore, uPhase3);
-          coreResult = mix(coreResult, vec3(1.0) * 2.0, isFlash * 0.45);
+          coreResult = mix(coreResult, coreResult * 1.25 + vec3(0.1, 0.0, 0.0), isFlash);
 
-          // --- OUTER ARMOUR: obsidian plates + thin deep-crimson edges (-> molten orange in phase 3) ---
-          // Colour grammar: the boss is obsidian / crimson / molten, never purple or magenta.
-          // Round 3: the hull (incl. the turret spires) must read as HULL, not as glowing aim lines:
-          // glowing lanes are reserved for real telegraphs, so the shell edges stay dark crimson and
-          // the spire tips fade towards obsidian.
+          // --- OUTER ARMOUR: obsidian plates + CRIMSON NEON edge tubes (-> molten orange in phase 3) ---
+          // Colour grammar: the boss is obsidian / crimson / molten, never purple, magenta or gold.
+          // The spire tips fade towards obsidian so the hull never reads as an aim line.
           float outerWire = edgeFactor(vBarycentric, 1.5);
-          float outerWireGlow = pow(1.0 - outerWire, 0.9);
+          float edgeTube = pow(1.0 - edgeFactor(vBarycentric, 2.2), 1.6);
+          float edgeLine = 1.0 - edgeFactor(vBarycentric, 1.1);
           float spire = smoothstep(1.34, 1.72, r);
 
-          vec3 obsidianArmor = vec3(0.04, 0.026, 0.026);
-          vec3 metallicSheen = vec3(0.30, 0.045, 0.035) * (0.2 + fresnel * 1.2);
-          vec3 crimsonEdge = vec3(0.78, 0.07, 0.05) * (1.05 - 0.55 * spire);
-          vec3 neonEdge = mix(crimsonEdge, vec3(1.0, 0.40, 0.06) * (1.15 + 0.25 * meltPulse), uPhase3);
-          vec3 armorEdgeCol = mix(neonEdge, vec3(1.0) * 2.2, isFlash);
+          vec3 obsidianArmor = vec3(0.028, 0.016, 0.02);
+          vec3 metallicSheen = vec3(0.26, 0.03, 0.04) * (0.15 + fresnel * 1.1);
+          vec3 crimsonNeon = vec3(1.0, 0.06, 0.12) * (1.35 - 0.7 * spire);
+          vec3 neonEdge = mix(crimsonNeon, vec3(1.0, 0.40, 0.06) * (1.15 + 0.25 * meltPulse), uPhase3);
+          // hit: the neon flares hotter in its own hue (crimson -> orange-red), never white
+          vec3 armorEdgeCol = mix(neonEdge, vec3(1.0, 0.2, 0.12) * 1.6, isFlash * 0.85);
+          vec3 lineCol = mix(armorEdgeCol, vec3(1.0, 0.72, 0.66), 0.35 * (1.0 - spire));
 
           // Molten fracture veins burning through the plates in phase 3
           float fracture = 1.0 - smoothstep(0.0, 0.075, abs(snoise(vPos * 3.6 + vec3(vShardSeed * 7.0, 0.0, uTime * 0.35))));
-          vec3 molten = mix(vec3(1.0, 0.30, 0.03), vec3(1.0, 0.78, 0.45), fracture * meltPulse);
+          vec3 lava = mix(vec3(1.0, 0.26, 0.03), vec3(1.0, 0.6, 0.42), fracture * meltPulse);
 
-          vec3 armorBody = obsidianArmor + metallicSheen * (1.0 - uPhase3 * 0.5) + vec3(0.3, 0.28, 0.27) * isFlash;
+          vec3 armorBody = obsidianArmor + metallicSheen * (1.0 - uPhase3 * 0.5) + vec3(0.12, 0.01, 0.02) * isFlash;
           armorBody = mix(armorBody, vec3(0.16, 0.035, 0.01), uPhase3 * 0.7);
-          armorBody += molten * fracture * uPhase3 * (1.6 + 0.8 * meltPulse);
-          vec3 armorResult = mix(armorBody, armorEdgeCol, outerWireGlow);
-          armorResult += armorEdgeCol * (1.0 - outerWire) * 0.3;
-          // Hit: hot white rim light sweeps the silhouette
-          armorResult += vec3(1.0, 0.92, 0.82) * fresnel * isFlash * 1.4;
+          // (mixed in, not added: additive stacking clipped the veins into yellow)
+          armorBody = mix(armorBody, lava, clamp(fracture * uPhase3 * (0.85 + 0.15 * meltPulse), 0.0, 1.0));
+          vec3 armorResult = mix(armorBody, armorEdgeCol * 0.7, edgeTube * 0.6);
+          armorResult = mix(armorResult, lineCol, edgeLine);
+          armorResult += armorEdgeCol * (1.0 - outerWire) * 0.18;
+          // Hit: hot crimson-orange rim light sweeps the silhouette
+          armorResult += vec3(1.0, 0.22, 0.1) * fresnel * (0.25 + isFlash * 0.9);
 
           vec3 finalColor = mix(coreResult, armorResult, outerMask);
-          finalColor += vec3(1.0, 0.88, 0.25) * 4.0 * edgeIntensity;
+          finalColor += vec3(1.0, 0.42, 0.22) * 4.0 * edgeIntensity;
           gl_FragColor = vec4(finalColor, 1.0);
         }
       `
@@ -311,22 +322,30 @@ export const ShaderLib = {
         attribute float shapeID;
         varying float vShape;
         varying float vLife;
+        varying vec2 vWorldXY;
         void main() {
           vUv = uv;
           vColor = instanceColor;
           // Integer part = shape id, fractional part = remaining life fraction
           vShape = floor(shapeID + 0.0005);
           vLife = clamp(shapeID - vShape, 0.0, 1.0);
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          vWorldXY = world.xy;
+          gl_Position = projectionMatrix * viewMatrix * world;
         }
       `,
       fragment: `
+        // uPlayer = (x, y, active): additive blooms / flares are capped within ~60px of the ship so
+        // no glow ever covers the player identity (Round 4)
+        uniform vec3 uPlayer;
         varying float vShape;
         varying float vLife;
+        varying vec2 vWorldXY;
         void main() {
           vec2 d = (vUv - 0.5) * 2.0;
           float alpha = 0.0;
           vec3 finalColor = vColor;
+          float nearShip = uPlayer.z * (1.0 - smoothstep(0.85, 1.9, length(vWorldXY - uPlayer.xy)));
           if (vShape < 0.5) {
             // Soft additive glow dot
             float r = length(d);
@@ -375,6 +394,10 @@ export const ShaderLib = {
             alpha = clamp(core * 1.3 + spikeLong + spikeShort * 0.8 + petal, 0.0, 1.0) * (0.35 + 0.65 * vLife);
             finalColor = mix(vColor, vec3(1.0), clamp(core * 1.4 + (spikeLong + spikeShort) * 0.45, 0.0, 1.0));
           }
+          // Bloom cap around the ship: soft dots / flares fade hard, sparks thin out, whites lose heat
+          float capStrength = vShape < 0.5 || vShape > 3.5 ? 0.88 : 0.55;
+          alpha *= 1.0 - nearShip * capStrength;
+          finalColor = mix(finalColor, vColor, nearShip * 0.6);
           if (alpha < 0.01) discard;
           gl_FragColor = vec4(finalColor, alpha);
         }
@@ -493,6 +516,7 @@ export const ShaderLib = {
       fragment: `
         uniform vec3 uRimColor;
         uniform float uSolid;
+        uniform float uHollow;
         varying float vSeed;
         varying vec2 vLocal;
         varying float vTail;
@@ -502,27 +526,58 @@ export const ShaderLib = {
           float intensity = max(max(vColor.r, vColor.g), vColor.b);
           float flash = smoothstep(1.0, 3.0, intensity);
           float pulse = 0.9 + 0.1 * sin(uTime * 16.0 + vSeed * 30.0);
-
-          // Opaque white-hot core + saturated hot-pink rim, then a crisp DARK outline band (ground
-          // layer: reads on bright portraits / text) and a soft pink halo. Premultiplied "over".
-          float core = 1.0 - smoothstep(0.24, 0.34, r);
-          float hotRing = smoothstep(0.24, 0.34, r) * (1.0 - smoothstep(0.34, 0.44, r));
-          float body = 1.0 - smoothstep(0.55, 0.59, r);
-          float darkBand = smoothstep(0.55, 0.59, r) * (1.0 - smoothstep(0.69, 0.74, r));
-          float shell = uSolid * (1.0 - smoothstep(0.015, 0.04, abs(r - 0.64)));
-          float halo = pow(1.0 - smoothstep(0.7, 1.0, r), 2.0) * smoothstep(0.66, 0.74, r);
-
           vec3 rimCol = uRimColor;
-          vec3 col = rimCol;
-          col = mix(col, mix(rimCol, vec3(1.0), 0.55), hotRing);
-          col = mix(col, vec3(1.0, 0.97, 0.98), core);
-          col = mix(col, vec3(1.0), flash * 0.7);
-          vec3 shellCol = mix(rimCol, vec3(1.0), 0.35 + flash * 0.5);
 
-          float haloA = halo * 0.5 * pulse;
-          float outlineA = darkBand * 0.88;
-          vec3 premul = col * body + vec3(0.05, 0.0, 0.03) * outlineA + shellCol * shell + rimCol * haloA;
-          float alpha = clamp(body + outlineA + shell + haloA, 0.0, 1.0);
+          vec3 premul;
+          float alpha;
+          if (uHollow > 0.5) {
+            // DESTRUCTIBLE (NieR "shoot it" orb): HOLLOW hot-pink ring + white centre dot, dark
+            // keylines either side of the ring so the hole reads on bright portraits / text
+            float ringD = abs(r - 0.52);
+            float ring = 1.0 - smoothstep(0.07, 0.1, ringD);
+            float ringHot = 1.0 - smoothstep(0.0, 0.045, ringD);
+            float keyOut = smoothstep(0.58, 0.62, r) * (1.0 - smoothstep(0.69, 0.74, r));
+            float keyIn = smoothstep(0.3, 0.34, r) * (1.0 - smoothstep(0.4, 0.44, r));
+            float dotA = 1.0 - smoothstep(0.12, 0.16, r);
+            float dotKey = smoothstep(0.14, 0.17, r) * (1.0 - smoothstep(0.21, 0.25, r));
+            float hole = (1.0 - smoothstep(0.4, 0.44, r)) * smoothstep(0.2, 0.25, r) * 0.08;
+            float halo = pow(1.0 - smoothstep(0.66, 1.0, r), 2.0) * smoothstep(0.6, 0.7, r) * 0.42 * pulse;
+            vec3 ringCol = mix(rimCol, vec3(1.0, 0.86, 0.95), ringHot * 0.45 + flash * 0.5);
+            float key = max(keyOut * 0.85, max(keyIn * 0.6, dotKey * 0.7)) * (1.0 - ring) * (1.0 - dotA);
+            premul = ringCol * ring + vec3(1.0) * dotA + rimCol * (hole + halo) + vec3(0.04, 0.0, 0.03) * key;
+            alpha = clamp(ring + dotA + hole + halo + key, 0.0, 1.0);
+          } else if (uSolid > 0.5) {
+            // INDESTRUCTIBLE: SOLID magenta orb (filled, radial heat), heavy dark rim, armoured
+            // outer shell ring - reads as "dodge, don't shoot"
+            float body = 1.0 - smoothstep(0.5, 0.54, r);
+            float inner = 1.0 - smoothstep(0.0, 0.5, r);
+            vec3 bodyCol = mix(rimCol * 0.78, mix(rimCol, vec3(1.0, 0.8, 0.94), 0.45), inner * inner);
+            bodyCol = mix(bodyCol, vec3(1.0, 0.85, 0.95), flash * 0.4);
+            float darkRim = smoothstep(0.5, 0.54, r) * (1.0 - smoothstep(0.62, 0.66, r));
+            float shell = 1.0 - smoothstep(0.022, 0.05, abs(r - 0.7));
+            float shellKey = smoothstep(0.74, 0.77, r) * (1.0 - smoothstep(0.8, 0.84, r));
+            float halo = pow(1.0 - smoothstep(0.8, 1.0, r), 2.0) * smoothstep(0.78, 0.84, r) * 0.4 * pulse;
+            vec3 shellCol = mix(rimCol, vec3(1.0), 0.3 + flash * 0.4);
+            premul = bodyCol * body + vec3(0.06, 0.0, 0.04) * darkRim + shellCol * shell
+                   + vec3(0.03, 0.0, 0.02) * shellKey * 0.8 + rimCol * halo;
+            alpha = clamp(body + darkRim * 0.92 + shell + shellKey * 0.8 + halo, 0.0, 1.0);
+          } else {
+            // Standard enemy shot: opaque white-hot core + saturated hot-pink rim, crisp DARK outline
+            // band (ground layer: reads on bright portraits / text) and a soft pink halo.
+            float core = 1.0 - smoothstep(0.24, 0.34, r);
+            float hotRing = smoothstep(0.24, 0.34, r) * (1.0 - smoothstep(0.34, 0.44, r));
+            float body = 1.0 - smoothstep(0.55, 0.59, r);
+            float darkBand = smoothstep(0.55, 0.59, r) * (1.0 - smoothstep(0.69, 0.74, r));
+            float halo = pow(1.0 - smoothstep(0.7, 1.0, r), 2.0) * smoothstep(0.66, 0.74, r);
+            vec3 col = rimCol;
+            col = mix(col, mix(rimCol, vec3(1.0), 0.55), hotRing);
+            col = mix(col, vec3(1.0, 0.97, 0.98), core);
+            col = mix(col, vec3(1.0), flash * 0.7);
+            float haloA = halo * 0.5 * pulse;
+            float outlineA = darkBand * 0.88;
+            premul = col * body + vec3(0.05, 0.0, 0.03) * outlineA + rimCol * haloA;
+            alpha = clamp(body + outlineA + haloA, 0.0, 1.0);
+          }
 
           // Tapered motion tail behind the orb (under the body / outline)
           if (vTail > 0.0 && d.y < 0.0) {
@@ -530,7 +585,7 @@ export const ShaderLib = {
             float halfW = 0.5 * pow(1.0 - t, 1.25);
             float streak = 1.0 - smoothstep(halfW * 0.45, halfW, abs(d.x));
             float hot = 1.0 - smoothstep(0.0, halfW * 0.35, abs(d.x));
-            float tailA = streak * pow(1.0 - t, 1.3) * 0.85;
+            float tailA = streak * pow(1.0 - t, 1.3) * mix(0.85, 0.6, uHollow);
             vec3 tailCol = mix(rimCol, vec3(1.0, 0.85, 0.95), hot * (1.0 - t) * 0.6);
             float under = 1.0 - alpha;
             premul += tailCol * tailA * under;
@@ -631,7 +686,7 @@ export const ShaderLib = {
           float g = exp(-r * r * 4.2) * (1.0 - smoothstep(0.7, 1.0, r));
           float a = g * uGlowStrength * (1.0 + 0.8 * flash) * smoothstep(0.6, 1.0, vSpawn);
           if (a < 0.004) discard;
-          gl_FragColor = vec4(mix(hue, vec3(1.0), flash * 0.5), clamp(a, 0.0, 1.0));
+          gl_FragColor = vec4(mix(hue, vec3(1.0), flash * 0.12), clamp(a, 0.0, 1.0));
         }
       `
     },

@@ -8,7 +8,7 @@
 import { GameEngineCore } from '@/engine/services/GameEngine';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { IGameSystem, IPanelSystem } from '@/engine/interfaces';
-import { WaveSystem, CurrentScenarioInfo } from '@/engine/systems/WaveSystem';
+import { WaveSystem, CurrentScenarioInfo, listOfflinePanels } from '@/engine/systems/WaveSystem';
 import { PANEL_BUFF_META, PanelBuffSystem } from '@/engine/systems/PanelBuffSystem';
 import { HealthSystem } from '@/engine/systems/HealthSystem';
 import { PlayerMovementSystem } from '@/engine/systems/PlayerMovementSystem';
@@ -151,6 +151,8 @@ export function createEngineQA(opts: EngineQAOptions) {
    */
   const restoreArena = (clearEnemies = false) => {
     const core = opts.getEngine();
+    // Panels about to be brought back online (reported with PANELS_RESET below)
+    const wasOffline = listOfflinePanels();
 
     const panelSys = trySystem<IPanelSystem & { reset?: () => void }>('PanelRegistrySystem');
     if (panelSys) {
@@ -218,6 +220,8 @@ export function createEngineQA(opts: EngineQAOptions) {
     const store = useGameStore.getState();
     store.repairAllPanels();
     if (!store.isPlaying) useGameStore.setState({ isPlaying: true });
+    // Every panel is online at 100 again: UI drops stale OFFLINE / DAMAGE / HIJACK alerts
+    GameEventBus.emit(GameEvents.PANELS_RESET, { reason: 'ARENA_RESTORED', restored: wasOffline });
     opts.onArenaRestored?.();
   };
 

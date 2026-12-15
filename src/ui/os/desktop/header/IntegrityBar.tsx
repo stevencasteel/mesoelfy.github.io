@@ -26,7 +26,7 @@ export const IntegrityBar = ({ isGameOver, isZenMode, barRef, isCritical, isWarn
                     <motion.div
                         key={isCritical ? "critical-bar" : "normal-bar"}
                         animate={isCritical ? heartbeatControls : "idle"} variants={barVariants}
-                        className={clsx("w-full h-full shadow-[0_0_10px_currentColor]", isCritical ? "bg-critical-red" : isWarning ? "bg-alert-yellow" : "bg-primary-green")}
+                        className={clsx("w-full h-full shadow-[0_0_10px_currentColor]", isCritical ? "bg-critical-red" : isWarning ? "bg-damage-coral" : "bg-primary-green")}
                     />
                 </div>
                 </motion.div>

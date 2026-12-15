@@ -73,7 +73,9 @@ const FRAG = /* glsl */ `
       float lines = gridLines(p);
       float lead = exp(-(delta * delta) / (w * w * 0.05));
       float band = crest + trough * 0.4;
-      alpha = (lines * band * 0.4 + lead * 0.12 + crest * 0.02) * energy;
+      // Round 4: ordinary kills must visibly bend the arena in a still (thin lines + a crisp
+      // leading ring; low fill so panel text stays legible)
+      alpha = (lines * band * 0.55 + lead * 0.2 + crest * 0.025) * energy;
       col = mix(vColor, vec3(1.0), clamp(lead * 0.6 + lines * crest * 0.35, 0.0, 1.0));
     } else {
       // GRAVITY WELL: grid sucked into the boss and twisted around it
@@ -147,6 +149,8 @@ export const ArenaDistortionActor = () => {
     const cols = (pool.geo.getAttribute('aColor') as THREE.InstancedBufferAttribute).array as Float32Array;
     const now = WorldFX.simTime;
     let n = 0;
+    // A packed arena keeps the ripples but dims them so entities stay on top
+    const crowdDim = 1 - 0.35 * Math.min(1, Math.max(0, (WorldFX.hostileCount - 10) / 45));
 
     for (let i = 0; i < MAX_FLOOR_IMPULSES; i++) {
       const age = now - WorldFX.impStart[i];
@@ -158,7 +162,7 @@ export const ArenaDistortionActor = () => {
       const R = Math.max(0.4, eased * WorldFX.impRadius[i]);
       const w = (0.55 + eased * 1.5) * (kind === IMPULSE_RESTORE ? 1.8 : kind === IMPULSE_SLAM ? 1.35 : 1.0);
       const fadeIn = Math.min(1, prog * 10);
-      const energy = Math.min(1.4, WorldFX.impStrength[i]) * fadeIn * Math.pow(1 - prog, 1.6) * (kind === IMPULSE_RESTORE ? 0.6 : 1.0);
+      const energy = Math.min(1.4, WorldFX.impStrength[i]) * fadeIn * Math.pow(1 - prog, 1.2) * (kind === IMPULSE_RESTORE ? 0.6 : 1.0) * crowdDim;
       if (energy < 0.01) continue;
       writeQuad(im, n, WorldFX.impX[i], WorldFX.impY[i], (R + w * 3.4) * 2);
       const m = n * 4;

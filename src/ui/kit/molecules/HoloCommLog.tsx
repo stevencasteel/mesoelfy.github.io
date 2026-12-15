@@ -16,19 +16,26 @@ const SPECTRUM_BARS = [
   { x: 46, minH: 22, maxH: 82, dur: '1.05s', color: '#78F654' },
   { x: 58, minH: 12, maxH: 60, dur: '1.45s', color: '#78F654' },
   { x: 70, minH: 26, maxH: 88, dur: '0.95s', color: '#00F0FF' },
-  { x: 82, minH: 16, maxH: 72, dur: '1.50s', color: '#B8FF00' },
+  { x: 82, minH: 16, maxH: 72, dur: '1.50s', color: '#9DF57F' },
   { x: 94, minH: 20, maxH: 80, dur: '1.20s', color: '#78F654' },
   { x: 106, minH: 12, maxH: 56, dur: '1.70s', color: '#00F0FF' },
   { x: 118, minH: 24, maxH: 86, dur: '1.10s', color: '#78F654' },
-  { x: 130, minH: 18, maxH: 68, dur: '1.30s', color: '#B8FF00' },
+  { x: 130, minH: 18, maxH: 68, dur: '1.30s', color: '#9DF57F' },
   { x: 142, minH: 28, maxH: 90, dur: '1.00s', color: '#00F0FF' },
   { x: 154, minH: 14, maxH: 62, dur: '1.55s', color: '#78F654' },
   { x: 166, minH: 20, maxH: 76, dur: '1.25s', color: '#78F654' },
   { x: 178, minH: 10, maxH: 52, dur: '1.40s', color: '#00F0FF' },
   { x: 190, minH: 16, maxH: 66, dur: '1.18s', color: '#78F654' },
-  { x: 202, minH: 12, maxH: 46, dur: '1.65s', color: '#B8FF00' },
+  { x: 202, minH: 12, maxH: 46, dur: '1.65s', color: '#9DF57F' },
   { x: 214, minH: 8, maxH: 38, dur: '1.48s', color: '#78F654' },
 ];
+
+/**
+ * Combat ground layer: while combat is live (<html data-meso-combat="live">) the feed micro-labels
+ * are deliberately HIDDEN instead of being left half-visible under the scrim; the scopes stay as
+ * dim texture. Hovering a feed brings them back.
+ */
+const COMBAT_HIDE = '[html[data-meso-combat=live]_&]:opacity-0 group-hover/video:!opacity-100 transition-opacity';
 
 const computeTelemetryHash = (videoId: string | null): string => {
   if (!videoId) return 'A7F2C90E';
@@ -148,13 +155,13 @@ const SignalScopeFeed = ({ videoId, still }: { videoId: string | null; still: bo
       </circle>
     </svg>
 
-    <div className="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em] text-[#9CFF7E]">
+    <div className={clsx('absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em] text-[#9CFF7E]', COMBAT_HIDE)}>
       <span className="bg-black/80 px-1.5 py-0.5 border border-primary-green-dim/40">
         CH-01 // 60Hz // ENCRYPTED
       </span>
       <span className="text-service-cyan bg-black/80 px-1.5 py-0.5">LOCK</span>
     </div>
-    <div className="absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-gray-200 bg-black/80 px-1.5 py-0.5">
+    <div className={clsx('absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-gray-200 bg-black/80 px-1.5 py-0.5', COMBAT_HIDE)}>
       SIG:{videoId ? videoId.slice(0, 6).toUpperCase() : 'SYNC01'}
     </div>
   </div>
@@ -206,19 +213,20 @@ const RadarSweepFeed = ({ videoId, still }: { videoId: string | null; still: boo
           {!still && <animate attributeName="opacity" values="1;0.35;1" dur="2.8s" repeatCount="indefinite" />}
         </circle>
 
-        <circle cx="63" cy="67" r="2" fill="#FFD700">
+        {/* Hostile contact: red (Round 4 grammar: no gold / yellow outside the mitosis enemy) */}
+        <circle cx="63" cy="67" r="2" fill="#FF3B30">
           {!still && <animate attributeName="opacity" values="0.35;1;0.35" dur="1.9s" repeatCount="indefinite" />}
         </circle>
       </svg>
     </div>
 
-    <div className="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em] text-service-cyan">
+    <div className={clsx('absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em] text-service-cyan', COMBAT_HIDE)}>
       <span className="bg-black/80 px-1.5 py-0.5 border border-service-cyan/40">
         RADAR_SWEEP // 360°
       </span>
       <span className="text-[#9CFF7E] bg-black/80 px-1.5 py-0.5">3_BLIPS</span>
     </div>
-    <div className="absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-gray-200 bg-black/80 px-1.5 py-0.5">
+    <div className={clsx('absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-gray-200 bg-black/80 px-1.5 py-0.5', COMBAT_HIDE)}>
       TRK:{videoId ?? 'ACQUIRING'}
     </div>
   </div>
@@ -290,16 +298,16 @@ const SpectrumLinkFeed = ({ videoId, still }: { videoId: string | null; still: b
         })}
       </svg>
 
-      <div className="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em]">
+      <div className={clsx('absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em]', COMBAT_HIDE)}>
         <span className="bg-black/80 px-1.5 py-0.5 border border-primary-green-dim/40 text-[#9CFF7E]">
           SPECTRUM // 0x{telemetryHash}
         </span>
-        <span className="inline-flex items-center gap-1.5 bg-black/80 px-1.5 py-0.5 text-[#B8FF00]">
+        <span className="inline-flex items-center gap-1.5 bg-black/80 px-1.5 py-0.5 text-[#9DF57F]">
           <span className="w-1.5 h-1.5 rounded-full bg-[#78F654] animate-pulse" />
           UPLINK_LIVE
         </span>
       </div>
-      <div className="absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-service-cyan bg-black/80 px-1.5 py-0.5">
+      <div className={clsx('absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-service-cyan bg-black/80 px-1.5 py-0.5', COMBAT_HIDE)}>
         FFT:256 // -12dB
       </div>
     </div>
@@ -339,7 +347,7 @@ const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boole
   return (
     <div
       className={clsx(
-        'relative w-full min-h-[120px] md:min-h-0 border border-primary-green-dim/40 bg-[#040807] overflow-hidden group/video hover:border-alert-yellow hover:shadow-[0_0_15px_rgba(234,231,71,0.3)] transition-all',
+        'relative w-full min-h-[120px] md:min-h-0 border border-primary-green-dim/40 bg-[#040807] overflow-hidden group/video hover:border-primary-green-light hover:shadow-[0_0_15px_rgba(120,246,84,0.3)] transition-all',
         SLOT_ASPECT
       )}
       onMouseEnter={(e) => AudioSystem.playHover(getPan(e))}
@@ -357,7 +365,7 @@ const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boole
       {isRetuning && (
         <div className="absolute inset-0 z-[35] pointer-events-none">
           <div className="absolute inset-x-0 top-[38%] h-[14%] bg-primary-green/15 mix-blend-screen border-y border-primary-green/40" />
-          <span className="absolute top-1.5 right-1.5 text-[10.5px] font-tech font-bold tracking-[0.1em] text-alert-yellow bg-black/85 px-1.5 py-0.5 border border-alert-yellow/50">
+          <span className={clsx('absolute top-1.5 right-1.5 text-[10.5px] font-tech font-bold tracking-[0.1em] text-service-cyan bg-black/85 px-1.5 py-0.5 border border-service-cyan/50', COMBAT_HIDE)}>
             RETUNE // CH_0{slotIndex + 1}
           </span>
         </div>
@@ -365,7 +373,7 @@ const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boole
 
       {/* Hover external-link CTA */}
       <div className="absolute inset-0 z-40 transition-opacity duration-300 flex items-center justify-center pointer-events-none opacity-0 group-hover/video:opacity-100 bg-black/55">
-        <div className="flex items-center gap-2 text-alert-yellow font-mono font-bold text-xs bg-black/85 px-3 py-1 border border-alert-yellow rounded-sm pointer-events-auto shadow-[0_0_10px_rgba(234,231,71,0.3)]">
+        <div className="flex items-center gap-2 text-primary-green-light font-mono font-bold text-xs bg-black/85 px-3 py-1 border border-primary-green-light rounded-sm pointer-events-auto shadow-[0_0_10px_rgba(120,246,84,0.3)]">
           <span>OPEN_SOURCE</span>
           <ExternalLink size={12} />
         </div>
@@ -377,12 +385,12 @@ const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boole
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Open Holo-comm source feed ${slotIndex + 1} (${SLOT_LABELS[slotIndex] ?? 'FEED'}) on YouTube`}
-          className="absolute inset-0 z-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-alert-yellow"
+          className="absolute inset-0 z-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-green-light"
           onClick={(e) => AudioSystem.playClick(getPan(e))}
         />
       )}
 
-      <div className="absolute bottom-1.5 right-1.5 z-[60] text-[10.5px] font-tech font-bold tracking-[0.08em] text-primary-green-light bg-black/85 px-1.5 py-0.5 border border-primary-green-dim/40 pointer-events-none group-hover/video:text-alert-yellow group-hover/video:border-alert-yellow/50 transition-colors flex items-center gap-1">
+      <div className={clsx('absolute bottom-1.5 right-1.5 z-[60] text-[10.5px] font-tech font-bold tracking-[0.08em] text-primary-green-light bg-black/85 px-1.5 py-0.5 border border-primary-green-dim/40 pointer-events-none group-hover/video:text-white group-hover/video:border-primary-green-light/60 flex items-center gap-1', COMBAT_HIDE)}>
         <SignalHigh size={10} /> CAM_0{slotIndex + 1}
       </div>
     </div>

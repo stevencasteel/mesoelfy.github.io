@@ -23,14 +23,16 @@ import { Zap, ZapOff, ChevronRight, Power, AlertTriangle, Heart, CornerDownLeft 
 import { useStore } from '@/engine/state/global/useStore';
 
 /**
- * Accent colour per narrative step: green → red (unsafe) → amber (bypass/hijack, same amber the
- * dashboard uses for hijacked panels) → green → caution yellow. No pink/violet: in-game that hue
- * family is reserved for enemy bullets.
+ * Accent colour per narrative step: green → red (unsafe) → hijack orange (bypass, the same
+ * #FF9F1A the dashboard uses for hijacked panels) → green → caution WHITE (+ red ⚠). Round 4
+ * colour grammar from the very first frame: warnings are white / red, never yellow (yellow is the
+ * mitosis enemy's body only); no pink/violet (enemy bullets only).
  */
+const BOOT_CAUTION = '#F2F5F2';
 const accentForStep = (step: number): string => {
   if (step === 3) return '#FF3B30';
-  if (step === 4) return '#FFB000';
-  if (step >= 6) return '#eae747';
+  if (step === 4) return '#FF9F1A';
+  if (step >= 6) return BOOT_CAUTION;
   return '#78F654';
 };
 
@@ -47,15 +49,15 @@ const GraphicsToggle = ({ mode, setMode }: { mode: 'HIGH' | 'POTATO', setMode: (
         initial={false}
         animate={{
           x: isHigh ? 0 : '100%',
-          borderColor: isHigh ? '#78F654' : '#eae747',
-          backgroundColor: isHigh ? 'rgba(120,246,84,0.05)' : 'rgba(234,231,71,0.05)'
+          borderColor: isHigh ? '#78F654' : '#DDE6EE',
+          backgroundColor: isHigh ? 'rgba(120,246,84,0.05)' : 'rgba(221,230,238,0.05)'
         }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
         className="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] border shadow-[0_0_20px_rgba(0,0,0,0.5)] z-0"
       >
-        <div className={clsx("absolute inset-0 bg-gradient-to-r opacity-20", isHigh ? "from-primary-green/20 to-transparent" : "from-alert-yellow/20 to-transparent")} />
-        <div className={clsx("absolute top-0 left-0 w-2 h-2 border-t-2 border-l-2", isHigh ? "border-primary-green" : "border-alert-yellow")} />
-        <div className={clsx("absolute bottom-0 right-0 w-2 h-2 border-b-2 border-r-2", isHigh ? "border-primary-green" : "border-alert-yellow")} />
+        <div className={clsx("absolute inset-0 bg-gradient-to-r opacity-20", isHigh ? "from-primary-green/20 to-transparent" : "from-white/20 to-transparent")} />
+        <div className={clsx("absolute top-0 left-0 w-2 h-2 border-t-2 border-l-2", isHigh ? "border-primary-green" : "border-[#DDE6EE]")} />
+        <div className={clsx("absolute bottom-0 right-0 w-2 h-2 border-b-2 border-r-2", isHigh ? "border-primary-green" : "border-[#DDE6EE]")} />
       </motion.div>
 
       <button
@@ -84,17 +86,17 @@ const GraphicsToggle = ({ mode, setMode }: { mode: 'HIGH' | 'POTATO', setMode: (
         onClick={() => { setMode('POTATO'); AudioSystem.playClick(); }}
         onMouseEnter={() => AudioSystem.playHover()}
         aria-pressed={!isHigh}
-        className="flex-1 relative z-10 flex items-center justify-center gap-3.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-alert-yellow"
+        className="flex-1 relative z-10 flex items-center justify-center gap-3.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
         <ZapOff
             size={20}
-            className={clsx("transition-all duration-300", !isHigh ? "text-alert-yellow fill-alert-yellow" : "text-gray-400 group-hover:text-gray-200")}
+            className={clsx("transition-all duration-300", !isHigh ? "text-[#DDE6EE] fill-[#DDE6EE]" : "text-gray-400 group-hover:text-gray-200")}
         />
         <div className="flex flex-col items-start text-left">
             <span className={clsx("font-header font-black tracking-widest text-[13px] transition-colors duration-300", !isHigh ? "text-white" : "text-gray-400 group-hover:text-gray-200")}>
                 POTATO_MODE
             </span>
-            <span className={clsx("font-tech text-[11px] tracking-wider transition-colors duration-300", !isHigh ? "text-alert-yellow" : "text-gray-400")}>
+            <span className={clsx("font-tech text-[11px] tracking-wider transition-colors duration-300", !isHigh ? "text-[#DDE6EE]" : "text-gray-400")}>
                 PERFORMANCE
             </span>
         </div>
@@ -158,7 +160,7 @@ const InitializeButton = ({ onClick, isReady, progress }: { onClick: () => void;
 const DangerTriangle = () => (
   <motion.div
     initial={{ opacity: 0, scale: 0 }}
-    animate={{ opacity: 1, scale: 1, y: [-10, 8, -10], color: ['#FF3B30', '#eae747', '#FF3B30'] }}
+    animate={{ opacity: 1, scale: 1, y: [-10, 8, -10], color: ['#FF3B30', '#FFFFFF', '#FF3B30'] }}
     transition={{
       y: { duration: 3, repeat: Infinity, ease: "easeInOut" },
       color: { duration: 2, repeat: Infinity, ease: "linear" },
@@ -264,6 +266,9 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
   }, [openModal, activeModal, isBreaching, handleInitialize]);
 
   const accent = accentForStep(step);
+  // Ambient glow (backdrop + hero wordmark) stays in the secure green once the caution phase is
+  // reached: only the UI chrome turns caution-white, so the hero keeps its CRT-green bloom.
+  const ambient = step >= 6 ? '#78F654' : accent;
   const progress = progressForCompleted(completed);
   const isWide = layout === 'wide';
   const stage = isWide ? WIDE_STAGE : COMPACT_STAGE;
@@ -281,7 +286,7 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
       title="Open Support / Tip Jar (Press 4)"
       aria-label="Open support and tip jar modal"
     >
-      <Heart size={11} className="fill-current text-alert-yellow" />
+      <Heart size={11} className="fill-current text-[#FF3B30]" />
       <span>CMD_4: SUPPORT</span>
     </button>
   );
@@ -300,7 +305,7 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
             WebkitMaskImage: 'radial-gradient(ellipse 55% 50% at 50% 42%, rgba(0,0,0,0.25) 0%, #000 85%)',
           }}
         />
-        <BootBackdrop accent={accent} />
+        <BootBackdrop accent={ambient} />
       </div>
 
       {/* Fixed-size composition stage, scaled to fit the viewport */}
@@ -323,7 +328,7 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
             <div className="absolute left-0 right-0 top-[82px] flex flex-col items-center">
               <div className="flex items-center gap-12">
                 <div className="w-10">{step >= 3 && <DangerTriangle />}</div>
-                <HeroLogo step={step} accent={accent} height={152} />
+                <HeroLogo step={step} accent={ambient} height={152} />
                 <div className="w-10">{step >= 3 && <DangerTriangle />}</div>
               </div>
               <div className="mt-6 flex items-center gap-4 font-tech text-[14px] tracking-[0.42em] text-gray-200 select-none">
@@ -356,7 +361,7 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
                 <span className="text-gray-600">·</span>
                 <span>AUDIO ENGAGES ON START</span>
                 <span className="text-gray-600">·</span>
-                <span><span className="text-alert-yellow">[4]</span> SUPPORT</span>
+                <span><span className="text-gray-100">[4]</span> SUPPORT</span>
               </div>
             </div>
 
@@ -367,7 +372,7 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
                 <GraphicsToggle mode={graphicsMode} setMode={setGraphicsMode} />
                 <div className="flex flex-col gap-1 font-tech text-[11px] leading-snug tracking-[0.06em] text-gray-300">
                   <span><span className="text-primary-green-light font-bold">HIGH_VOLTAGE</span> — full shaders, particles &amp; glow</span>
-                  <span><span className="text-alert-yellow font-bold">POTATO_MODE</span> — lean pipeline for low-end GPUs</span>
+                  <span><span className="text-[#DDE6EE] font-bold">POTATO_MODE</span> — lean pipeline for low-end GPUs</span>
                 </div>
               </BootPanelFrame>
             </div>
@@ -390,7 +395,7 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
         ) : (
           <div className="absolute left-0 right-0 top-[64px] bottom-6 px-10 flex flex-col items-center gap-5">
             <div className="flex items-center gap-4">
-              <HeroLogo step={step} accent={accent} height={96} />
+              <HeroLogo step={step} accent={ambient} height={96} />
             </div>
             <div className="w-full h-[350px] shrink-0">
               <BootTerminal step={step} completed={completed} lineStarts={lineStarts} isBreaching={isBreaching} logsToShow={logsToShow} onLineTyped={handleLineTyped} accent={accent} />

@@ -20,17 +20,17 @@ interface HeaderCombatHUDProps {
 const OVERDRIVE_DURATION = 5.5;
 
 const getComboStyle = (combo: number) => {
-  // 10+: white-hot orange (pink/magenta is reserved for enemy bullets)
+  // Ladder green -> cyan -> white-hot (no yellow / gold UI; pink/magenta is reserved for enemy bullets)
   if (combo >= 10) {
     return {
-      container: 'border-[#FF8C00]/90 bg-[#FF8C00]/20 text-[#FFE2B8] shadow-[0_0_14px_rgba(255,140,0,0.55)]',
-      accent: 'text-[#FFB347]',
+      container: 'border-white bg-[#00F0FF]/30 text-white shadow-[0_0_14px_rgba(0,240,255,0.7)]',
+      accent: 'text-white',
     };
   }
   if (combo >= 6) {
     return {
-      container: 'border-[#FFD700]/75 bg-[#FFD700]/15 text-[#FFE566] shadow-[0_0_10px_rgba(255,215,0,0.35)]',
-      accent: 'text-[#FFD700]',
+      container: 'border-[#BFFBFF]/85 bg-white/10 text-white shadow-[0_0_10px_rgba(191,251,255,0.45)]',
+      accent: 'text-[#BFFBFF]',
     };
   }
   if (combo >= 3) {
@@ -139,7 +139,7 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
         'hidden md:flex items-center gap-1.5 xl:gap-2 px-2 py-0.5 rounded-sm border bg-black/75 backdrop-blur-sm min-w-0 shrink select-none',
         slowTransition,
         overdriveActive
-          ? 'border-[#FFD700]/70 shadow-[0_0_16px_rgba(255,215,0,0.28)]'
+          ? 'border-[#00F0FF]/70 shadow-[0_0_16px_rgba(0,240,255,0.28)]'
           : borderColor
       )}
     >
@@ -223,18 +223,18 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
           isOverdriveReady
             ? {
                 boxShadow: [
-                  '0 0 8px rgba(255,215,0,0.55), inset 0 0 8px rgba(0,240,255,0.25)',
-                  '0 0 18px rgba(0,240,255,0.75), inset 0 0 12px rgba(255,215,0,0.45)',
-                  '0 0 8px rgba(255,215,0,0.55), inset 0 0 8px rgba(0,240,255,0.25)',
+                  '0 0 8px rgba(255,255,255,0.45), inset 0 0 8px rgba(0,240,255,0.25)',
+                  '0 0 18px rgba(0,240,255,0.75), inset 0 0 12px rgba(255,255,255,0.35)',
+                  '0 0 8px rgba(255,255,255,0.45), inset 0 0 8px rgba(0,240,255,0.25)',
                 ],
-                borderColor: ['#FFD700', '#00F0FF', '#FFD700'],
+                borderColor: ['#FFFFFF', '#00F0FF', '#FFFFFF'],
               }
             : overdriveActive
               ? {
                   boxShadow: [
-                    '0 0 12px rgba(255,215,0,0.75)',
+                    '0 0 12px rgba(255,255,255,0.6)',
                     '0 0 20px rgba(0,240,255,0.85)',
-                    '0 0 12px rgba(255,215,0,0.75)',
+                    '0 0 12px rgba(255,255,255,0.6)',
                   ],
                 }
               : {}
@@ -245,11 +245,11 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
             : undefined
         }
         className={clsx(
-          'relative flex items-center gap-1.5 h-7 px-2.5 rounded-sm border overflow-hidden font-tech text-[11px] font-bold tracking-wider whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD700]',
+          'relative flex items-center gap-1.5 h-7 px-2.5 rounded-sm border overflow-hidden font-tech text-[11px] font-bold tracking-wider whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF]',
           overdriveActive
-            ? 'border-[#FFD700] bg-gradient-to-r from-[#FFD700]/30 via-[#00F0FF]/25 to-[#FFD700]/30 text-white cursor-default'
+            ? 'border-white bg-gradient-to-r from-[#00F0FF]/30 via-white/20 to-[#00F0FF]/30 text-white cursor-default'
             : isOverdriveReady
-              ? 'border-[#FFD700] bg-gradient-to-r from-[#FFD700]/25 via-[#00F0FF]/20 to-[#FFD700]/25 text-[#FFF6C2] hover:brightness-125 cursor-pointer'
+              ? 'border-white bg-gradient-to-r from-[#00F0FF]/25 via-white/15 to-[#00F0FF]/25 text-white hover:brightness-125 cursor-pointer'
               : 'border-white/15 bg-black/75 text-gray-400 cursor-not-allowed'
         )}
       >
@@ -259,10 +259,10 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
           className={clsx(
             'absolute inset-y-0 left-0 pointer-events-none transition-colors duration-200',
             overdriveActive
-              ? 'bg-gradient-to-r from-[#FFD700]/45 to-[#00F0FF]/45'
+              ? 'bg-gradient-to-r from-white/30 to-[#00F0FF]/45'
               : isOverdriveReady
-                ? 'bg-gradient-to-r from-[#FFD700]/35 via-[#00F0FF]/35 to-[#FFD700]/35'
-                : 'bg-gradient-to-r from-[#00F0FF]/20 to-[#FFD700]/25'
+                ? 'bg-gradient-to-r from-[#00F0FF]/35 via-white/25 to-[#00F0FF]/35'
+                : 'bg-gradient-to-r from-[#00F0FF]/15 to-[#00F0FF]/30'
           )}
           style={{ width: `${overdrivePct}%` }}
         />
@@ -271,7 +271,7 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
           size={11}
           className={clsx(
             'relative z-10 shrink-0',
-            overdriveActive || isOverdriveReady ? 'text-[#FFD700] fill-[#FFD700]' : 'text-gray-500'
+            overdriveActive || isOverdriveReady ? 'text-white fill-white' : 'text-gray-500'
           )}
           aria-hidden="true"
         />
@@ -284,7 +284,7 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
             overdriveActive
               ? 'border-[#00F0FF]/70 bg-black/60 text-[#00F0FF]'
               : isOverdriveReady
-                ? 'border-[#FFD700]/75 bg-black/60 text-[#FFD700]'
+                ? 'border-white/75 bg-black/60 text-white'
                 : 'border-white/10 bg-black/60 text-gray-300'
           )}
         >

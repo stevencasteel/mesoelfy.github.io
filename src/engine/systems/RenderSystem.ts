@@ -23,8 +23,19 @@ const qFinal = new THREE.Quaternion();
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** Phase 3 SYSTEM_MELTDOWN: the boss renders this much larger once fully transformed. */
-const BOSS_PHASE3_SCALE = 0.4;
+/**
+ * Phase 3 SYSTEM_MELTDOWN: the boss renders this much larger once fully transformed.
+ * Round 4: capped at 1.25x so the whole fractured silhouette stays inside the arena.
+ */
+const BOSS_PHASE3_SCALE = 0.25;
+
+/**
+ * HIT FLASH (Round 4 colour grammar): a struck body flares over-bright in ITS OWN hue (never a
+ * pure-white silhouette). The body shaders detect the flash from the instance colour intensity
+ * (> ~1.05) and recover the hue by normalising, so the target keeps the hue + a little white.
+ */
+const FLASH_HUE_GAIN = 2.7;
+const FLASH_WHITE = 0.22;
 
 const lerpAngle = (a: number, b: number, t: number) => {
     const diff = b - a;
@@ -65,6 +76,7 @@ export class RenderSystem implements IGameSystem {
 
     // Use cached query
     const entities = this.registry.query(this.renderQuery);
+    let hostiles = 0;
 
     for (const entity of entities) {
       if (!entity.active) continue;
@@ -75,6 +87,7 @@ export class RenderSystem implements IGameSystem {
       const effect = entity.getComponent<RenderEffect>(ComponentType.RenderEffect);
 
       if (!transform || !model) continue;
+      if (entity.hasTag(Tag.ENEMY)) hostiles++;
 
       const key = this.getCompositeKey(model.geometryId, model.materialId);
       const group = RenderBuffer.getGroup(key);
@@ -149,10 +162,12 @@ export class RenderSystem implements IGameSystem {
       let b = model.b;
 
       if (effect && effect.flash > 0) {
-          const t = effect.flash; 
-          r = r + (effect.flashR - r) * t;
-          g = g + (effect.flashG - g) * t;
-          b = b + (effect.flashB - b) * t;
+          const t = effect.flash;
+          const peak = Math.max(r, g, b, 0.001);
+          const k = FLASH_HUE_GAIN / peak;
+          r = r + (r * k + FLASH_WHITE - r) * t;
+          g = g + (g * k + FLASH_WHITE - g) * t;
+          b = b + (b * k + FLASH_WHITE - b) * t;
       }
 
       // --- 5. Pack Buffer ---
@@ -183,6 +198,7 @@ export class RenderSystem implements IGameSystem {
         WorldFX.setBoss(vx, vy, Math.max(sX, sY));
       }
     }
+    WorldFX.hostileCount = hostiles;
     WorldFX.endFrame();
   }
 

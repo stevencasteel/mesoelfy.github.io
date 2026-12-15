@@ -27,7 +27,8 @@ type HullStatus = 'ok' | 'warn' | 'crit' | 'dead';
 
 const STATUS_STYLE: Record<Exclude<HullStatus, 'dead'>, { fill: string; glow: string; text: string; border: string }> = {
   ok: { fill: '#BFFBFF', glow: 'rgba(0,240,255,0.85)', text: 'text-[#CFFCFF]', border: 'border-[#00F0FF]/60' },
-  warn: { fill: '#EAE747', glow: 'rgba(234,231,71,0.8)', text: 'text-alert-yellow', border: 'border-alert-yellow/70' },
+  // No yellow UI: a damaged hull is the lighter coral of the damage red
+  warn: { fill: '#FF7F6E', glow: 'rgba(255,127,110,0.8)', text: 'text-damage-coral', border: 'border-damage-coral/70' },
   crit: { fill: '#FF3B30', glow: 'rgba(255,59,48,0.9)', text: 'text-[#FF7A6E]', border: 'border-critical-red' },
 };
 
@@ -175,7 +176,7 @@ export const HullChip = memo(() => {
       >
         0/0
       </span>
-      <span className={clsx('tabular-nums text-alert-yellow', isDead ? 'inline' : 'hidden')}>
+      <span className={clsx('tabular-nums text-[#7FF8FF]', isDead ? 'inline' : 'hidden')}>
         RBT <span ref={rebootRef}>0%</span>
       </span>
     </div>

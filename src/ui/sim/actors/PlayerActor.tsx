@@ -56,7 +56,8 @@ const RO_THRUSTER = 89;
 const RO_OUTLINE = 90;
 const RO_HULL = 91;
 const RO_FORK = 96;
-const RO_MUZZLE = 98;
+// Round 4: the muzzle flash sits UNDER the hull + its dark outline, so no flare ever covers the ship
+const RO_MUZZLE = 85;
 const MUZZLE_FLASH_SECONDS = 0.11;
 // Sustained gun-tip glow while the ship keeps firing (sim-paced, so it is visible in stills)
 const MUZZLE_HOLD_SECONDS = 0.55;
@@ -72,7 +73,7 @@ interface Ghost {
   rotation: number;
   age: number;
   maxAge: number;
-  kind: 0 | 1; // 0 = dash (cyan), 1 = overdrive (gold-cyan)
+  kind: 0 | 1; // 0 = dash (cyan), 1 = overdrive (ice white-cyan)
 }
 
 const lerpAngle = (current: number, target: number, t: number): number => {
@@ -390,7 +391,7 @@ const ShieldShader = {
   `,
 };
 
-// Overdrive aura: pulsing radial gold-white bloom behind the ship
+// Overdrive aura: pulsing radial azure bloom behind the ship (hollow under the hull)
 const AuraShader = {
   vertex: LOCAL_POS_VERT,
   fragment: /* glsl */ `
@@ -400,16 +401,18 @@ const AuraShader = {
     void main() {
       float r = length(vPos);
       float pulse = 0.8 + 0.2 * sin(uTime * 9.0);
-      float bloom = exp(-r * r * 2.6) * 0.62 * pulse;
+      // (soft, saturated azure: a white bloom behind the white-cyan hull swallowed its silhouette)
+      float bloom = exp(-r * r * 2.6) * 0.42 * pulse * smoothstep(0.18, 0.5, r);
       float ringR = fract(uTime * 1.6);
       float ripple = (1.0 - smoothstep(0.0, 0.06, abs(r - ringR))) * (1.0 - ringR) * 0.7;
       float ang = atan(vPos.y, vPos.x);
       float rays = pow(abs(cos(ang * 5.0 + uTime * 2.5)), 18.0) * (1.0 - smoothstep(0.2, 1.0, r)) * 0.45;
       float a = clamp(bloom + ripple + rays, 0.0, 1.0) * uLevel * (1.0 - smoothstep(0.92, 1.0, r));
       if (a < 0.01) discard;
-      vec3 gold = vec3(1.0, 0.84, 0.0);
-      vec3 col = mix(gold, vec3(1.0, 0.98, 0.9), exp(-r * r * 9.0));
-      col = mix(col, vec3(0.0, 0.94, 1.0), ripple * 0.6);
+      // Overdrive = the player's own power: electric azure -> ice cyan (never gold)
+      vec3 azure = vec3(0.0, 0.62, 1.0);
+      vec3 col = mix(azure, vec3(0.55, 0.95, 1.0), exp(-r * r * 6.0));
+      col = mix(col, vec3(0.85, 1.0, 1.0), ripple * 0.6);
       gl_FragColor = vec4(col, a);
     }
   `,
@@ -456,12 +459,15 @@ const muzzleGeo = new THREE.PlaneGeometry(1, 1);
 // --- ACCENT COLOURS (never applied to the hull) ---
 const COL_IDLE_RETICLE = new THREE.Color(ID_HALO);
 const COL_REPAIR_PANEL = new THREE.Color(PALETTE.GREEN.PRIMARY);
-const COL_HEAL_SELF = new THREE.Color(PALETTE.YELLOW.GOLD);
-const COL_REBOOT = new THREE.Color('#FFB000');
+// Round 4 colour grammar: beneficial = green family (no gold / amber on the ship)
+const COL_HEAL_SELF = new THREE.Color(PALETTE.OVERCLOCK.GREEN_WHITE);
+const COL_REBOOT = new THREE.Color(PALETTE.GREEN.PRIMARY);
 const COL_PANEL_REBOOT = new THREE.Color(PALETTE.GREEN.GLOW);
 const COL_DEAD = new THREE.Color(PALETTE.DAMAGE.RED);
 const COL_OVERDRIVE_CYAN = new THREE.Color(ID_HALO);
-const COL_OVERDRIVE_GOLD = new THREE.Color('#FFD700');
+// Overdrive = the player's own power: blazing ice white-cyan + electric azure (never gold)
+const COL_OVERDRIVE_HOT = new THREE.Color(PALETTE.OVERDRIVE.CORE);
+const COL_OVERDRIVE_DEEP = new THREE.Color(PALETTE.OVERDRIVE.DEEP);
 const COL_THRUST_CYAN = new THREE.Color(ID_HALO);
 const COL_THRUST_WHITE = new THREE.Color(ID_CORE);
 
@@ -478,8 +484,8 @@ const COL_WHITE = new THREE.Color('#FFFFFF');
 const GHOST_INDICES = Array.from({ length: GHOST_COUNT }, (_, i) => i);
 const GHOST_DASH_FILL = new THREE.Color(ID_HALO);
 const GHOST_DASH_EDGE = new THREE.Color(ID_CORE);
-const GHOST_OD_FILL = new THREE.Color('#FFD700');
-const GHOST_OD_EDGE = new THREE.Color('#FFF6C8');
+const GHOST_OD_FILL = new THREE.Color(PALETTE.OVERDRIVE.GLOW);
+const GHOST_OD_EDGE = new THREE.Color(PALETTE.OVERDRIVE.CORE);
 
 const findPlayer = (registry: ReturnType<typeof useGameContext>['registry']) => {
   for (const p of registry.getByTag(Tag.PLAYER)) {
@@ -518,7 +524,7 @@ export const PlayerActor = () => {
   const overdriveOuterRef = useRef<THREE.Mesh>(null);
   const overdriveTrackRef = useRef<THREE.Mesh>(null);
 
-  // World-space afterimages: dash blink ghosts (cyan) + overdrive trail ghosts (gold)
+  // World-space afterimages: dash blink ghosts (cyan) + overdrive trail ghosts (ice white-cyan)
   const ghostGroupRefs = useRef<(THREE.Group | null)[]>(GHOST_INDICES.map(() => null));
   const ghostFillMatRefs = useRef<(THREE.MeshBasicMaterial | null)[]>(GHOST_INDICES.map(() => null));
   const ghostEdgeMatRefs = useRef<(THREE.LineBasicMaterial | null)[]>(GHOST_INDICES.map(() => null));
@@ -702,24 +708,24 @@ export const PlayerActor = () => {
   const triggerOverdriveNova = (x: number, y: number) => {
     const ps = getParticles();
     if (ps) {
-      ps.spawnRing(x, y, '#FFF6C8', 4.0, 0.35, 0.14, RING_STYLE_FLASH);
-      ps.spawnRing(x, y, '#FFD700', 17.0, 1.6, 0.05, RING_STYLE_NOVA);
+      ps.spawnRing(x, y, PALETTE.OVERDRIVE.CORE, 4.0, 0.35, 0.14, RING_STYLE_FLASH);
+      ps.spawnRing(x, y, PALETTE.OVERDRIVE.DEEP, 17.0, 1.6, 0.05, RING_STYLE_NOVA);
       ps.spawnRing(x, y, ID_HALO, 12.0, 1.45, 0.06, RING_STYLE_NOVA, 0.14);
       ps.spawnRing(x, y, '#FFFFFF', 7.5, 1.1, 0.08, RING_STYLE_SHOCK, 0.3);
       for (let i = 0; i < 96; i++) {
         const a = (i / 96) * Math.PI * 2 + Math.random() * 0.06;
         const s = 18 + Math.random() * 30;
-        const c = i % 3 === 0 ? '#FFFFFF' : i % 3 === 1 ? '#FFD700' : ID_HALO;
+        const c = i % 3 === 0 ? '#FFFFFF' : i % 3 === 1 ? PALETTE.OVERDRIVE.DEEP : ID_HALO;
         ps.spawn(x, y, c, Math.cos(a) * s, Math.sin(a) * s, 0.45 + Math.random() * 0.5, 0.9 + Math.random() * 0.8, 1);
       }
       for (let i = 0; i < 36; i++) {
         const a = Math.random() * Math.PI * 2;
         const s = 3 + Math.random() * 9;
-        ps.spawn(x, y, i % 2 ? '#FFD700' : '#FFF6C8', Math.cos(a) * s, Math.sin(a) * s,
+        ps.spawn(x, y, i % 2 ? PALETTE.OVERDRIVE.GLOW : PALETTE.OVERDRIVE.CORE, Math.cos(a) * s, Math.sin(a) * s,
           0.9 + Math.random() * 0.9, 0.5 + Math.random() * 0.4, PARTICLE_SHAPE_EMBER);
       }
     }
-    events.emit(GameEvents.SHOCKWAVE, { x, y, radius: 24, color: '#FFD700', intensity: 1.6 });
+    events.emit(GameEvents.SHOCKWAVE, { x, y, radius: 24, color: PALETTE.OVERDRIVE.GLOW, intensity: 1.6 });
     events.emit(GameEvents.TRAUMA_ADDED, { amount: 0.55 });
   };
 
@@ -906,7 +912,10 @@ export const PlayerActor = () => {
     const isOverdrive = !isDeadVisual && (overdriveState > 0 || GameStream.get('OVERDRIVE_ACTIVE') > 0);
 
     const playerEntity = findPlayer(registry);
-    if (!playerEntity) return;
+    if (!playerEntity) {
+      WorldFX.setPlayer(0, 0, false);
+      return;
+    }
 
     const transform = playerEntity.getComponent<TransformData>(ComponentType.Transform);
     const renderTrans = playerEntity.getComponent<RenderTransform>(ComponentType.RenderTransform);
@@ -919,6 +928,8 @@ export const PlayerActor = () => {
     let moveSpeed = 0;
     if (transform) {
       containerRef.current.position.set(transform.x, transform.y, 0);
+      // Blooms / flares cap their glow around the living ship (the death shatter is exempt)
+      WorldFX.setPlayer(transform.x, transform.y, !isDeadVisual);
       lastPosRef.current.x = transform.x;
       lastPosRef.current.y = transform.y;
 
@@ -969,7 +980,7 @@ export const PlayerActor = () => {
           odPulseTimerRef.current -= dt;
           if (odPulseTimerRef.current <= 0) {
             odPulseTimerRef.current = 0.5;
-            getParticles()?.spawnRing(transform.x, transform.y, '#FFD700', 3.4, 0.5, 0.08, RING_STYLE_FLASH);
+            getParticles()?.spawnRing(transform.x, transform.y, PALETTE.OVERDRIVE.GLOW, 3.4, 0.5, 0.08, RING_STYLE_FLASH);
           }
         } else {
           odGhostTimerRef.current = 0;
@@ -1017,7 +1028,7 @@ export const PlayerActor = () => {
     }
     const thrustShift = 0.5 + 0.5 * Math.sin(time * 18.0);
     if (isOverdrive) {
-      thrusterColor.current.copy(COL_OVERDRIVE_GOLD).lerp(COL_THRUST_WHITE, thrustShift * 0.5);
+      thrusterColor.current.copy(COL_OVERDRIVE_DEEP).lerp(COL_OVERDRIVE_HOT, 0.35 + thrustShift * 0.35);
     } else {
       thrusterColor.current.copy(COL_THRUST_CYAN).lerp(COL_THRUST_WHITE, 0.2 + 0.35 * thrustShift);
     }
@@ -1049,7 +1060,7 @@ export const PlayerActor = () => {
       reticleOpacity = 0.8;
     } else {
       if (isOverdrive) {
-        reticleTarget = COL_OVERDRIVE_GOLD;
+        reticleTarget = COL_OVERDRIVE_HOT;
         reticleOpacity = 0.75;
       } else if (isDeadVisual) {
         reticleTarget = isReviving ? COL_REBOOT : COL_DEAD;
@@ -1080,7 +1091,7 @@ export const PlayerActor = () => {
     if (forkRef.current) {
       forkRef.current.rotation.z = shipHeadingRef.current;
       forkRef.current.visible = !isDeadVisual;
-      (forkRef.current.material as THREE.MeshBasicMaterial).color.copy(isOverdrive ? COL_OVERDRIVE_GOLD : COL_HULL);
+      (forkRef.current.material as THREE.MeshBasicMaterial).color.copy(isOverdrive ? COL_OVERDRIVE_HOT : COL_HULL);
     }
 
     // --- HULL: fixed white-cyan identity; hit = brief white flash; dead = dim flickering wreck ---
@@ -1137,7 +1148,7 @@ export const PlayerActor = () => {
     // --- SIGHTLINE ---
     if (sightlineRef.current) {
       sightlineRef.current.visible = !isDeadVisual;
-      materials.sightline.uniforms.uColor.value.copy(isOverdrive ? COL_OVERDRIVE_GOLD : COL_EDGE);
+      materials.sightline.uniforms.uColor.value.copy(isOverdrive ? COL_OVERDRIVE_HOT : COL_EDGE);
       materials.sightline.uniforms.uOpacity.value = isOverdrive ? 0.62 : tFire < 0.16 ? 0.58 : 0.46;
       materials.sightline.uniforms.uTime.value = time;
     }
@@ -1152,13 +1163,13 @@ export const PlayerActor = () => {
       muzzleRef.current.visible = level > 0.01;
       if (level > 0.01) {
         const heading = shipHeadingRef.current;
-        const tip = 1.12 * shipPulse;
+        const tip = 1.3 * shipPulse;
         muzzleRef.current.position.set(-Math.sin(heading) * tip, Math.cos(heading) * tip, 0.2);
         muzzleRef.current.rotation.z = heading;
         const grow = 0.8 + 0.4 * level;
         muzzleRef.current.scale.set(1.35 * grow, 2.3 * grow, 1);
         materials.muzzle.uniforms.uLevel.value = Math.min(1, level * 1.25);
-        (materials.muzzle.uniforms.uColor.value as THREE.Color).copy(isOverdrive ? COL_OVERDRIVE_GOLD : COL_EDGE);
+        (materials.muzzle.uniforms.uColor.value as THREE.Color).copy(isOverdrive ? COL_OVERDRIVE_HOT : COL_EDGE);
       }
     }
 
@@ -1198,7 +1209,7 @@ export const PlayerActor = () => {
         if (overdriveOuterRef.current) overdriveOuterRef.current.rotation.z = -time * 2.8;
         if (overdriveTrackRef.current) {
           const blend = 0.5 + 0.5 * Math.sin(time * 14.0);
-          trackColor.current.copy(COL_OVERDRIVE_CYAN).lerp(COL_OVERDRIVE_GOLD, blend);
+          trackColor.current.copy(COL_OVERDRIVE_CYAN).lerp(COL_OVERDRIVE_DEEP, blend);
           (overdriveTrackRef.current.material as THREE.MeshBasicMaterial).color.copy(trackColor.current);
         }
       }
@@ -1212,7 +1223,7 @@ export const PlayerActor = () => {
 
   return (
     <>
-      {/* World-space afterimages (dash = cyan, overdrive = gold) */}
+      {/* World-space afterimages (dash = cyan, overdrive = ice white-cyan) */}
       {GHOST_INDICES.map((idx) => (
         <group
           key={idx}
@@ -1324,7 +1335,7 @@ export const PlayerActor = () => {
         {/* i-frame hex shield bubble */}
         <mesh ref={shieldRef} geometry={unitDiscGeo} scale={1.5} position={[0, 0, 0.1]} renderOrder={RO_SHIELD} visible={false} material={materials.shield} />
 
-        {/* Overdrive counter-rotating chevron halo (gold / cyan accent) */}
+        {/* Overdrive counter-rotating chevron halo (ice white / azure accent) */}
         <group ref={overdriveGroupRef} visible={false} scale={1.18}>
           <mesh ref={overdriveInnerRef} geometry={overdriveInnerGeo} renderOrder={RO_OVERDRIVE_HALO}>
             <meshBasicMaterial color={ID_HALO} transparent opacity={0.92} depthWrite={false} depthTest={false} toneMapped={false} {...GLOW_BLENDING} />
@@ -1333,7 +1344,7 @@ export const PlayerActor = () => {
             <meshBasicMaterial color={ID_HALO} transparent opacity={0.78} depthWrite={false} depthTest={false} toneMapped={false} {...GLOW_BLENDING} />
           </mesh>
           <mesh ref={overdriveOuterRef} geometry={overdriveOuterGeo} renderOrder={RO_OVERDRIVE_HALO}>
-            <meshBasicMaterial color="#FFD700" transparent opacity={0.95} depthWrite={false} depthTest={false} toneMapped={false} {...GLOW_BLENDING} />
+            <meshBasicMaterial color={PALETTE.OVERDRIVE.CORE} transparent opacity={0.95} depthWrite={false} depthTest={false} toneMapped={false} {...GLOW_BLENDING} />
           </mesh>
         </group>
       </group>

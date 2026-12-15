@@ -21,9 +21,9 @@ export const LOG_DATA: BootLogLine[] = [
   { text: "> CONNECTED TO LATENT_SPACE.", color: "text-primary-green-light", speed: 11, hasDots: false, detail: "uplink 0x7F3A::latent // 12.4 Tb/s // jitter 0.2ms", detailColor: "text-primary-green-dim" },
   { text: "> MOUNT MESOELFY_CORE", color: "text-primary-green-light", speed: 13, hasDots: true, blinkCycles: 1, detail: "/dev/core0 mounted rw // 5 panels // 1 arena .... OK", detailColor: "text-primary-green-dim" },
   { text: "> ⚠ UNSAFE CONNECTION DETECTED ⚠", color: "text-[#FF3B30]", speed: 11, hasDots: false, detail: `sentinel trace active // ${BOOT_ICE_NODE_COUNT} hostile ICE nodes on bus`, detailColor: "text-[#FF3B30]/80" },
-  { text: "> BYPASSING SENTINEL_NODES", color: "text-[#FFB000]", speed: 13, hasDots: true, detail: "injecting payload 0xDEADC0DE // spoofing handshake", detailColor: "text-[#FFB000]/80" },
+  { text: "> BYPASSING SENTINEL_NODES", color: "text-[#FF9F1A]", speed: 13, hasDots: true, detail: "injecting payload 0xDEADC0DE // spoofing handshake", detailColor: "text-[#FF9F1A]/80" },
   { text: "> DECRYPTED.", color: "text-primary-green-light", speed: 11, hasDots: false, detail: `aes-xts keys rotated // ${BOOT_ICE_NODE_COUNT}/${BOOT_ICE_NODE_COUNT} ICE nodes neutralized . OK`, detailColor: "text-primary-green-dim" },
-  { text: "> ⚠ PROCEED WITH CAUTION ⚠", color: "text-alert-yellow", speed: 11, hasDots: false, detail: "arena hostile // press [ENTER] to initialize system", detailColor: "text-alert-yellow/80" },
+  { text: "> ⚠ PROCEED WITH CAUTION ⚠", color: "text-white", speed: 11, hasDots: false, detail: "arena hostile // press [ENTER] to initialize system", detailColor: "text-[#FFB4AC]" },
 ];
 
 export const BOOT_LINE_COUNT = LOG_DATA.length;

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { InstancedActor } from './InstancedActor';
 import { AssetService } from '@/ui/sim/assets/AssetService';
+import { PROJECTILE_BOSS_HOLLOW } from '@/ui/sim/assets/AssetCatalog';
 import { Tag } from '@/engine/ecs/types';
 import { WEAPONS } from '@/engine/config/defs/Weapons';
 import { WeaponIDs } from '@/engine/config/Identifiers';
@@ -36,7 +37,8 @@ export const ProjectileActor = () => {
           geoKey: `GEO_${def.id}${suffix}`,
           // The renderKey MUST match what Spawner/RenderSystem uses to pack the buffer.
           renderKey: `GEO_${def.id}|${matKey}`,
-          matKey: matKey
+          // Destructible boss orbs draw with their own hollow-ring material (same render key)
+          matKey: def.id === WeaponIDs.BOSS_ORB ? PROJECTILE_BOSS_HOLLOW : matKey
       };
   }), [suffix]);
 

@@ -1,10 +1,12 @@
 import { memo, useMemo } from 'react';
-import { HUD_COLORS } from '@/ui/config/HudColors';
 
 type CrackLevel = 0 | 1 | 2;
 
+/** Neutral glass white (never red: red jagged lines read as lightning / tethers). */
+const HAIRLINE = '#EAF2F4';
+
 interface PanelCracksProps {
-  /** 0 = intact, 1 = damaged (hairlines), 2 = critical (red fractures + glitch) */
+  /** 0 = intact, 1 = damaged (a couple of hairlines), 2 = critical (a few more faint hairlines) */
   level: CrackLevel;
   /** Stable per-panel seed so every panel cracks differently but deterministically. */
   seed: number;
@@ -67,8 +69,12 @@ const buildCrack = (rand: () => number, ax: number, ay: number, angleDeg: number
 };
 
 /**
- * Procedural border fractures for a hurt panel. Pure SVG (no assets), drawn above the (dimmed)
- * body content but below the title bar, with non-scaling strokes so they stay crisp at any size.
+ * Procedural glass hairlines for a hurt panel. Pure SVG (no assets), drawn above the body content
+ * but below the title bar, with non-scaling strokes so they stay crisp at any size.
+ *
+ * Round 4 grammar: cracks are SUBTLE WHITE hairlines only. Red jagged fractures read as
+ * lightning / tethers in the arena, so "critical" is carried by the red border pulse + header
+ * chip instead; level 2 only adds a few more (still faint, still white) hairlines.
  */
 export const PanelCracks = memo(({ level, seed, headerOffset = 41 }: PanelCracksProps) => {
   const { hairlines, fractures } = useMemo(() => {
@@ -79,16 +85,17 @@ export const PanelCracks = memo(({ level, seed, headerOffset = 41 }: PanelCracks
       const [ax, ay, ang] = ANCHORS[(i + seed) % ANCHORS.length];
       const jitter = (rand() - 0.5) * 10;
       const isHair = i < 2;
-      const len = isHair ? 14 + rand() * 8 : 18 + rand() * 22;
+      const len = isHair ? 12 + rand() * 7 : 10 + rand() * 12;
       const paths = buildCrack(rand, Math.max(0, Math.min(100, ax + (ay === 100 || ay === 4 ? jitter : 0))), Math.max(4, Math.min(100, ay + (ax === 0 || ax === 100 ? jitter : 0))), ang, len);
       if (isHair) hair.push(...paths);
       else frac.push(...paths);
     }
-    return { hairlines: hair, fractures: frac.slice(0, 9) };
+    return { hairlines: hair, fractures: frac.slice(0, 4) };
   }, [seed]);
 
   if (level === 0) return null;
   const critical = level === 2;
+  const paths = critical ? hairlines.concat(fractures) : hairlines;
 
   return (
     <div
@@ -97,46 +104,20 @@ export const PanelCracks = memo(({ level, seed, headerOffset = 41 }: PanelCracks
       style={{ top: headerOffset }}
       data-crack-level={level}
     >
-      <svg
-        className={critical ? 'absolute inset-0 w-full h-full meso-crack-flicker' : 'absolute inset-0 w-full h-full'}
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-      >
-        {critical && (
-          <g stroke={HUD_COLORS.CRITICAL} strokeOpacity={0.7} strokeWidth={7} fill="none" strokeLinecap="round" strokeLinejoin="round">
-            {hairlines.concat(fractures).map((d, i) => (
-              <path key={`g${i}`} d={d} vectorEffect="non-scaling-stroke" />
-            ))}
-          </g>
-        )}
+      <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
         <g
-          stroke={critical ? '#FFE3DE' : 'rgba(255,248,220,0.55)'}
-          strokeWidth={critical ? 2.4 : 1.1}
+          stroke={HAIRLINE}
+          strokeOpacity={critical ? 0.42 : 0.3}
+          strokeWidth={critical ? 1.1 : 0.9}
           fill="none"
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          {(critical ? hairlines.concat(fractures) : hairlines).map((d, i) => (
+          {paths.map((d, i) => (
             <path key={`c${i}`} d={d} vectorEffect="non-scaling-stroke" />
           ))}
         </g>
       </svg>
-      {critical && (
-        <>
-          {/* Glitch slices that jump around the failing panel */}
-          <div
-            className="absolute inset-x-0 h-[7px] meso-panel-glitch-slice"
-            style={{
-              background: `linear-gradient(90deg, transparent 0%, ${HUD_COLORS.CRITICAL}66 18%, rgba(255,255,255,0.35) 46%, ${HUD_COLORS.CRITICAL}55 70%, transparent 100%)`,
-              mixBlendMode: 'screen',
-            }}
-          />
-          <div
-            className="absolute inset-x-0 h-[3px] meso-panel-glitch-slice-b"
-            style={{ background: `linear-gradient(90deg, transparent, ${HUD_COLORS.CRITICAL}88 30%, transparent 75%)` }}
-          />
-        </>
-      )}
     </div>
   );
 });

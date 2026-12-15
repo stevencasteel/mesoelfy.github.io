@@ -11,7 +11,8 @@ import { useGameStream } from '@/ui/hooks/useGameStream';
 import { StreamKey } from '@/engine/state/GameStream';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { PANEL_BUFF_META } from '@/engine/systems/PanelBuffSystem';
-import { getPanelHealthTier } from '@/ui/config/HudColors';
+import { HAZARD_STRIPES, floorPct, getPanelHealthTier } from '@/ui/config/HudColors';
+import { PANEL_HEADER_ATTR } from '@/ui/hooks/useHeaderOcclusionMask';
 
 interface IntelligentHeaderProps {
   title: string;
@@ -112,8 +113,9 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
   const buffMeta = gameId ? PANEL_BUFF_META[gameId as PanelId] : undefined;
 
   // Precedence: failure > hijacked > offline/rebooting > OVERCLOCKED > healing > critical > damaged > secure.
-  // Overclock always wins over [HEALING...] so a gold panel can never read as "being repaired".
-  // Colour grammar: hijack = amber, overclock = gold, damage/critical = red, player repair = cyan.
+  // Overclock always wins over [HEALING...] so an overclocked panel can never read as "being repaired".
+  // Colour grammar: hijack = orange + hazard stripes, overclock = green-white + ⚡,
+  // damage = coral -> critical red, player repair = cyan. No yellow / gold.
   let mainColor = "text-primary-green-light";
   let statusText = "SECURE";
   
@@ -121,7 +123,7 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
       mainColor = "text-critical-red";
       statusText = "SYSTEM_FAILURE";
   } else if (isHijacked) {
-      mainColor = "text-[#FFB000]";
+      mainColor = "text-hijack-amber";
       statusText = "HIJACKED";
   } else if (isDestroyed) {
       if (isInteracting) {
@@ -132,7 +134,7 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
           statusText = "OFFLINE";
       }
   } else if (isOverclocked) {
-      mainColor = "text-[#FFD700]";
+      mainColor = "text-overclock-green";
       statusText = "OVERCLOCKED";
   } else if (isInteracting && isDamaged) {
       mainColor = "text-[#7FF8FF]";
@@ -141,29 +143,29 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
       mainColor = "text-critical-red";
       statusText = "CRITICAL";
   } else if (isTierDamaged) {
-      mainColor = "text-alert-yellow"; 
+      mainColor = "text-damage-coral";
       statusText = "DAMAGED";
   }
 
   return (
-    <div className={clsx(
+    <div {...{ [PANEL_HEADER_ATTR]: '' }} className={clsx(
         // z-[45]: title bar sits above the panel's hijack/overclock glow layers (z-40) so its text
         // keeps full contrast; hazard stripes / corner brackets (z-50) still frame it.
         "meso-panel-header relative flex flex-col border-b transition-colors duration-300 shrink-0 z-[45]",
         isGameOver ? "bg-[#1A0503] border-critical-red/50" :
-        isHijacked ? "bg-[#241800] border-[#FFB000]/70" :
+        isHijacked ? "bg-[#261300] border-hijack-amber/70" :
         isDestroyed ? (isInteracting ? "bg-[#03171A] border-[#00F0FF]/50" : "bg-[#1A0503] border-critical-red/50") :
-        isOverclocked ? "bg-gradient-to-r from-[#3D3000] via-[#1F1A00] to-[#3D3000] border-[#FFD700]" :
+        isOverclocked ? "bg-gradient-to-r from-[#183A0C] via-[#0B1F06] to-[#183A0C] border-overclock-green" :
         (isInteracting && isDamaged) ? "bg-[#03171A] border-[#00F0FF]/45" :
         isTierCritical ? "bg-[#1A0503] border-critical-red/50" :
-        isTierDamaged ? "bg-[#151405] border-alert-yellow/40" : 
+        isTierDamaged ? "bg-[#160806] border-damage-coral/40" : 
         "bg-[#060C05] border-primary-green-dim/30"
     )}>
         {isOverclocked && !isGameOver && !isHijacked && !isDestroyed && (
             <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none">
                 <div
                     className="absolute inset-y-0 left-0 w-1/4 meso-overclock-sheen"
-                    style={{ background: 'linear-gradient(90deg, transparent, rgba(255,240,170,0.35) 50%, transparent)' }}
+                    style={{ background: 'linear-gradient(90deg, transparent, rgba(220,255,196,0.32) 50%, transparent)' }}
                 />
             </div>
         )}
@@ -179,9 +181,10 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
                 {!isGameOver && isHijacked && (
                     <span
                         role="status"
-                        className="inline-flex items-center px-2 py-[3px] rounded-sm bg-[#FFB000] border border-[#FFE08A] text-black text-[13px] leading-none font-tech font-extrabold tracking-wide uppercase whitespace-nowrap shadow-[0_0_14px_rgba(255,176,0,0.85)]"
+                        className="inline-flex items-stretch rounded-sm overflow-hidden border border-[#FFC37A] text-[13px] leading-none font-tech font-extrabold tracking-wide uppercase whitespace-nowrap shadow-[0_0_12px_rgba(255,159,26,0.75)]"
                     >
-                        ⚠ DRAINING
+                        <span aria-hidden="true" className="w-[12px] shrink-0 meso-hazard-march" style={{ backgroundImage: HAZARD_STRIPES(1, 4) }} />
+                        <span className="px-1.5 py-[3px] bg-hijack-amber text-black">⚠ DRAINING</span>
                     </span>
                 )}
 
@@ -189,14 +192,26 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
                     <span
                         role="status"
                         title={buffMeta ? `Overclock active: ${buffMeta.overclockLabel}` : 'Overclock active'}
-                        className="inline-flex items-center gap-1 px-2 py-[3px] rounded-sm bg-[#FFD700] border border-[#FFF2A8] text-black text-[13px] leading-none font-tech font-extrabold tracking-wide uppercase whitespace-nowrap shadow-[0_0_14px_rgba(255,215,0,0.85)]"
+                        className="relative inline-flex items-center gap-1 px-2 py-[3px] rounded-sm overflow-hidden bg-overclock-green border border-white text-black text-[13px] leading-none font-tech font-extrabold tracking-wide uppercase whitespace-nowrap shadow-[0_0_14px_rgba(200,255,158,0.85)]"
                     >
-                        <Zap size={12} className="fill-black shrink-0" aria-hidden="true" />
-                        {buffMeta ? buffMeta.overclockLabel : 'OVERCLOCKED'}
+                        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1/2 meso-overclock-sheen pointer-events-none" style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.75) 50%, transparent)' }} />
+                        <Zap size={12} className="relative fill-black shrink-0" aria-hidden="true" />
+                        <span className="relative">{buffMeta ? buffMeta.overclockLabel : 'OVERCLOCKED'}</span>
                     </span>
                 )}
 
-                {!isGameOver && !isHijacked && !isDestroyed && !isOverclocked && buffMeta && (
+                {!isGameOver && !isHijacked && !isDestroyed && !isOverclocked && isTierCritical && (
+                    // Critical = red border pulse + this chip (no red crack lines)
+                    <span
+                        role="status"
+                        className="inline-flex items-center gap-1 px-2 py-[3px] rounded-sm bg-critical-red border border-[#FFB3AD] text-white text-[13px] leading-none font-tech font-extrabold tracking-wide uppercase whitespace-nowrap shadow-[0_0_12px_rgba(255,59,48,0.8)]"
+                    >
+                        <AlertTriangle size={12} className="shrink-0" aria-hidden="true" />
+                        <span className="tabular-nums">HP {floorPct(health, maxHealth)}%</span>
+                    </span>
+                )}
+
+                {!isGameOver && !isHijacked && !isDestroyed && !isOverclocked && !isTierCritical && buffMeta && (
                     // Positive passive bonus: an "up" badge, never a "BUFF -25%" that reads like a debuff
                     <span
                         title={`Online passive bonus: ${buffMeta.passiveTag} | Full repair overclock: ${buffMeta.overclockLabel}`}
@@ -213,7 +228,7 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
                         {isGameOver ? (
                             <motion.div key="gameover" initial={{ scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} className="text-critical-red drop-shadow-[0_0_8px_currentColor]"><Skull size={16} /></motion.div>
                         ) : isHijacked ? (
-                            <motion.div key="hijacked" initial={{ scale: 0 }} animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 0.7, repeat: Infinity }} className="text-[#FFB000] drop-shadow-[0_0_8px_#FFB000]"><AlertTriangle size={15} /></motion.div>
+                            <motion.div key="hijacked" initial={{ scale: 0 }} animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 0.7, repeat: Infinity }} className="text-hijack-amber drop-shadow-[0_0_8px_#FF9F1A]"><AlertTriangle size={15} /></motion.div>
                         ) : isDestroyed ? (
                             isInteracting ? (
                                 <motion.div key="rebooting" initial={{ scale: 0 }} animate={{ scale: 1 }} className="w-4 h-4 bg-[#00F0FF] rounded-full flex items-center justify-center shadow-[0_0_10px_#00F0FF]">
@@ -223,7 +238,7 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
                                 <motion.div key="destroyed" initial={{ scale: 0 }} animate={{ scale: 1 }} className="w-4 h-4 border border-critical-red rounded-full flex items-center justify-center opacity-90"><Power size={10} className="text-critical-red" /></motion.div>
                             )
                         ) : isOverclocked ? (
-                            <motion.div key="overclocked" initial={{ scale: 0 }} animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 0.9, repeat: Infinity }} className="w-4 h-4 bg-[#FFD700] rounded-full flex items-center justify-center shadow-[0_0_10px_#FFD700]">
+                            <motion.div key="overclocked" initial={{ scale: 0 }} animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 0.9, repeat: Infinity }} className="w-4 h-4 bg-overclock-green rounded-full flex items-center justify-center shadow-[0_0_10px_#C8FF9E]">
                                 <Zap size={10} className="text-black fill-current" />
                             </motion.div>
                         ) : isInteracting && isDamaged ? (
@@ -233,7 +248,7 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
                         ) : isTierCritical ? (
                             <motion.div key="critical" initial={{ scale: 0 }} animate={{ scale: [1, 1.2, 1] }} transition={{ duration: 0.55, repeat: Infinity }} className="text-critical-red drop-shadow-[0_0_8px_#FF3B30]"><AlertTriangle size={16} /></motion.div>
                         ) : isTierDamaged ? (
-                            <motion.div key="damaged" initial={{ opacity: 1, scale: 1 }} animate={{ x: [-2, 2, -2, 2, -2, 2, 0, 0, 0, 0, 0, 0, 0], filter: ['drop-shadow(0 0 0px rgba(234,231,71,0))', 'drop-shadow(0 0 8px rgba(234,231,71,1))', 'drop-shadow(0 0 0px rgba(234,231,71,0))'] }} transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }} className="text-alert-yellow"><AlertTriangle size={16} /></motion.div>
+                            <motion.div key="damaged" initial={{ opacity: 1, scale: 1 }} animate={{ x: [-2, 2, -2, 2, -2, 2, 0, 0, 0, 0, 0, 0, 0], filter: ['drop-shadow(0 0 0px rgba(255,127,110,0))', 'drop-shadow(0 0 8px rgba(255,127,110,1))', 'drop-shadow(0 0 0px rgba(255,127,110,0))'] }} transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }} className="text-damage-coral"><AlertTriangle size={16} /></motion.div>
                         ) : showOptimal ? (
                             <motion.div key="optimal" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0, opacity: 0 }} className="w-4 h-4 bg-primary-green rounded-full flex items-center justify-center shadow-[0_0_5px_currentColor]"><Check size={10} className="text-black stroke-[3px]" /></motion.div>
                         ) : null}
@@ -247,14 +262,14 @@ export const IntelligentHeader = ({ title, health, maxHealth = 100, isDestroyed,
                     ref={barRef}
                     className={clsx(
                         "h-full transition-[width] duration-150 ease-out",
-                        isHijacked ? "bg-[#FFB000] animate-pulse shadow-[0_0_10px_#FFB000]" :
+                        isHijacked ? "bg-hijack-amber animate-pulse shadow-[0_0_10px_#FF9F1A]" :
                         (isDestroyed && isInteracting) ? "bg-[#00F0FF] shadow-[0_0_10px_#00F0FF]" :
                         (isDestroyed && health > 0) ? "bg-[#00C8E0] opacity-60" : 
                         isDestroyed ? "bg-transparent" : 
-                        isOverclocked ? "bg-gradient-to-r from-[#FFD700] via-[#FFF2A8] to-[#FFD700] shadow-[0_0_10px_#FFD700]" :
+                        isOverclocked ? "bg-gradient-to-r from-[#8CFF4F] via-[#F0FFE4] to-[#8CFF4F] shadow-[0_0_10px_#C8FF9E]" :
                         (isInteracting && isDamaged) ? "bg-[#00F0FF]" :
                         isTierCritical ? "bg-critical-red shadow-[0_0_8px_#FF3B30]" :
-                        isTierDamaged ? "bg-alert-yellow" : 
+                        isTierDamaged ? "bg-damage-coral" : 
                         "bg-primary-green"
                     )}
                 />

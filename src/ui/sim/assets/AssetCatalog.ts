@@ -22,6 +22,9 @@ import { PALETTE } from '@/engine/config/Palette';
 
 let isRegistered = false;
 
+/** Render-side material for the destructible BOSS_ORB (its ECS render key keeps MAT_PROJECTILE_HUNTER). */
+export const PROJECTILE_BOSS_HOLLOW = 'MAT_PROJECTILE_BOSS_HOLLOW';
+
 // Hostile projectile rim colours. COLOR GRAMMAR: enemy bullets are the ONLY hot-pink /
 // magenta things on screen (white core + #FF2D8A / #FF3BD4 rim).
 const HOSTILE_RED = PALETTE.BULLET.RIM;
@@ -76,7 +79,11 @@ export const registerAllAssets = () => {
   );
   
   AssetService.registerGenerator(MATERIAL_IDS.PARTICLE, () => {
-    const mat = MaterialFactory.create(MATERIAL_IDS.PARTICLE, ShaderLib.presets.particle);
+    const mat = MaterialFactory.create(MATERIAL_IDS.PARTICLE, {
+      ...ShaderLib.presets.particle,
+      // (x, y, active) of the player ship: blooms are capped around it (ParticleActor updates it)
+      uniforms: { uPlayer: { value: new THREE.Vector3(0, 0, 0) } }
+    });
     applyGlowBlending(mat);
     // Sparks & debris always composite above bodies (Geometry Wars style)
     mat.depthTest = false;
@@ -102,7 +109,7 @@ export const registerAllAssets = () => {
   });
 
   // Hostile faction: one shared bullet language for enemy + boss projectiles
-  const createHostileOrb = (id: string, rimHex: string, solid: boolean) => () => {
+  const createHostileOrb = (id: string, rimHex: string, solid: boolean, hollow = false) => () => {
       const mat = MaterialFactory.create(id, {
           ...ShaderLib.presets.hostile_orb,
           transparent: true,
@@ -111,7 +118,8 @@ export const registerAllAssets = () => {
           uniforms: {
               uRimColor: { value: setDisplayColor(new THREE.Color(), rimHex) },
               uSolid: { value: solid ? 1.0 : 0.0 },
-              uQuadScale: { value: solid ? 1.75 : 1.85 }
+              uHollow: { value: hollow ? 1.0 : 0.0 },
+              uQuadScale: { value: solid ? 1.75 : hollow ? 1.95 : 1.85 }
           }
       });
       applyPremultipliedOver(mat);
@@ -122,7 +130,10 @@ export const registerAllAssets = () => {
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_ENEMY, createHostileOrb(MATERIAL_IDS.PROJECTILE_ENEMY, HOSTILE_RED, false));
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_HUNTER, createHostileOrb(MATERIAL_IDS.PROJECTILE_HUNTER, HOSTILE_MAGENTA, false));
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_LEECH, createHostileOrb(MATERIAL_IDS.PROJECTILE_LEECH, HOSTILE_RED, false));
-  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, createHostileOrb(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, HOSTILE_RED, true));
+  // NieR split (Round 4): BOSS_ORB_SOLID = indestructible solid magenta orb + dark rim + shell;
+  // BOSS_ORB = DESTRUCTIBLE hollow pink ring + white centre dot (ProjectileActor maps it here)
+  AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, createHostileOrb(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, HOSTILE_MAGENTA, true));
+  AssetService.registerGenerator(PROJECTILE_BOSS_HOLLOW, createHostileOrb(PROJECTILE_BOSS_HOLLOW, HOSTILE_RED, false, true));
 
   // 2. Static Geometries
   AssetService.registerGenerator(GEOMETRY_IDS.PLAYER, () => new THREE.BoxGeometry(1, 1, 1));

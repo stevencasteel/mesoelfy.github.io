@@ -42,6 +42,21 @@ class WorldFXService {
   private bossSeenFrame = 0;
   private frame = 0;
 
+  /**
+   * Player ship pose (game world units), published every render frame by the PlayerActor.
+   * Additive blooms / flares / flash rings read it to cap their glow near the ship
+   * (nothing may cover the player identity).
+   */
+  public playerActive = 0;
+  public playerX = 0;
+  public playerY = 0;
+
+  /**
+   * Live hostile entity count (enemies + hostile projectiles) from the last render sweep.
+   * The floor grid / distortion layer dim + desaturate as the arena fills, so entities stay on top.
+   */
+  public hostileCount = 0;
+
   public advance(dt: number) {
     if (dt > 0 && Number.isFinite(dt)) this.simTime += Math.min(dt, 0.25);
   }
@@ -111,10 +126,17 @@ class WorldFXService {
     if (this.bossSeenFrame !== this.frame) this.bossActive = 0;
   }
 
+  public setPlayer(x: number, y: number, active: boolean) {
+    this.playerX = x;
+    this.playerY = y;
+    this.playerActive = active ? 1 : 0;
+  }
+
   public reset() {
     this.impStart.fill(-1000);
     this.bossActive = 0;
     this.cursor = 0;
+    this.hostileCount = 0;
   }
 }
 

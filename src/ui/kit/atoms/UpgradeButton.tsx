@@ -4,19 +4,17 @@ import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { memo } from 'react';
 import { motion } from 'framer-motion';
 
-// Literal class strings (Tailwind JIT). No pink/violet entries: that hue family is reserved for
-// enemy bullets in-game. 'bg-[#5B8CFF]' is the SNIFFER module blue.
+// Literal class strings (Tailwind JIT). No pink/violet entries (enemy bullets) and no yellow/gold
+// (the mitosis enemy's body). 'bg-[#5B8CFF]' is the SNIFFER module blue.
 const HOVER_BG_CLASSES: Record<string, string> = {
   'bg-primary-green': 'hover:bg-primary-green',
   'bg-[#5B8CFF]': 'hover:bg-[#5B8CFF]',
-  'bg-alert-yellow': 'hover:bg-alert-yellow',
   'bg-service-cyan': 'hover:bg-service-cyan',
 };
 
 const TEXT_CLASSES: Record<string, string> = {
-  'bg-primary-green': 'text-primary-green',
+  'bg-primary-green': 'text-primary-green-light',
   'bg-[#5B8CFF]': 'text-[#8FB0FF]',
-  'bg-alert-yellow': 'text-alert-yellow',
   'bg-service-cyan': 'text-service-cyan',
 };
 
@@ -67,7 +65,7 @@ export const UpgradeButton = memo(({
           ? "border-white/5 cursor-default bg-white/5"
           : canAfford
             ? clsx("cursor-pointer border-white/10 hover:text-black", hoverBgClass)
-            : "cursor-not-allowed border-white/10 bg-black/30 text-gray-500"
+            : "cursor-not-allowed border-white/10 bg-black/40 text-gray-400"
       )}
     >
       {/* Background Slide Effect */}

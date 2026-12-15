@@ -215,25 +215,75 @@ body {
 .meso-panel-glitch-slice-b { top: 61%; opacity: 0; animation: meso-panel-glitch-slice 3.1s steps(1, end) infinite reverse; }
 
 /* ------------------------------------------------------------------
-   COMBAT GROUND LAYER
+   COMBAT GROUND LAYER (Round 4: scrim, not filter)
    While combat is live (<html data-meso-combat="live">, set by
-   CombatGroundLayer) every GlassPanel BODY drops to ~35% brightness and
-   loses most of its saturation, so ships, enemies and bullets pop over
-   portraits and dense text. Title bars / state chips are outside the
-   body and stay fully lit. Hovering a title bar or keyboard focus inside
-   a panel restores that panel. Pure CSS: no per-frame JS.
+   CombatGroundLayer) every GlassPanel BODY gets a dark scrim (~64%
+   black) drawn OVER its content, so ships, enemies and bullets pop over
+   portraits and dense text. A filter could not be escaped by children;
+   the scrim can: GlassPanel cuts holes in it (CSS mask, recomputed only
+   on layout changes) wherever the body holds [data-combat-exempt]
+   readouts (pilot HP, upgrade points, upgrade rows), so those stay at
+   full brightness. Title bars / state chips sit outside the body.
+   Hovering a title bar or keyboard focus inside a panel lifts its scrim.
    ------------------------------------------------------------------ */
-.meso-panel-body {
-  transition: filter 260ms ease-out;
+.meso-combat-scrim {
+  position: absolute;
+  inset: 0;
+  /* Above every z-layer the panel content uses (the body is its own stacking context, so this
+     never climbs over the title bar, frame or state chrome) */
+  z-index: 500;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.64);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 260ms ease-out, visibility 0s linear 260ms;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
 }
 
-html[data-meso-combat='live'] .meso-panel-body[data-dim='1'] {
-  filter: brightness(0.36) saturate(0.4);
+html[data-meso-combat='live'] .meso-panel-body[data-dim='1'] > .meso-combat-scrim {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 260ms ease-out, visibility 0s;
 }
 
-html[data-meso-combat='live'] .meso-panel-header:hover ~ .meso-panel-content > .meso-panel-body[data-dim='1'],
-html[data-meso-combat='live'] .meso-panel-body[data-dim='1']:has(:focus-visible) {
-  filter: none;
+html[data-meso-combat='live'] .meso-panel-header:hover ~ .meso-panel-content > .meso-panel-body[data-dim='1'] > .meso-combat-scrim,
+html[data-meso-combat='live'] .meso-panel-body[data-dim='1']:has(:focus-visible) > .meso-combat-scrim {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------------------
+   PANEL STATE CHROME (Round 4 colour grammar)
+   critical  = red border pulse (+ the header chip), no red crack lines
+   hijack    = orange #FF9F1A + marching diagonal hazard stripes
+   overclock = green-white #C8FF9E + ⚡ + sweep
+   ------------------------------------------------------------------ */
+@keyframes meso-critical-pulse {
+  0%, 100% { box-shadow: 0 0 6px rgba(255, 59, 48, 0.35), inset 0 0 10px rgba(255, 59, 48, 0.12); border-color: rgba(255, 59, 48, 0.55); }
+  50% { box-shadow: 0 0 20px rgba(255, 59, 48, 0.85), inset 0 0 22px rgba(255, 59, 48, 0.3); border-color: rgba(255, 59, 48, 1); }
+}
+
+@keyframes meso-hazard-march {
+  0% { background-position: 0 0; }
+  100% { background-position: 17px 0; }
+}
+
+@keyframes meso-overclock-glow {
+  0%, 100% { box-shadow: 0 0 14px rgba(200, 255, 158, 0.55), inset 0 0 22px rgba(200, 255, 158, 0.16); }
+  50% { box-shadow: 0 0 26px rgba(200, 255, 158, 0.9), inset 0 0 30px rgba(200, 255, 158, 0.28); }
+}
+
+.meso-critical-pulse { animation: meso-critical-pulse 0.9s ease-in-out infinite; }
+.meso-hazard-march { animation: meso-hazard-march 0.9s linear infinite; }
+.meso-overclock-glow { animation: meso-overclock-glow 1.4s ease-in-out infinite; }
+
+/* Critical-line footer / chip: bright, steady, legible over the darkest climax frame */
+.meso-crit-text {
+  color: #FFE7E4;
+  text-shadow: 0 0 6px rgba(255, 59, 48, 0.95), 0 0 14px rgba(255, 59, 48, 0.6), 0 1px 2px #000;
 }
 
 .meso-scanline-roll {
@@ -415,8 +465,17 @@ body > div[data-nextjs-dialog-overlay],
   .meso-target-ping,
   .meso-crack-flicker,
   .meso-meltdown-pulse,
-  .meso-meltdown-breathe {
+  .meso-meltdown-breathe,
+  .meso-hazard-march,
+  .meso-overclock-glow {
     animation: none !important;
+  }
+
+  /* Critical keeps its (static) red frame without the pulse */
+  .meso-critical-pulse {
+    animation: none !important;
+    border-color: #FF3B30 !important;
+    box-shadow: 0 0 14px rgba(255, 59, 48, 0.6), inset 0 0 16px rgba(255, 59, 48, 0.2) !important;
   }
 
   /* Phase-III interference: keep the steady state, drop the motion */

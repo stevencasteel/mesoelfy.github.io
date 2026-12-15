@@ -114,7 +114,7 @@ export const OverdriveOverlay: React.FC = () => {
         edgeFlashRef.current.style.opacity = String((reduced ? 0.35 : 0.9) * k * k);
       }
 
-      // Shockwave ring 1: white-gold, 0 -> 1.6s
+      // Shockwave ring 1: white-cyan, 0 -> 1.6s
       if (ring1Ref.current) {
         const t = clamp01(e / 1.6);
         const s = 0.03 + 0.97 * easeOutCubic(t);
@@ -208,9 +208,9 @@ export const OverdriveOverlay: React.FC = () => {
             className="absolute inset-0 meso-overdrive-edge"
             style={{
               background:
-                'radial-gradient(ellipse 88% 84% at 50% 52%, transparent 0%, transparent 62%, rgba(0,240,255,0.07) 80%, rgba(255,215,0,0.3) 100%)',
+                'radial-gradient(ellipse 88% 84% at 50% 52%, transparent 0%, transparent 62%, rgba(0,240,255,0.08) 80%, rgba(0,240,255,0.26) 100%)',
               boxShadow:
-                'inset 0 0 56px rgba(255,215,0,0.4), inset 0 0 120px rgba(0,240,255,0.14), inset 0 0 6px rgba(255,240,170,0.95)',
+                'inset 0 0 56px rgba(0,240,255,0.36), inset 0 0 120px rgba(0,240,255,0.12), inset 0 0 6px rgba(235,255,255,0.95)',
             }}
           />
           {/* Energy rails along the arena edges */}
@@ -220,16 +220,16 @@ export const OverdriveOverlay: React.FC = () => {
               style={{
                 top: HEADER_TOTAL_H,
                 background:
-                  'linear-gradient(90deg, rgba(255,215,0,0.95) 0%, rgba(0,240,255,0.9) 30%, #FFF6C2 50%, rgba(0,240,255,0.9) 70%, rgba(255,215,0,0.95) 100%)',
-                boxShadow: '0 0 14px rgba(0,240,255,0.8), 0 0 26px rgba(255,215,0,0.5)',
+                  'linear-gradient(90deg, rgba(255,255,255,0.95) 0%, rgba(0,240,255,0.9) 30%, #FFFFFF 50%, rgba(0,240,255,0.9) 70%, rgba(255,255,255,0.95) 100%)',
+                boxShadow: '0 0 14px rgba(0,240,255,0.8), 0 0 26px rgba(255,255,255,0.35)',
               }}
             />
             <div
               className="absolute inset-x-0 h-[3px]"
               style={{
                 bottom: FOOTER_H,
-                background: 'linear-gradient(90deg, rgba(0,240,255,0.95) 0%, #FFF6C2 50%, rgba(0,240,255,0.95) 100%)',
-                boxShadow: '0 0 14px rgba(255,215,0,0.75), 0 0 26px rgba(0,240,255,0.5)',
+                background: 'linear-gradient(90deg, rgba(0,240,255,0.95) 0%, #FFFFFF 50%, rgba(0,240,255,0.95) 100%)',
+                boxShadow: '0 0 14px rgba(255,255,255,0.55), 0 0 26px rgba(0,240,255,0.5)',
               }}
             />
             <div
@@ -237,8 +237,8 @@ export const OverdriveOverlay: React.FC = () => {
               style={{
                 top: HEADER_TOTAL_H,
                 bottom: FOOTER_H,
-                background: 'linear-gradient(180deg, #FFD700 0%, #00F0FF 35%, #FFF6C2 50%, #00F0FF 65%, #FFD700 100%)',
-                boxShadow: '0 0 20px rgba(0,240,255,0.85), 0 0 34px rgba(255,215,0,0.45)',
+                background: 'linear-gradient(180deg, #FFFFFF 0%, #00F0FF 35%, #FFFFFF 50%, #00F0FF 65%, #FFFFFF 100%)',
+                boxShadow: '0 0 20px rgba(0,240,255,0.85), 0 0 34px rgba(255,255,255,0.3)',
               }}
             />
             <div
@@ -246,8 +246,8 @@ export const OverdriveOverlay: React.FC = () => {
               style={{
                 top: HEADER_TOTAL_H,
                 bottom: FOOTER_H,
-                background: 'linear-gradient(180deg, #FFD700 0%, #00F0FF 35%, #FFF6C2 50%, #00F0FF 65%, #FFD700 100%)',
-                boxShadow: '0 0 20px rgba(0,240,255,0.85), 0 0 34px rgba(255,215,0,0.45)',
+                background: 'linear-gradient(180deg, #FFFFFF 0%, #00F0FF 35%, #FFFFFF 50%, #00F0FF 65%, #FFFFFF 100%)',
+                boxShadow: '0 0 20px rgba(0,240,255,0.85), 0 0 34px rgba(255,255,255,0.3)',
               }}
             />
           </div>
@@ -262,7 +262,7 @@ export const OverdriveOverlay: React.FC = () => {
           ).map(({ pos, cls }, i) => (
             <div
               key={`odc-${i}`}
-              className={`absolute w-10 h-10 border-[#FFD700] ${cls}`}
+              className={`absolute w-10 h-10 border-white ${cls}`}
               style={{ ...pos, filter: 'drop-shadow(0 0 8px rgba(0,240,255,0.95))' }}
             />
           ))}
@@ -275,7 +275,7 @@ export const OverdriveOverlay: React.FC = () => {
           style={{
             opacity: 0,
             background:
-              'radial-gradient(ellipse 80% 76% at 50% 52%, transparent 0%, transparent 46%, rgba(255,236,150,0.22) 68%, rgba(255,250,220,0.75) 100%)',
+              'radial-gradient(ellipse 80% 76% at 50% 52%, transparent 0%, transparent 46%, rgba(160,250,255,0.2) 68%, rgba(235,255,255,0.72) 100%)',
           }}
         />
 
@@ -287,7 +287,7 @@ export const OverdriveOverlay: React.FC = () => {
             opacity: 0,
             transform: 'scale(0.03)',
             background:
-              'radial-gradient(circle closest-side, transparent 0%, transparent 86%, rgba(255,215,0,0.0) 87.5%, rgba(255,226,110,0.5) 89.5%, rgba(255,255,240,0.95) 91%, rgba(0,240,255,0.6) 92.5%, rgba(0,240,255,0.0) 95%, transparent 100%)',
+              'radial-gradient(circle closest-side, transparent 0%, transparent 86%, rgba(255,255,255,0.0) 87.5%, rgba(200,250,255,0.5) 89.5%, rgba(255,255,255,0.95) 91%, rgba(0,240,255,0.6) 92.5%, rgba(0,240,255,0.0) 95%, transparent 100%)',
           }}
         />
         <div
@@ -297,7 +297,7 @@ export const OverdriveOverlay: React.FC = () => {
             opacity: 0,
             transform: 'scale(0.03)',
             background:
-              'radial-gradient(circle closest-side, transparent 0%, transparent 89%, rgba(0,240,255,0.0) 90%, rgba(0,240,255,0.65) 92%, rgba(220,255,255,0.9) 93.2%, rgba(255,215,0,0.45) 94.5%, transparent 97%)',
+              'radial-gradient(circle closest-side, transparent 0%, transparent 89%, rgba(0,240,255,0.0) 90%, rgba(0,240,255,0.65) 92%, rgba(220,255,255,0.9) 93.2%, rgba(0,240,255,0.35) 94.5%, transparent 97%)',
           }}
         />
       </div>
@@ -315,18 +315,18 @@ export const OverdriveOverlay: React.FC = () => {
           style={{ opacity: 0, transform: 'translate(-50%, -50%) scale(1.55)' }}
         >
           <span
-            className="block font-header font-black italic text-[88px] leading-none tracking-[0.14em] text-[#FFF6C2]"
+            className="block font-header font-black italic text-[88px] leading-none tracking-[0.14em] text-white"
             style={{
               textShadow:
-                '0 0 16px rgba(255,215,0,0.9), 0 0 36px rgba(255,180,0,0.55), 4px 0 rgba(0,240,255,0.65), -4px 0 rgba(255,215,0,0.55), 0 2px 3px #000',
+                '0 0 16px rgba(0,240,255,0.9), 0 0 36px rgba(0,240,255,0.5), 4px 0 rgba(0,240,255,0.65), -4px 0 rgba(255,255,255,0.45), 0 2px 3px #000',
             }}
           >
             OVERDRIVE
           </span>
           <span
             ref={subRef}
-            className="absolute left-1/2 top-full mt-2 -translate-x-1/2 px-3 py-1 bg-black/85 border border-[#FFD700] font-tech font-bold text-[15px] tracking-[0.32em] text-[#00F0FF]"
-            style={{ boxShadow: '0 0 16px rgba(255,215,0,0.55)' }}
+            className="absolute left-1/2 top-full mt-2 -translate-x-1/2 px-3 py-1 bg-black/85 border border-white font-tech font-bold text-[15px] tracking-[0.32em] text-[#00F0FF]"
+            style={{ boxShadow: '0 0 16px rgba(0,240,255,0.55)' }}
           >
             HYPER-CYCLE ENGAGED
           </span>

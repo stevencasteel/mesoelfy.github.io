@@ -11,12 +11,13 @@ export const COMBAT_ATTR = 'data-meso-combat';
  * COMBAT GROUND LAYER switch.
  *
  * While combat is live (OS booted, not zen, simulation running, OS alive, pilot alive) it flags
- * <html data-meso-combat="live">. globals.css keys off that flag to dim/desaturate every
- * GlassPanel BODY to ~35% so entities pop over portraits and dense text; title bars and state
- * chips stay fully lit. Pure CSS from there on: zero per-frame React work. Hovering a panel's
- * title bar or keyboard-focusing inside it restores that panel's full brightness. (The ship
- * tracks the cursor, so plain body hover would re-light exactly the panel the player is
- * fighting over.)
+ * <html data-meso-combat="live">. globals.css keys off that flag to raise a dark scrim (~64%
+ * black) over every GlassPanel BODY so entities pop over portraits and dense text; readouts marked
+ * `data-combat-exempt` (pilot HP, points, upgrade rows) get holes cut in the scrim and stay fully
+ * lit, and title bars / state chips sit outside the body. Pure CSS from there on: zero per-frame
+ * React work. Hovering a panel's title bar or keyboard-focusing inside it lifts that panel's
+ * scrim. (The ship tracks the cursor, so plain body hover would re-light exactly the panel the
+ * player is fighting over.)
  */
 export const CombatGroundLayer = () => {
   const bootState = useStore((s) => s.bootState);

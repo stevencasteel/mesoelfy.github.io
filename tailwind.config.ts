@@ -54,12 +54,17 @@ const config: Config = {
         'critical-red': {
           DEFAULT: '#FF3B30',
         },
+        // Round 4 grammar: hijack = orange + hazard stripes, overclock = green-white + ⚡ (no gold UI)
         'hijack-amber': {
-          DEFAULT: '#FFB000',
-          light: '#FFD27A',
+          DEFAULT: '#FF9F1A',
+          light: '#FFC37A',
         },
-        'overclock-gold': {
-          DEFAULT: '#FFD700',
+        'overclock-green': {
+          DEFAULT: '#C8FF9E',
+          deep: '#8CFF4F',
+        },
+        'damage-coral': {
+          DEFAULT: '#FF7F6E',
         },
         'muted-gray': '#27282A',
         'void-black': '#050505',

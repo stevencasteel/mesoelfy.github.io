@@ -30,25 +30,26 @@ const OpButton = ({ isPanelDead, type, onHoverCost }: { isPanelDead: boolean, ty
   const isPurge = type === 'PURGE';
   const label = isPurge ? 'PURGE' : 'REPAIR';
   const Icon = isPurge ? Bomb : Wrench;
-  
+
+  // Round 4 grammar: PURGE = red (destructive), REPAIR = restore green. No yellow (mitosis only).
   const borderColor = canAfford 
-    ? (isPurge ? 'border-[#FF3B30]' : 'border-alert-yellow') 
-    : 'border-white/10';
+    ? (isPurge ? 'border-[#FF3B30]' : 'border-[#7FF65F]') 
+    : 'border-white/15';
   
   const shadowClass = canAfford 
-    ? (isPurge ? "shadow-[0_0_20px_#FF3B30] hover:shadow-[0_0_40px_#FF3B30]" : "shadow-[0_0_20px_#eae747] hover:shadow-[0_0_40px_#eae747]")
+    ? (isPurge ? "shadow-[0_0_20px_#FF3B30] hover:shadow-[0_0_40px_#FF3B30]" : "shadow-[0_0_18px_rgba(127,246,95,0.75)] hover:shadow-[0_0_36px_#7FF65F]")
     : "shadow-none";
     
   const textInner = canAfford 
-    ? (isPurge ? 'text-[#FF3B30]' : 'text-alert-yellow')
+    ? (isPurge ? 'text-[#FF3B30]' : 'text-[#9DFF7E]')
     : 'text-gray-300';
   
   const groupHoverBg = canAfford 
-    ? (isPurge ? 'group-hover/opbtn:bg-[#FF3B30]' : 'group-hover/opbtn:bg-alert-yellow') 
+    ? (isPurge ? 'group-hover/opbtn:bg-[#FF3B30]' : 'group-hover/opbtn:bg-[#7FF65F]') 
     : '';
     
   const groupHoverText = canAfford ? 'group-hover/opbtn:text-black' : '';
-  const stripeColor = canAfford ? (isPurge ? '#FF3B30' : '#eae747') : 'transparent';
+  const stripeColor = canAfford ? (isPurge ? '#FF3B30' : '#7FF65F') : 'transparent';
 
   return (
     <button
@@ -64,12 +65,15 @@ const OpButton = ({ isPanelDead, type, onHoverCost }: { isPanelDead: boolean, ty
         onMouseLeave={() => onHoverCost(null)}
         disabled={!canAfford} // FIX: Proper A11y disabled attribute
         aria-disabled={!canAfford}
+        // COMBAT-EXEMPT upgrade control: above the combat scrim on a solid plate. No backdrop blur
+        // (backdrop-filter would make every exempt button its own expensive compositing layer).
+        data-combat-exempt=""
         className={clsx(
-            "group/opbtn relative p-1 border bg-black/90 backdrop-blur-md overflow-hidden transition-all duration-300 rounded-sm shrink-0",
+            "group/opbtn relative p-1 border bg-[#020403]/[0.96] overflow-hidden transition-all duration-300 rounded-sm shrink-0",
             "w-24 h-auto aspect-square max-w-[22%]", 
             borderColor,
             shadowClass,
-            !canAfford && "cursor-not-allowed opacity-60 grayscale"
+            !canAfford && "cursor-not-allowed opacity-75 grayscale"
         )}
         title={`${label} (${OPS_COST} PTS)`}
     >
@@ -82,7 +86,7 @@ const OpButton = ({ isPanelDead, type, onHoverCost }: { isPanelDead: boolean, ty
         
         <div className={clsx(
             "relative w-full h-full border flex flex-col items-center justify-center gap-1 bg-black transition-colors duration-300",
-            canAfford ? (isPurge ? "border-[#FF3B30]/50" : "border-alert-yellow/50") : "border-white/5",
+            canAfford ? (isPurge ? "border-[#FF3B30]/50" : "border-[#7FF65F]/50") : "border-white/10",
             textInner,
             groupHoverBg,
             groupHoverText

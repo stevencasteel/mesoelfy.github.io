@@ -97,12 +97,13 @@ export const CustomCursor = () => {
   if (isCoarsePointer) return null;
 
   // Damage red (#FF3B30), never the crimson-pink: pink/magenta is reserved for enemy bullets.
-  const cursorColor = isHit ? HIT_RED : isHovering ? PALETTE.YELLOW.ALERT : PALETTE.GREEN.PRIMARY;
+  // Hover = white (Round 4: no yellow UI; yellow is the mitosis enemy's body only).
+  const cursorColor = isHit ? HIT_RED : isHovering ? PALETTE.MONO.WHITE : PALETTE.GREEN.PRIMARY;
 
   const cursorShadow = isHit
     ? `drop-shadow(0 0 15px ${HIT_RED})`
     : isHovering
-      ? `drop-shadow(0 0 12px ${PALETTE.YELLOW.ALERT})`
+      ? `drop-shadow(0 0 10px rgba(255,255,255,0.85))`
       : `drop-shadow(0 0 8px ${PALETTE.GREEN.PRIMARY})`;
 
   return (

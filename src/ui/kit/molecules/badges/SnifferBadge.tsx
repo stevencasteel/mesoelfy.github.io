@@ -12,8 +12,8 @@ interface SnifferBadgeProps {
 }
 
 const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, onHoverCost, color = "bg-[#5B8CFF]", text = "text-[#A9C2FF]" }: any) => (
-    // Dark backing plate + text-shadow: the readout survives bullets / glow passing over it
-    <div className="flex h-10 w-full bg-black/85 border border-white/10 relative group overflow-hidden">
+    // Solid dark backing plate + text-shadow: the upgrade row survives bullets / glow passing over it
+    <div className="flex h-10 w-full bg-[#020403]/[0.96] border border-white/15 relative group overflow-hidden">
         <UpgradeButton 
             path={path}
             disabled={level >= max}
@@ -38,7 +38,7 @@ const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, on
                             "flex-1 h-full skew-x-[-20deg] transition-all duration-300", 
                             i < level 
                                 ? clsx(color, "shadow-[0_0_8px_currentColor] opacity-100") 
-                                : "bg-white/20 opacity-60"
+                                : "bg-white/25"
                         )} 
                     />
                 ))}
@@ -63,10 +63,11 @@ export const SnifferBadge = memo(({ isPanelDead, onHoverCost }: SnifferBadgeProp
   const slotMapping = [0, 2, 1, 3]; 
 
   return (
-    <div className={clsx("flex flex-col gap-3 transition-all duration-500", isPanelDead ? "opacity-30 grayscale pointer-events-none" : "opacity-100")}>
+    // COMBAT-EXEMPT upgrade block (header + rows): sits above the combat scrim, fully readable
+    <div data-combat-exempt="" className={clsx("relative flex flex-col gap-3 transition-opacity duration-500", isPanelDead ? "opacity-30 grayscale pointer-events-none" : "opacity-100")}>
         
         {/* Header */}
-        <div className="flex items-center justify-between pl-1 pr-1.5 py-0.5 border-l-2 border-[#5B8CFF] bg-gradient-to-r from-black/85 to-black/40">
+        <div className="flex items-center justify-between pl-1 pr-1.5 py-0.5 border-l-2 border-[#5B8CFF] bg-gradient-to-r from-[#020403]/95 to-black/70">
             <h3 className="text-[15px] font-header font-black text-[#A9C2FF] tracking-widest uppercase ml-2 meso-hud-text-shadow">
                 SNIFFER
             </h3>
@@ -89,7 +90,7 @@ export const SnifferBadge = memo(({ isPanelDead, onHoverCost }: SnifferBadgeProp
             </div>
             
             {/* Radar Visual */}
-            <div className="w-10 h-10 border border-[#5B8CFF]/30 bg-black/85 relative rounded-sm flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 border border-[#5B8CFF]/40 bg-[#020403]/[0.96] relative rounded-sm flex items-center justify-center shrink-0">
                 <div className="absolute inset-0 opacity-20 bg-[#5B8CFF]/10" />
                 <div className="relative w-6 h-6">
                     {slotMapping.map((mappedIndex, visualIndex) => {

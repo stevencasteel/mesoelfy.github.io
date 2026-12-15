@@ -5,7 +5,7 @@ import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { GameEvents, GameEventPayloads } from '@/engine/signals/GameEvents';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 import { AI_STATE } from '@/engine/ai/AIStateTypes';
-import { GameStream } from '@/engine/state/GameStream';
+import { GameStream, StreamKey } from '@/engine/state/GameStream';
 import { TelegraphBuffer, RingTelegraph } from '@/engine/graphics/TelegraphBuffer';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { Tag } from '@/engine/ecs/types';
@@ -35,10 +35,18 @@ import {
   BOSS_TELEGRAPH_SECONDS,
   CAP_DEFER_SECONDS,
   BOSS_SPAWN_POS,
+  SPAWN_WARNING_COLOR,
   getScenarioByIndex,
   getScenarioById,
   getSectorScaling,
 } from '@/engine/config/Scenarios';
+import {
+  ArenaSafeRect,
+  bossSilhouetteRadius,
+  getArenaSafeRect,
+  getBossRenderScale,
+} from '@/engine/config/ArenaSafeArea';
+import { PanelId } from '@/engine/config/PanelConfig';
 import scenario from '@/engine/config/static/scenario.json';
 
 interface QueuedSpawn {
@@ -74,8 +82,42 @@ export interface TelegraphedSpawnRequest {
   color?: string;
 }
 
-/** Escort / add warning colour (stage-agnostic warning yellow-white). */
-const ESCORT_WARNING_COLOR = '#FFE45C';
+// ---------------------------------------------------------------------------
+// Arrival placement (Round 4): every warning ring is drawn fully inside the arena safe area (below
+// the HUD header, above the footer log, inside the side edges), simultaneous rings never stack, and
+// no ring sits on the Overlord's silhouette.
+// ---------------------------------------------------------------------------
+/** Minimum centre distance between simultaneously pending arrival rings (world units). */
+export const SPAWN_RING_SPACING = 2.4;
+/** The renderer draws portal rings at this multiple of their radius. */
+export const SPAWN_RING_DRAW_SCALE = 1.18;
+/** Extra clearance between a drawn ring and the safe-area edge / the boss silhouette. */
+const SPAWN_SAFE_MARGIN = 0.2;
+/** Fan-out search: rings of candidates at k * SPAWN_RING_SPACING around the requested point. */
+const FAN_RINGS = 4;
+const FAN_DIRS = 12;
+const FAN_COS = new Float32Array(FAN_DIRS * 2);
+const FAN_SIN = new Float32Array(FAN_DIRS * 2);
+for (let i = 0; i < FAN_DIRS * 2; i++) {
+  // odd rings are rotated half a step so successive rings interleave
+  const a = ((i % FAN_DIRS) + (i >= FAN_DIRS ? 0.5 : 0)) * ((Math.PI * 2) / FAN_DIRS);
+  FAN_COS[i] = Math.cos(a);
+  FAN_SIN[i] = Math.sin(a);
+}
+/** Clearance between a ring and the Overlord silhouette (it may change course while the ring is up). */
+const BOSS_KEEPOUT_MARGIN = 1.4; // headroom for boss drift toward its next hover point during a ring's telegraph
+/** How far ahead (world units) the boss keep-out follows the Overlord's current heading. */
+const BOSS_KEEPOUT_LOOKAHEAD = 4.0;
+/** Panel-latched drillers slide along their panel edge first (up to this many steps each way). */
+const EDGE_SLIDE_STEPS = 4;
+
+/** Arrival warp: a light shockwave where an enemy materializes (floor + distortion ripple). */
+const ARRIVAL_RIPPLE_RADIUS = 6.0;
+const ARRIVAL_RIPPLE_INTENSITY = 0.5;
+
+const SAFE_RECT: ArenaSafeRect = { left: 0, right: 0, top: 0, bottom: 0 };
+/** Reused SHOCKWAVE payload (subscribers read it synchronously). */
+const ARRIVAL_SHOCK = { x: 0, y: 0, radius: ARRIVAL_RIPPLE_RADIUS, color: '#FFFFFF', intensity: ARRIVAL_RIPPLE_INTENSITY };
 
 export interface CurrentScenarioInfo {
   sector: number;
@@ -119,6 +161,17 @@ export const SECTOR_CLIMAX_LABEL = '[SYS] SECTOR CLIMAX // HULL & PANELS RESTORE
 /** opposing_corners deal order: TL, BR, TR, BL (each consecutive pair sits on opposite corners). */
 const CORNER_SX = [-1, 1, 1, -1] as const;
 const CORNER_SY = [1, -1, 1, -1] as const;
+
+const ALL_PANEL_IDS: readonly PanelId[] = [PanelId.IDENTITY, PanelId.SOCIAL, PanelId.FEED, PanelId.ART, PanelId.VIDEO];
+
+/** Panels currently OFFLINE (dead stream), e.g. right before a wholesale repair. */
+export const listOfflinePanels = (): PanelId[] => {
+  const out: PanelId[] = [];
+  for (const id of ALL_PANEL_IDS) {
+    if (GameStream.get(`PANEL_DEAD_${id.toUpperCase()}` as StreamKey) > 0) out.push(id);
+  }
+  return out;
+};
 
 export class WaveSystem implements IGameSystem {
   private sector = 1;
@@ -263,7 +316,7 @@ export class WaveSystem implements IGameSystem {
           const boss = this.materializeBoss(bx, by);
           this.snapBossActive(boss);
         } else {
-          this.queueTelegraphedSpawn(EnemyTypes.BOSS_OVERLORD, bx, by, BOSS_TELEGRAPH_SECONDS, '#FFD700', true);
+          this.queueTelegraphedSpawn(EnemyTypes.BOSS_OVERLORD, bx, by, BOSS_TELEGRAPH_SECONDS, SPAWN_WARNING_COLOR, true);
         }
       } else {
         this.queueScenarioEvent(nextEvent, target.accentColor);
@@ -477,7 +530,7 @@ export class WaveSystem implements IGameSystem {
       BOSS_SPAWN_POS.x,
       BOSS_SPAWN_POS.y,
       BOSS_TELEGRAPH_SECONDS,
-      '#FFD700',
+      SPAWN_WARNING_COLOR,
       true
     );
   }
@@ -526,7 +579,10 @@ export class WaveSystem implements IGameSystem {
       GameStream.set('PLAYER_HEALTH', health.playerHealth);
     }
     this.trySystem<PanelBuffSystem>('PanelBuffSystem')?.purgeAllHijacks();
+    const wasOffline = listOfflinePanels();
     useGameStore.getState().repairAllPanels();
+    // UI drops any stale panel alert (OFFLINE / TAKING DAMAGE / HIJACKED) before the climax line
+    this.events.emit(GameEvents.PANELS_RESET, { reason: 'SECTOR_CLIMAX', restored: wasOffline });
 
     this.events.emit(GameEvents.LOG_DEBUG, { msg: SECTOR_CLIMAX_LABEL, source: 'WaveSystem' });
     this.events.emit(GameEvents.SECTOR_CLIMAX, { sector: this.sector, label: SECTOR_CLIMAX_LABEL });
@@ -550,7 +606,7 @@ export class WaveSystem implements IGameSystem {
     }
   }
 
-  private queueScenarioEvent(event: ScenarioSpawnEvent, stageAccent: string): void {
+  private queueScenarioEvent(event: ScenarioSpawnEvent, _stageAccent: string): void {
     const scaling = this.getSectorScaling();
     const isBoss = event.type === EnemyTypes.BOSS_OVERLORD;
     const rawCount =
@@ -575,7 +631,8 @@ export class WaveSystem implements IGameSystem {
         x: pos.x,
         y: pos.y,
         telegraphDuration,
-        accentColor: isBoss ? '#FFD700' : stageAccent,
+        // Warning grammar: every arrival ring is white-outline + red fill, never the stage accent
+        accentColor: SPAWN_WARNING_COLOR,
         isBoss,
       });
     }
@@ -630,7 +687,7 @@ export class WaveSystem implements IGameSystem {
       x,
       y,
       opts?.duration ?? SPAWN_TELEGRAPH_SECONDS,
-      opts?.color ?? ESCORT_WARNING_COLOR,
+      opts?.color ?? SPAWN_WARNING_COLOR,
       false
     );
     return true;
@@ -641,26 +698,39 @@ export class WaveSystem implements IGameSystem {
     return this.telegraphedSpawns.length;
   }
 
+  /**
+   * Announces an arrival with a warning ring at its spawn point. Non-boss arrivals are placed via
+   * placeArrival(): inside the arena safe area, >= SPAWN_RING_SPACING from every other pending ring
+   * and off the Overlord's silhouette (the ring and the materialization share the final point).
+   * `tangentX/Y` (unit) lets panel-latched drillers slide along their panel edge first.
+   */
   private queueTelegraphedSpawn(
     type: ArchetypeID,
     x: number,
     y: number,
     duration: number,
     color: string,
-    isBoss: boolean
-  ): void {
+    isBoss: boolean,
+    tangentX = 0,
+    tangentY = 0
+  ): PendingTelegraphedSpawn | null {
     if (isBoss) {
       // Exactly one boss: never telegraph a second one while one is alive or already incoming
-      if (this.findActiveBossEntity()) return;
+      if (this.findActiveBossEntity()) return null;
       for (let i = 0; i < this.telegraphedSpawns.length; i++) {
-        if (this.telegraphedSpawns[i].isBoss) return;
+        if (this.telegraphedSpawns[i].isBoss) return null;
       }
       this.events.emit(GameEvents.PLAY_SOUND, { key: 'loop_warning', x });
       this.events.emit(GameEvents.TRAUMA_ADDED, { amount: 0.35 });
     }
 
     const radius = isBoss ? 2.4 : 0.85;
-    this.telegraphedSpawns.push({
+    if (!isBoss) {
+      this.placeArrival(x, y, radius, tangentX, tangentY);
+      x = this.placed.x;
+      y = this.placed.y;
+    }
+    const pending: PendingTelegraphedSpawn = {
       type,
       x,
       y,
@@ -670,9 +740,184 @@ export class WaveSystem implements IGameSystem {
       color,
       isBoss,
       ring: { x, y, radius, progress: 0, color, opacity: isBoss ? 0.92 : 0.82 },
-      innerRing: isBoss ? { x, y, radius: radius * 0.58, progress: 0, color: '#FF003C', opacity: 0.8 } : null,
+      innerRing: isBoss ? { x, y, radius: radius * 0.58, progress: 0, color, opacity: 0.8 } : null,
       panelDrillerRotation: null,
-    });
+    };
+    this.telegraphedSpawns.push(pending);
+    return pending;
+  }
+
+  /** Result of placeArrival (reused: no per-call allocation). */
+  private placed = { x: 0, y: 0 };
+  /** Boss keep-out capsule: the silhouette swept from its position now to where it heads next. */
+  private keepOutActive = false;
+  private keepOutX = 0;
+  private keepOutY = 0;
+  private keepOutX2 = 0;
+  private keepOutY2 = 0;
+  private keepOutR = 0;
+  private keepOutNear = { x: 0, y: 0 };
+
+  /**
+   * Boss silhouette keep-out for a ring of `ringRadius` (live boss, else none). The Overlord keeps
+   * moving while a ring is pending, so the keep-out is a capsule along its current heading over the
+   * telegraph time (capped: a dash slam must not blank the whole arena).
+   */
+  private refreshBossKeepOut(ringRadius: number): void {
+    this.keepOutActive = false;
+    const boss = this.findActiveBossEntity();
+    if (!boss) return;
+    const t = boss.getComponent<TransformData>(ComponentType.Transform);
+    if (!t) return;
+    const m = boss.getComponent<MotionData>(ComponentType.Motion);
+    let ahead = SPAWN_TELEGRAPH_SECONDS;
+    if (m) {
+      const sp = Math.hypot(m.vx, m.vy);
+      if (sp * ahead > BOSS_KEEPOUT_LOOKAHEAD) ahead = BOSS_KEEPOUT_LOOKAHEAD / sp;
+    }
+    const phase = Math.max(1, GameStream.get('BOSS_PHASE'));
+    this.keepOutActive = true;
+    this.keepOutX = t.x;
+    this.keepOutY = t.y;
+    this.keepOutX2 = t.x + (m ? m.vx * ahead : 0);
+    this.keepOutY2 = t.y + (m ? m.vy * ahead : 0);
+    this.keepOutR =
+      bossSilhouetteRadius(getBossRenderScale(phase)) + ringRadius * SPAWN_RING_DRAW_SCALE + BOSS_KEEPOUT_MARGIN;
+  }
+
+  /** Nearest point of the keep-out capsule's spine to (x, y) (written to keepOutNear). */
+  private nearestKeepOut(x: number, y: number): { x: number; y: number } {
+    const vx = this.keepOutX2 - this.keepOutX;
+    const vy = this.keepOutY2 - this.keepOutY;
+    const len2 = vx * vx + vy * vy;
+    let k = len2 > 1e-8 ? ((x - this.keepOutX) * vx + (y - this.keepOutY) * vy) / len2 : 0;
+    k = k < 0 ? 0 : k > 1 ? 1 : k;
+    this.keepOutNear.x = this.keepOutX + vx * k;
+    this.keepOutNear.y = this.keepOutY + vy * k;
+    return this.keepOutNear;
+  }
+
+  /** Clamps (x, y) into SAFE_RECT and out of the boss keep-out; writes this.placed. */
+  private constrainArrival(x: number, y: number): void {
+    let cx = Math.max(SAFE_RECT.left, Math.min(SAFE_RECT.right, x));
+    let cy = Math.max(SAFE_RECT.bottom, Math.min(SAFE_RECT.top, y));
+    if (this.keepOutActive) {
+      const near = this.nearestKeepOut(cx, cy);
+      const dx = cx - near.x;
+      const dy = cy - near.y;
+      const d = Math.hypot(dx, dy);
+      if (d < this.keepOutR) {
+        // Push out of the silhouette (straight down if dead centre), then re-clamp
+        const nx = d > 1e-4 ? dx / d : 0;
+        const ny = d > 1e-4 ? dy / d : -1;
+        cx = Math.max(SAFE_RECT.left, Math.min(SAFE_RECT.right, near.x + nx * this.keepOutR));
+        cy = Math.max(SAFE_RECT.bottom, Math.min(SAFE_RECT.top, near.y + ny * this.keepOutR));
+
+        // The re-clamp can drag the point back inside the keep-out when the boss sits near a safe-rect
+        // edge. Walk around the keep-out circle (nearest angles to the push direction first) and take the
+        // first point that is both inside the safe rect and clear of the silhouette.
+        const back = this.nearestKeepOut(cx, cy);
+        if (Math.hypot(cx - back.x, cy - back.y) < this.keepOutR) {
+          const base = Math.atan2(ny, nx);
+          const r = this.keepOutR + 1e-3;
+          for (let step = 1; step <= 16; step++) {
+            const k = Math.ceil(step / 2) * (step % 2 === 1 ? 1 : -1);
+            const a = base + (k * Math.PI) / 8;
+            const px = near.x + Math.cos(a) * r;
+            const py = near.y + Math.sin(a) * r;
+            if (px < SAFE_RECT.left || px > SAFE_RECT.right || py < SAFE_RECT.bottom || py > SAFE_RECT.top) continue;
+            const chk = this.nearestKeepOut(px, py);
+            if (Math.hypot(px - chk.x, py - chk.y) < this.keepOutR) continue;
+            cx = px;
+            cy = py;
+            break;
+          }
+        }
+      }
+    }
+    this.placed.x = cx;
+    this.placed.y = cy;
+  }
+
+  /**
+   * Clearance of a candidate point: min over pending rings of (distance - required spacing), where
+   * a pending boss portal needs its own drawn radius cleared. >= 0 means no overlap.
+   */
+  private arrivalClearance(x: number, y: number, ringRadius: number): number {
+    let worst = Infinity;
+    for (let i = 0; i < this.telegraphedSpawns.length; i++) {
+      const p = this.telegraphedSpawns[i];
+      const need = p.isBoss
+        ? (p.radius + ringRadius) * SPAWN_RING_DRAW_SCALE + SPAWN_SAFE_MARGIN
+        : SPAWN_RING_SPACING;
+      const c = Math.hypot(p.x - x, p.y - y) - need;
+      if (c < worst) worst = c;
+    }
+    if (this.keepOutActive) {
+      const near = this.nearestKeepOut(x, y);
+      const c = Math.hypot(x - near.x, y - near.y) - this.keepOutR;
+      if (c < -1e-6) worst = Math.min(worst, c - 100); // inside the boss silhouette: last resort only
+    }
+    return worst;
+  }
+
+  /**
+   * Picks the arrival point nearest to (x, y) that satisfies the safe area, the ring spacing and the
+   * boss keep-out (fan-out search; falls back to the candidate with the most clearance).
+   */
+  private placeArrival(x: number, y: number, ringRadius: number, tangentX: number, tangentY: number): void {
+    getArenaSafeRect(ringRadius * SPAWN_RING_DRAW_SCALE + SPAWN_SAFE_MARGIN, SAFE_RECT);
+    this.refreshBossKeepOut(ringRadius);
+
+    const slide = tangentX !== 0 || tangentY !== 0 ? EDGE_SLIDE_STEPS * 2 : 0;
+    const total = 1 + slide + FAN_RINGS * FAN_DIRS;
+    let bestX = x;
+    let bestY = y;
+    let bestClear = -Infinity;
+    for (let c = 0; c < total; c++) {
+      let cx = x;
+      let cy = y;
+      if (c > 0 && c <= slide) {
+        const k = Math.ceil(c / 2) * ((c & 1) === 1 ? 1 : -1) * SPAWN_RING_SPACING;
+        cx = x + tangentX * k;
+        cy = y + tangentY * k;
+      } else if (c > slide) {
+        const idx = c - 1 - slide;
+        const ring = Math.floor(idx / FAN_DIRS) + 1;
+        const dir = (idx % FAN_DIRS) + ((ring & 1) === 0 ? FAN_DIRS : 0);
+        cx = x + FAN_COS[dir] * SPAWN_RING_SPACING * ring;
+        cy = y + FAN_SIN[dir] * SPAWN_RING_SPACING * ring;
+      }
+      this.constrainArrival(cx, cy);
+      const clear = this.arrivalClearance(this.placed.x, this.placed.y, ringRadius);
+      if (clear >= 0) return; // this.placed already holds the winner
+      if (clear > bestClear) {
+        bestClear = clear;
+        bestX = this.placed.x;
+        bestY = this.placed.y;
+      }
+    }
+    this.placed.x = bestX;
+    this.placed.y = bestY;
+  }
+
+  private keepPendingOffBoss(pending: PendingTelegraphedSpawn): void {
+    this.refreshBossKeepOut(pending.radius);
+    if (!this.keepOutActive) return;
+    const near = this.nearestKeepOut(pending.x, pending.y);
+    if (Math.hypot(pending.x - near.x, pending.y - near.y) >= this.keepOutR) return;
+    getArenaSafeRect(pending.radius * SPAWN_RING_DRAW_SCALE + SPAWN_SAFE_MARGIN, SAFE_RECT);
+    this.constrainArrival(pending.x, pending.y);
+    pending.x = this.placed.x;
+    pending.y = this.placed.y;
+    // The arrival point changed: restart the warning so the full telegraph plays where it will spawn.
+    pending.elapsed = 0;
+    pending.ring.x = pending.x;
+    pending.ring.y = pending.y;
+    if (pending.innerRing) {
+      pending.innerRing.x = pending.x;
+      pending.innerRing.y = pending.y;
+    }
   }
 
   private updateTelegraphedSpawns(delta: number): void {
@@ -685,6 +930,11 @@ export class WaveSystem implements IGameSystem {
     for (let i = this.telegraphedSpawns.length - 1; i >= 0; i--) {
       const pending = this.telegraphedSpawns[i];
 
+      // The Overlord keeps moving (and re-targets its hover point on phase changes) while a warning is
+      // pending: if it drifts onto a ring, slide that ring back out of the keep-out so a warning never
+      // sits on (or materializes inside) the boss silhouette.
+      if (!pending.isBoss) this.keepPendingOffBoss(pending);
+
       if (pending.elapsed >= pending.duration - 1e-6) {
         if (!pending.isBoss && activeCount >= MAX_ACTIVE_ENEMIES) {
           pending.elapsed = Math.max(0, pending.duration - CAP_DEFER_SECONDS);
@@ -692,9 +942,11 @@ export class WaveSystem implements IGameSystem {
           if (pending.isBoss) dueBoss = pending;
           else if (pending.panelDrillerRotation !== null) {
             this.materializePanelDriller(pending.x, pending.y, pending.panelDrillerRotation);
+            this.emitArrivalRipple(pending.type, pending.x, pending.y);
             activeCount++;
           } else {
             this.materializeEnemy(pending.type, pending.x, pending.y);
+            this.emitArrivalRipple(pending.type, pending.x, pending.y);
             activeCount++;
           }
           this.telegraphedSpawns.splice(i, 1);
@@ -714,6 +966,19 @@ export class WaveSystem implements IGameSystem {
     }
 
     if (dueBoss) this.materializeBoss(dueBoss.x, dueBoss.y);
+  }
+
+  /** Warp-in: the floor grid + arena distortion ripple out from every materialization. */
+  private emitArrivalRipple(type: ArchetypeID, x: number, y: number): void {
+    ARRIVAL_SHOCK.x = x;
+    ARRIVAL_SHOCK.y = y;
+    ARRIVAL_SHOCK.radius = ARRIVAL_RIPPLE_RADIUS;
+    ARRIVAL_SHOCK.intensity = ARRIVAL_RIPPLE_INTENSITY;
+    // The archetype's own hue (yellow belongs to the mitosis body: its warp-in flashes white instead,
+    // so the floor never reads as a yellow / overclock-green grid)
+    const body = ENEMIES[type as keyof typeof ENEMIES]?.visual.color ?? '#FFFFFF';
+    ARRIVAL_SHOCK.color = type === EnemyTypes.MITOSIS || type === EnemyTypes.MITOSIS_SHARD ? '#FFFFFF' : body;
+    this.events.emit(GameEvents.SHOCKWAVE, ARRIVAL_SHOCK);
   }
 
   private materializeEnemy(type: ArchetypeID, x: number, y: number): Entity {
@@ -1110,9 +1375,12 @@ export class WaveSystem implements IGameSystem {
 
   private spawnDrillerOn(panel: ReturnType<IPanelSystem['getAllPanels']>[number], count: number) {
     const offset = ENEMIES[EnemyTypes.DRILLER]?.params?.spawnOffset || 0.32;
+    // Latch points must sit inside the arena safe area (a panel's top edge can hide under the header)
+    getArenaSafeRect(0.85 * SPAWN_RING_DRAW_SCALE + SPAWN_SAFE_MARGIN, SAFE_RECT);
 
     for (let i = 0; i < count; i++) {
-      const side = Math.floor(Math.random() * 4);
+      const first = Math.floor(Math.random() * 4);
+      const u = Math.random() - 0.5;
       let edgeX = 0;
       let edgeY = 0;
       let normalX = 0;
@@ -1121,31 +1389,37 @@ export class WaveSystem implements IGameSystem {
       const halfW = panel.width / 2;
       const halfH = panel.height / 2;
 
-      switch (side) {
-        case 0:
-          edgeX = (Math.random() - 0.5) * panel.width;
-          edgeY = halfH;
-          normalX = 0;
-          normalY = 1;
-          break;
-        case 1:
-          edgeX = (Math.random() - 0.5) * panel.width;
-          edgeY = -halfH;
-          normalX = 0;
-          normalY = -1;
-          break;
-        case 2:
-          edgeX = -halfW;
-          edgeY = (Math.random() - 0.5) * panel.height;
-          normalX = -1;
-          normalY = 0;
-          break;
-        case 3:
-          edgeX = halfW;
-          edgeY = (Math.random() - 0.5) * panel.height;
-          normalX = 1;
-          normalY = 0;
-          break;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const side = (first + attempt) % 4;
+        switch (side) {
+          case 0:
+            edgeX = u * panel.width;
+            edgeY = halfH;
+            normalX = 0;
+            normalY = 1;
+            break;
+          case 1:
+            edgeX = u * panel.width;
+            edgeY = -halfH;
+            normalX = 0;
+            normalY = -1;
+            break;
+          case 2:
+            edgeX = -halfW;
+            edgeY = u * panel.height;
+            normalX = -1;
+            normalY = 0;
+            break;
+          default:
+            edgeX = halfW;
+            edgeY = u * panel.height;
+            normalX = 1;
+            normalY = 0;
+            break;
+        }
+        const ox = panel.x + edgeX + normalX * offset;
+        const oy = panel.y + edgeY + normalY * offset;
+        if (ox >= SAFE_RECT.left && ox <= SAFE_RECT.right && oy >= SAFE_RECT.bottom && oy <= SAFE_RECT.top) break;
       }
 
       const spawnX = panel.x + edgeX + normalX * offset;
@@ -1153,8 +1427,12 @@ export class WaveSystem implements IGameSystem {
       const angle = Math.atan2(-normalY, -normalX);
 
       // Telegraphed like every other arrival; materializes already latched onto the panel edge
-      this.queueTelegraphedSpawn(EnemyTypes.DRILLER, spawnX, spawnY, SPAWN_TELEGRAPH_SECONDS, '#FF003C', false);
-      this.telegraphedSpawns[this.telegraphedSpawns.length - 1].panelDrillerRotation = angle;
+      // (crowded edges fan out ALONG the edge first)
+      const pending = this.queueTelegraphedSpawn(
+        EnemyTypes.DRILLER, spawnX, spawnY, SPAWN_TELEGRAPH_SECONDS, SPAWN_WARNING_COLOR, false,
+        Math.abs(normalY), Math.abs(normalX)
+      );
+      if (pending) pending.panelDrillerRotation = angle;
     }
   }
 
@@ -1207,7 +1485,7 @@ export class WaveSystem implements IGameSystem {
       p.x + offsetX,
       p.y + offsetY,
       SPAWN_TELEGRAPH_SECONDS,
-      '#FF003C',
+      SPAWN_WARNING_COLOR,
       false
     );
   }

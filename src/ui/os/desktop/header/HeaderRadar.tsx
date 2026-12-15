@@ -2,12 +2,17 @@ import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import { clsx } from 'clsx';
 import { motion } from 'framer-motion';
 import { GameStream } from '@/engine/state/GameStream';
+import { GameEventBus } from '@/engine/signals/GameEventBus';
+import { GameEvents } from '@/engine/signals/GameEvents';
 import { SimBeat, SimBeatTask, getSimTime, prefersReducedMotion } from '@/ui/hooks/useSimClock';
 
-/** Gains landing within this window (sim s) merge into one "+N" pop. */
-const POP_MERGE_S = 0.9;
-const POP_HOLD_S = 0.6;
-const POP_FADE_S = 0.6;
+/**
+ * A pop shows the points earned inside ONE short window of game time (sim seconds), then fades and
+ * re-baselines: under continuous fire it reads "+N in the last ~1.5s", never a running total that
+ * silently spans stages. A stage change resets it.
+ */
+const POP_WINDOW_S = 1.5;
+const POP_FADE_S = 0.45;
 
 /**
  * "+N" score pop beside THREAT_NEUTRALIZED. Timed in game seconds and written straight to the
@@ -19,53 +24,68 @@ const ScoreGainPop = memo(() => {
   useEffect(() => {
     let last = GameStream.get('SCORE');
     let pending = 0;
-    let tLast = -1;
+    /** Sim time the current window opened (-1 = no window). */
+    let winT0 = -1;
+    /** Sim time of the latest gain (drives the punch). */
+    let tGain = -1;
     const reduced = prefersReducedMotion();
 
-    const hide = () => {
+    const reset = () => {
+      pending = 0;
+      winT0 = -1;
+      tGain = -1;
       if (ref.current) ref.current.style.opacity = '0';
     };
 
     const task: SimBeatTask = (now) => {
       const el = ref.current;
-      if (!el) return false;
-      const t = now - tLast;
-      if (t < 0 || t >= POP_HOLD_S + POP_FADE_S) {
-        el.style.opacity = '0';
-        pending = 0;
-        tLast = -1;
+      if (!el || winT0 < 0) return false;
+      const t = now - winT0;
+      if (t < 0 || t >= POP_WINDOW_S + POP_FADE_S) {
+        reset();
         return false;
       }
-      const fade = t <= POP_HOLD_S ? 1 : 1 - (t - POP_HOLD_S) / POP_FADE_S;
-      el.style.opacity = String(fade);
+      const fade = t <= POP_WINDOW_S ? 1 : 1 - (t - POP_WINDOW_S) / POP_FADE_S;
+      el.style.opacity = fade.toFixed(3);
       if (!reduced) {
-        const punch = Math.max(0, 1 - t / 0.16);
-        el.style.transform = `translateY(${(-1 - 5 * (1 - fade)).toFixed(1)}px) scale(${(1 + 0.3 * punch).toFixed(3)})`;
+        const tg = now - tGain;
+        const punch = tg >= 0 ? Math.max(0, 1 - tg / 0.16) : 0;
+        el.style.transform = `translateY(${(-1 - 5 * (1 - fade)).toFixed(1)}px) scale(${(1 + 0.25 * punch).toFixed(3)})`;
       }
       return true;
     };
 
-    const unsub = GameStream.subscribe('SCORE', (v) => {
+    const unsubScore = GameStream.subscribe('SCORE', (v) => {
       const delta = v - last;
       last = v;
       if (!(delta > 0)) {
-        if (delta < 0) {
-          pending = 0;
-          tLast = -1;
-          hide();
-        }
+        if (delta < 0) reset();
         return;
       }
       const now = getSimTime();
-      if (tLast < 0 || now < tLast || now - tLast > POP_MERGE_S) pending = 0;
+      // A gain after the window closed opens a fresh window with a fresh baseline
+      if (winT0 < 0 || now < winT0 || now - winT0 >= POP_WINDOW_S) {
+        winT0 = now;
+        pending = 0;
+      }
       pending += delta;
-      tLast = now;
-      if (ref.current) ref.current.textContent = `+${Math.floor(pending)}`;
+      tGain = now;
+      if (ref.current) {
+        ref.current.textContent = `+${Math.floor(pending)}`;
+        ref.current.style.opacity = '1';
+      }
       SimBeat.start(task);
     });
 
+    // New stage: the pop never carries points across a stage / boss transition
+    const unsubStage = GameEventBus.subscribe(GameEvents.SCENARIO_CHANGED, () => {
+      last = GameStream.get('SCORE');
+      reset();
+    });
+
     return () => {
-      unsub();
+      unsubScore();
+      unsubStage();
       SimBeat.stop(task);
     };
   }, []);
@@ -74,8 +94,8 @@ const ScoreGainPop = memo(() => {
     <span
       ref={ref}
       aria-hidden="true"
-      className="inline-block origin-left font-header font-black text-[13px] leading-none tabular-nums text-[#FFD700] whitespace-nowrap"
-      style={{ opacity: 0, textShadow: '0 0 8px rgba(255,215,0,0.7), 0 1px 2px #000' }}
+      className="inline-block origin-left font-header font-black text-[13px] leading-none tabular-nums text-white whitespace-nowrap"
+      style={{ opacity: 0, textShadow: '0 0 8px rgba(0,240,255,0.75), 0 1px 2px #000' }}
     />
   );
 });
@@ -114,7 +134,7 @@ export const HeaderRadar = ({ isZenMode, isCritical, isWarning, isPlaying, statu
         : isCritical
             ? "text-critical-red"
             : isWarning
-                ? "text-alert-yellow"
+                ? "text-damage-coral"
                 : "text-primary-green-light";
 
     return (

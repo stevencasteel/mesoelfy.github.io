@@ -141,6 +141,8 @@ const FLOOR_FRAGMENT_SHADER = /* glsl */ `
   uniform vec4 uWell;
   uniform vec3 uWellColor;
   uniform vec3 uBeamColor;
+  uniform float uBaseDim;
+  uniform float uEnergyDim;
 
   varying vec3 vWorld;
   varying float vLift;
@@ -213,22 +215,26 @@ const FLOOR_FRAGMENT_SHADER = /* glsl */ `
     // Beam trenches: lethal red-orange scorch along the cut
     if (vTrench > 0.01) {
       float scorch = vTrench * (0.25 + lines * 1.3);
-      glow += uBeamColor * scorch * 1.4 + vec3(1.0, 0.85, 0.6) * pow(vTrench, 6.0) * lines;
+      glow += uBeamColor * scorch * 1.4 + vec3(1.0, 0.62, 0.55) * pow(vTrench, 6.0) * lines;
       glowA += scorch * 0.9;
     }
 
-    // Overdrive: gold / cyan energy rolling across the grid
+    // Overdrive: ice-cyan / azure energy rolling across the grid (the player's power, never gold)
     if (uOverdrive > 0.01) {
       float waveZ = sin(coord.y * 0.65 - uTime * 7.5) * 0.5 + 0.5;
       float radial = sin(camDist * 0.85 - uTime * 9.0) * 0.5 + 0.5;
-      vec3 odCol = mix(vec3(0.0, 0.96, 1.0), vec3(1.0, 0.84, 0.15), radial * 0.55);
+      vec3 odCol = mix(vec3(0.0, 0.72, 1.0), vec3(0.85, 1.0, 1.0), radial * 0.55);
       float od = uOverdrive * (0.22 + 0.5 * waveZ) * (0.1 + lines * 1.2);
       glow += odCol * od * 1.4;
       glowA += od * 0.8;
     }
 
+    // Crowd dimming: the energy terms fade a little less than the base grid (feedback stays readable)
+    glow *= uEnergyDim;
+    glowA *= uEnergyDim;
+
     // Straight-alpha output: blend the base line colour with the additive energy terms
-    float baseA = clamp(alpha, 0.0, 1.0);
+    float baseA = clamp(alpha, 0.0, 1.0) * uBaseDim;
     float outA = clamp(baseA + glowA, 0.0, 1.0);
     vec3 outCol = (col * baseA + glow) / max(outA, 1e-3);
     outA *= fade;
@@ -251,23 +257,29 @@ export const WireframeFloor = () => {
   const camera = useThree((s) => s.camera);
   const meshRef = useRef<THREE.Mesh>(null);
 
+  // ROUND 4 STAGE ACCENT LADDER (grid follows the stage banner): green -> cobalt -> indigo -> red ->
+  // boss crimson. Never yellow / amber / gold (yellow is the mitosis body only).
   const colors = useMemo(() => ({
-    safe: { section: new THREE.Color('#00AA38'), cell: new THREE.Color('#0C6E28') },
-    warning: { section: new THREE.Color('#C87800'), cell: new THREE.Color('#E89A12') },
-    critical: { section: new THREE.Color('#B5002A'), cell: new THREE.Color('#FF1744') },
+    stages: [
+      { section: new THREE.Color('#00AA38'), cell: new THREE.Color('#0C6E28') }, // S1 green #78F654
+      { section: new THREE.Color('#2C6FE0'), cell: new THREE.Color('#173F8C') }, // S2 cobalt #3D8BFF
+      { section: new THREE.Color('#4A4AE6'), cell: new THREE.Color('#26268C') }, // S3 indigo #5B5BFF
+      { section: new THREE.Color('#D0261E'), cell: new THREE.Color('#7A1410') }, // S4 red #FF3B30
+    ],
     sandbox: { section: new THREE.Color('#0066AA'), cell: new THREE.Color('#00E0FF') },
     overdriveSection: new THREE.Color('#00F0FF'),
-    overdriveCell: new THREE.Color('#FFD700'),
+    overdriveCell: new THREE.Color('#00B8FF'),
     meltdownSection: new THREE.Color('#FF5A00'),
     meltdownCell: new THREE.Color('#FF1744'),
-    // Boss stage (from the moment the Overlord stage begins): crimson / molten arena, never the
-    // calm "safe" green
-    bossSection: new THREE.Color('#C0101C'),
-    bossCell: new THREE.Color('#FF4A12'),
+    // Boss stage (from the moment the Overlord stage begins): crimson arena #C8102E
+    bossSection: new THREE.Color('#C8102E'),
+    bossCell: new THREE.Color('#7E0A1C'),
+    grey: new THREE.Color('#3A3F44'),
   }), []);
 
-  const currentSectionColor = useRef(new THREE.Color(colors.safe.section));
-  const currentCellColor = useRef(new THREE.Color(colors.safe.cell));
+  const currentSectionColor = useRef(new THREE.Color(colors.stages[0].section));
+  const currentCellColor = useRef(new THREE.Color(colors.stages[0].cell));
+  const crowdRef = useRef(0);
   const overdriveLevelRef = useRef(0);
   const meltdownLevelRef = useRef(0);
   const wellLevelRef = useRef(0);
@@ -303,7 +315,10 @@ export const WireframeFloor = () => {
         uWellColor: { value: new THREE.Color(1.0, 0.22, 0.08) },
         uBeamSeg: { value: Array.from({ length: MAX_BEAM_KINKS }, () => new THREE.Vector4()) },
         uBeamParam: { value: Array.from({ length: MAX_BEAM_KINKS }, () => new THREE.Vector4()) },
-        uBeamColor: { value: new THREE.Color(1.0, 0.353, 0.122) },
+        // lethal red (not orange: summed over the green stage grid an orange scorch read as yellow)
+        uBeamColor: { value: new THREE.Color(1.0, 0.16, 0.1) },
+        uBaseDim: { value: 1 },
+        uEnergyDim: { value: 1 },
       },
     });
     return { geometry: geo, material: mat };
@@ -385,12 +400,10 @@ export const WireframeFloor = () => {
         currentSectionColor.current.lerp(colors.bossSection, Math.min(1, dt * 4.0));
         currentCellColor.current.lerp(colors.bossCell, Math.min(1, dt * 4.0));
       } else {
-        let target = colors.safe;
-        if (bootState === 'sandbox') target = colors.sandbox;
-        else if (systemIntegrity < 30) target = colors.critical;
-        else if (systemIntegrity < 60) target = colors.warning;
-        currentSectionColor.current.lerp(target.section, dt * 3.0);
-        currentCellColor.current.lerp(target.cell, dt * 3.0);
+        const stageIdx = Math.max(0, Math.min(colors.stages.length - 1, Math.floor(GameStream.get('SCENARIO_INDEX'))));
+        const target = bootState === 'sandbox' ? colors.sandbox : colors.stages[stageIdx];
+        currentSectionColor.current.lerp(target.section, Math.min(1, dt * 3.0));
+        currentCellColor.current.lerp(target.cell, Math.min(1, dt * 3.0));
       }
     }
 
@@ -424,6 +437,17 @@ export const WireframeFloor = () => {
       section.multiplyScalar(1 + alarm * danger * 0.9);
       cell.multiplyScalar(1 + alarm * danger * 0.6);
     }
+
+    // --- CROWD DIMMING: the grid dims + desaturates as the arena fills so entities stay on top ---
+    const crowdTarget = Math.min(1, Math.max(0, (WorldFX.hostileCount - 10) / 45));
+    crowdRef.current += (crowdTarget - crowdRef.current) * Math.min(1, dt * 2.5);
+    const crowd = isZenMode ? 0 : crowdRef.current;
+    if (crowd > 0.001) {
+      section.lerp(colors.grey, crowd * 0.45);
+      cell.lerp(colors.grey, crowd * 0.45);
+    }
+    u.uBaseDim.value = 1 - crowd * 0.5;
+    u.uEnergyDim.value = 1 - crowd * 0.3;
 
     // --- IMPULSES (engine render-time ages: frozen together with the particles they accompany) ---
     const impA = u.uImpA.value as THREE.Vector4[];

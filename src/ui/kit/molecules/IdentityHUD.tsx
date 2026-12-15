@@ -29,7 +29,7 @@ const PointCounter = ({ value, isActive }: { value: number, isActive: boolean })
     }, [value, count]);
 
     const colors = {
-        none: isActive ? PALETTE.GREEN.PRIMARY : '#9CA3AF',
+        none: isActive ? PALETTE.GREEN.PRIMARY : '#C3CAD4',
         up: '#7FF65F', 
         down: '#FF3B30'
     };
@@ -71,9 +71,13 @@ export const IdentityHUD = () => {
   return (
     <div className={clsx("flex flex-col h-full w-full relative overflow-hidden", isPanelDead ? 'grayscale opacity-50 pointer-events-none' : '')}>
       
-      {/* HEADER: Points Display (single compact row) */}
+      {/* HEADER: Points Display (single compact row). COMBAT-EXEMPT key readout (available points):
+          above the combat scrim on its own solid plate. */}
       <div className="flex-none px-5 pt-3 pb-3 border-b border-primary-green/10 bg-black/20">
-          <div className={clsx("flex h-11 w-full bg-black/85 border relative group overflow-hidden transition-colors duration-300 meso-hud-text-shadow", hasPoints ? "border-primary-green/50" : "border-white/15")}>
+          <div
+            data-combat-exempt=""
+            className={clsx("flex h-11 w-full bg-[#020403]/[0.96] border relative group overflow-hidden transition-colors duration-300 meso-hud-text-shadow shadow-[0_0_0_1px_rgba(0,0,0,0.85)]", hasPoints ? "border-primary-green/60" : "border-white/20")}
+          >
               {/* Left Indicator */}
               <div className={clsx("w-10 h-full flex items-center justify-center border-r transition-colors duration-300", hasPoints ? "bg-primary-green/15 border-primary-green/30" : "bg-white/5 border-white/10")}>
                   <Cpu size={16} className={clsx("transition-colors duration-300", hasPoints ? "text-primary-green-light" : "text-gray-400")} />
@@ -104,7 +108,7 @@ export const IdentityHUD = () => {
                       )}
                   </AnimatePresence>
                   
-                  <div className={clsx("transition-all duration-500", hasPoints ? "opacity-100" : "opacity-70")}>
+                  <div className={clsx("transition-opacity duration-500", hasPoints ? "opacity-100" : "opacity-90")}>
                       <PointCounter value={upgradePoints} isActive={hasPoints} />
                   </div>
               </div>

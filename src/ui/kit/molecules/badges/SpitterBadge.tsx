@@ -16,8 +16,8 @@ const StatRow = ({
     color = "bg-primary-green", text = "text-primary-green-light",
     barMaxWidth = "max-w-[120px]" 
 }: any) => (
-    // Dark backing plate + text-shadow: the readout survives bullets / glow passing over it
-    <div className="flex h-10 w-full bg-black/85 border border-white/10 relative group overflow-hidden">
+    // Solid dark backing plate + text-shadow: the upgrade row survives bullets / glow passing over it
+    <div className="flex h-10 w-full bg-[#020403]/[0.96] border border-white/15 relative group overflow-hidden">
         {/* Left: Injector Button */}
         <UpgradeButton 
             path={path}
@@ -48,7 +48,7 @@ const StatRow = ({
                             "flex-1 h-full skew-x-[-20deg] transition-all duration-300", 
                             i < level 
                                 ? clsx(color, "shadow-[0_0_8px_currentColor] opacity-100") 
-                                : "bg-white/20 opacity-60"
+                                : "bg-white/25"
                         )} 
                     />
                 ))}
@@ -71,10 +71,11 @@ export const SpitterBadge = memo(({ isPanelDead, onHoverCost }: SpitterBadgeProp
   const canAfford = upgradePoints > 0;
 
   return (
-    <div className={clsx("flex flex-col gap-3 transition-all duration-500", isPanelDead ? "opacity-30 grayscale pointer-events-none" : "opacity-100")}>
+    // COMBAT-EXEMPT upgrade block (header + rows): sits above the combat scrim, fully readable
+    <div data-combat-exempt="" className={clsx("relative flex flex-col gap-3 transition-opacity duration-500", isPanelDead ? "opacity-30 grayscale pointer-events-none" : "opacity-100")}>
         
         {/* Header */}
-        <div className="flex items-center justify-between pl-1 pr-1.5 py-0.5 border-l-2 border-primary-green bg-gradient-to-r from-black/85 to-black/40">
+        <div className="flex items-center justify-between pl-1 pr-1.5 py-0.5 border-l-2 border-primary-green bg-gradient-to-r from-[#020403]/95 to-black/70">
             <h3 className="text-[15px] font-header font-black text-primary-green-light tracking-widest uppercase ml-2 meso-hud-text-shadow">
                 SPITTER
             </h3>

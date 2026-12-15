@@ -10,6 +10,12 @@ const IconMap: Record<string, any> = { twitter: Twitter, youtube: Youtube, githu
 
 interface SocialRowProps { layout?: 'grid' | 'column'; }
 
+/**
+ * Combat ground layer: link labels are deliberately HIDDEN while combat is live (not left
+ * half-visible under the scrim); the icons stay as dim texture and hovering a link restores it.
+ */
+const COMBAT_HIDE = '[html[data-meso-combat=live]_&]:opacity-0 group-hover:!opacity-100';
+
 export const SocialRow = ({ layout = 'grid' }: SocialRowProps) => {
   const panelState = useGameStore((state) => state.panels[PanelId.SOCIAL]);
   const isDestroyed = panelState ? panelState.isDestroyed : false;
@@ -24,10 +30,10 @@ export const SocialRow = ({ layout = 'grid' }: SocialRowProps) => {
           <a
             key={social.name} href={isDestroyed ? undefined : social.url} target="_blank" rel="noopener noreferrer"
             onMouseEnter={(e) => !isDestroyed && audio.playHover(getPan(e))} onClick={(e) => !isDestroyed && audio.playClick(getPan(e))}
-            className={clsx("group flex items-center p-2 border transition-all duration-200", layout === 'grid' ? "flex-col justify-center" : "flex-row gap-4 justify-start px-4 h-12", isDestroyed ? "border-[#FF3B30]/20 bg-[#FF3B30]/5 grayscale" : "border-primary-green-dim/40 bg-black/80 hover:bg-alert-yellow/5 hover:border-alert-yellow hover:shadow-[0_0_15px_rgba(234,231,71,0.15)]")}
+            className={clsx("group flex items-center p-2 border transition-all duration-200", layout === 'grid' ? "flex-col justify-center" : "flex-row gap-4 justify-start px-4 h-12", isDestroyed ? "border-[#FF3B30]/20 bg-[#FF3B30]/5 grayscale" : "border-primary-green-dim/40 bg-black/80 hover:bg-primary-green/10 hover:border-primary-green-light hover:shadow-[0_0_15px_rgba(120,246,84,0.2)]")}
           >
-            <Icon className={clsx("transition-transform duration-200", layout === 'grid' ? "w-6 h-6 mb-1.5" : "w-6 h-6", isDestroyed ? "text-[#FF3B30] animate-pulse" : "text-primary-green-light group-hover:text-alert-yellow group-hover:scale-110", isGlitch ? "translate-x-1" : "")} style={!isDestroyed ? { filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.5))' } : {}} />
-            <span className={clsx("uppercase tracking-wider font-tech font-bold transition-colors duration-200 meso-hud-text-shadow", layout === 'grid' ? "text-[11px]" : "text-xs", isDestroyed ? "text-[#FF3B30]/80" : "text-gray-300 group-hover:text-alert-yellow")}>{isDestroyed ? (isGlitch ? "ERR_404" : "NULL") : social.name}</span>
+            <Icon className={clsx("transition-transform duration-200", layout === 'grid' ? "w-6 h-6 mb-1.5" : "w-6 h-6", isDestroyed ? "text-[#FF3B30] animate-pulse" : "text-primary-green-light group-hover:text-white group-hover:scale-110", isGlitch ? "translate-x-1" : "")} style={!isDestroyed ? { filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.5))' } : {}} />
+            <span className={clsx("uppercase tracking-wider font-tech font-bold transition-[color,opacity] duration-200 meso-hud-text-shadow", layout === 'grid' ? "text-[11px]" : "text-xs", isDestroyed ? "text-[#FF3B30]/80" : clsx("text-gray-300 group-hover:text-white", COMBAT_HIDE))}>{isDestroyed ? (isGlitch ? "ERR_404" : "NULL") : social.name}</span>
           </a>
         );
       })}

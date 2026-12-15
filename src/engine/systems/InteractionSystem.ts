@@ -70,7 +70,7 @@ export class InteractionSystem implements IInteractionSystem {
                     this.lastRepairTime = time;
                     // FIX: Replaced 'loop_player_revive' with 'loop_heal_high' to match normal healing audio/volume
                     this.audio.playSound('loop_heal_high', pan); 
-                    this.spawnRepairParticles(cursor, '#8A7000'); 
+                    this.spawnRepairParticles(cursor, PALETTE.GREEN.PRIMARY); 
                 }
             } 
             else if (isPlayerHurt && !isPanelDead) {
@@ -82,7 +82,7 @@ export class InteractionSystem implements IInteractionSystem {
                 if (time > this.lastRepairTime + GAMEPLAY_CONFIG.INTERACTION.REPAIR_RATE) {
                     this.vitals.healPlayer(GAMEPLAY_CONFIG.INTERACTION.SELF_HEAL_AMOUNT);
                     this.lastRepairTime = time;
-                    this.spawnRepairParticles(cursor, PALETTE.YELLOW.GOLD);
+                    this.spawnRepairParticles(cursor, PALETTE.PICKUP.PRIMARY);
                     this.audio.playSound('loop_heal_high', pan); 
                 }
             }

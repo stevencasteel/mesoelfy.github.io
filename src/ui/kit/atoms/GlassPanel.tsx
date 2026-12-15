@@ -16,7 +16,8 @@ import { StreamKey } from '@/engine/state/GameStream';
 import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { PanelCracks } from '@/ui/kit/molecules/panel/PanelCracks';
-import { HUD_COLORS, getPanelHealthTier } from '@/ui/config/HudColors';
+import { HUD_COLORS, HAZARD_STRIPES, getPanelHealthTier, hudRgba } from '@/ui/config/HudColors';
+import { useCombatScrimMask } from '@/ui/hooks/useCombatScrimMask';
 import { SimBeat, SimBeatTask, getSimTime, prefersReducedMotion } from '@/ui/hooks/useSimClock';
 
 const DEFAULT_MAX_HEALTH = 100;
@@ -28,8 +29,8 @@ const JOLT_RETRIGGER_S = 0.12;
  * The red hit flash is a < 250 ms transient. Sustained contact (drillers parked on the rim, boss
  * beams sweeping through) emits PANEL_DAMAGED every few ticks; it may re-flash at most once per
  * refractory window, so a SECURE panel's frame never reads as "stuck red". The frame colour
- * otherwise follows ONLY this panel's own state (secure green / hijack amber / overclock gold /
- * damaged yellow / critical + offline red).
+ * otherwise follows ONLY this panel's own state (secure green / hijack orange + hazard stripes /
+ * overclock green-white + ⚡ / damaged coral / critical red pulse / offline red).
  */
 const HIT_FLASH_S = 0.22;
 const HIT_FLASH_REFRACTORY_S = 0.9;
@@ -125,6 +126,9 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   // seconds via the shared SimBeat loop and written straight to the DOM (no React renders). The
   // jolt uses the independent CSS `translate` property so it never fights framer-motion's transform.
   const hitFlashRef = useReactRef<HTMLDivElement>(null);
+  const bodyRef = useReactRef<HTMLDivElement>(null);
+  const scrimRef = useReactRef<HTMLDivElement>(null);
+  useCombatScrimMask(bodyRef, scrimRef);
   useReactEffect(() => {
     if (!gameId) return;
     let joltT0 = -1;
@@ -246,20 +250,20 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   let borderColor = "border-primary-green-dim/55";
   let shadowStyle: MotionStyle = {};
 
+  let frameAnim = "";
   if (isHijacked && !isGameOver) {
-      // Hijack = AMBER everywhere (matches the leech drain tether)
+      // Hijack = ORANGE + hazard stripes everywhere (matches the leech drain tether)
       borderWidth = "border-2";
-      borderColor = "border-[#FFB000]";
+      borderColor = "border-hijack-amber";
       shadowStyle = {
-          boxShadow: "0 0 22px rgba(255, 176, 0, 0.75), 0 0 40px rgba(255, 176, 0, 0.3), inset 0 0 22px rgba(255, 176, 0, 0.28)"
+          boxShadow: `0 0 18px ${hudRgba(HUD_COLORS.HIJACK, 0.6)}, inset 0 0 18px ${hudRgba(HUD_COLORS.HIJACK, 0.22)}`
       };
   }
   else if (isOverclocked && !isDestroyed && !isGameOver) {
+      // Overclock = bright green-white (beneficial family), never gold
       borderWidth = "border-2";
-      borderColor = "border-[#FFD700]";
-      shadowStyle = {
-          boxShadow: "0 0 26px rgba(255, 215, 0, 0.8), 0 0 48px rgba(255, 190, 0, 0.4), inset 0 0 24px rgba(255, 215, 0, 0.3)"
-      };
+      borderColor = "border-overclock-green";
+      frameAnim = "meso-overclock-glow";
   }
   else if (isCircuitLockActive) {
       borderColor = "border-primary-green"; 
@@ -278,11 +282,13 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
       shadowStyle = { boxShadow: `0 0 10px ${HUD_COLORS.REPAIR}` };
   }
   else if (healthTier === 'critical') {
-      borderColor = "border-critical-red/80";
-      shadowStyle = { boxShadow: "0 0 14px rgba(255, 59, 48, 0.45), inset 0 0 18px rgba(255, 59, 48, 0.18)" };
+      // Critical = red border PULSE (+ the header chip); no red crack lines
+      borderWidth = "border-2";
+      borderColor = "border-critical-red";
+      frameAnim = "meso-critical-pulse";
   }
   else if (healthTier === 'damaged') {
-      borderColor = "border-alert-yellow/50";
+      borderColor = "border-damage-coral/60";
   }
 
   let bgClass = "bg-black";
@@ -301,7 +307,7 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
           "meso-panel w-full h-full relative overflow-hidden flex flex-col group",
           bgClass,
           borderWidth, borderColor, "rounded-sm",
-          isCircuitLockActive && !isHijacked && !isOverclocked ? "animate-restore-flash" : "transition-colors duration-300"
+          isCircuitLockActive && !isHijacked && !isOverclocked ? "animate-restore-flash" : clsx("transition-colors duration-300", frameAnim)
         )}
         style={shadowStyle}
       >
@@ -310,43 +316,32 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
 
         {isHijacked && !isGameOver && (
             <>
-              <div className="absolute inset-0 pointer-events-none z-40 border-2 border-[#FFB000]/90 animate-pulse shadow-[inset_0_0_30px_rgba(255,176,0,0.32)]" />
-              {/* Amber/black hazard stripes along top & bottom rim */}
-              <div
-                aria-hidden="true"
-                className="absolute top-0 left-0 right-0 h-[5px] pointer-events-none z-50 opacity-90"
-                style={{
-                  backgroundImage:
-                    'repeating-linear-gradient(-45deg, rgba(255,176,0,0.85) 0px, rgba(255,176,0,0.85) 6px, rgba(16,10,0,0.92) 6px, rgba(16,10,0,0.92) 12px)',
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="absolute bottom-0 left-0 right-0 h-[5px] pointer-events-none z-50 opacity-90"
-                style={{
-                  backgroundImage:
-                    'repeating-linear-gradient(-45deg, rgba(255,176,0,0.85) 0px, rgba(255,176,0,0.85) 6px, rgba(16,10,0,0.92) 6px, rgba(16,10,0,0.92) 12px)',
-                }}
-              />
+              <div className="absolute inset-0 pointer-events-none z-40 border-2 border-hijack-amber/90 shadow-[inset_0_0_26px_rgba(255,159,26,0.28)]" />
+              {/* Orange/black diagonal hazard stripes marching along the whole rim: hijack never
+                  reads as a plain warm frame (overclock is green-white, damage is red) */}
+              <div aria-hidden="true" className="absolute top-0 left-0 right-0 h-[7px] pointer-events-none z-50 meso-hazard-march" style={{ backgroundImage: HAZARD_STRIPES(0.92) }} />
+              <div aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-[7px] pointer-events-none z-50 meso-hazard-march" style={{ backgroundImage: HAZARD_STRIPES(0.92) }} />
+              <div aria-hidden="true" className="absolute top-0 bottom-0 left-0 w-[5px] pointer-events-none z-50 meso-hazard-march" style={{ backgroundImage: HAZARD_STRIPES(0.85) }} />
+              <div aria-hidden="true" className="absolute top-0 bottom-0 right-0 w-[5px] pointer-events-none z-50 meso-hazard-march" style={{ backgroundImage: HAZARD_STRIPES(0.85) }} />
             </>
         )}
 
         {isOverclocked && !isHijacked && !isDestroyed && !isGameOver && (
             <>
-              {/* Radiant gold double border (overclock = gold, unmistakable) */}
-              <div className="absolute inset-[3px] pointer-events-none z-40 border-2 border-[#FFD700]/80 rounded-[1px] shadow-[0_0_14px_rgba(255,215,0,0.55),inset_0_0_34px_rgba(255,215,0,0.3)]" />
-              {/* Gold energy sheen sweeping across the panel */}
+              {/* Green-white inner rim (overclock = beneficial family, distinct from hijack orange) */}
+              <div className="absolute inset-[3px] pointer-events-none z-40 border border-overclock-green/70 rounded-[1px] shadow-[inset_0_0_28px_rgba(200,255,158,0.2)]" />
+              {/* Green-white energy sweep across the panel */}
               <div aria-hidden="true" className="absolute inset-0 pointer-events-none z-40 overflow-hidden">
                 <div
                   className="absolute inset-y-0 left-0 w-1/3 meso-overclock-sheen"
-                  style={{ background: 'linear-gradient(90deg, transparent, rgba(255,236,150,0.16) 40%, rgba(255,255,230,0.28) 50%, rgba(255,236,150,0.16) 60%, transparent)' }}
+                  style={{ background: 'linear-gradient(90deg, transparent, rgba(200,255,158,0.12) 40%, rgba(240,255,228,0.24) 50%, rgba(200,255,158,0.12) 60%, transparent)' }}
                 />
               </div>
               {/* Corner energy brackets */}
-              <div aria-hidden="true" className="absolute top-1 left-1 w-6 h-6 border-t-[3px] border-l-[3px] border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_8px_rgba(255,215,0,0.95)]" />
-              <div aria-hidden="true" className="absolute top-1 right-1 w-6 h-6 border-t-[3px] border-r-[3px] border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_8px_rgba(255,215,0,0.95)]" />
-              <div aria-hidden="true" className="absolute bottom-1 left-1 w-6 h-6 border-b-[3px] border-l-[3px] border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_8px_rgba(255,215,0,0.95)]" />
-              <div aria-hidden="true" className="absolute bottom-1 right-1 w-6 h-6 border-b-[3px] border-r-[3px] border-[#FFD700] pointer-events-none z-50 drop-shadow-[0_0_8px_rgba(255,215,0,0.95)]" />
+              <div aria-hidden="true" className="absolute top-1 left-1 w-6 h-6 border-t-[3px] border-l-[3px] border-overclock-green pointer-events-none z-50 drop-shadow-[0_0_7px_rgba(200,255,158,0.95)]" />
+              <div aria-hidden="true" className="absolute top-1 right-1 w-6 h-6 border-t-[3px] border-r-[3px] border-overclock-green pointer-events-none z-50 drop-shadow-[0_0_7px_rgba(200,255,158,0.95)]" />
+              <div aria-hidden="true" className="absolute bottom-1 left-1 w-6 h-6 border-b-[3px] border-l-[3px] border-overclock-green pointer-events-none z-50 drop-shadow-[0_0_7px_rgba(200,255,158,0.95)]" />
+              <div aria-hidden="true" className="absolute bottom-1 right-1 w-6 h-6 border-b-[3px] border-r-[3px] border-overclock-green pointer-events-none z-50 drop-shadow-[0_0_7px_rgba(200,255,158,0.95)]" />
             </>
         )}
         
@@ -370,8 +365,8 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
           </div>
         )}
 
-        {/* Border fractures + glitch at low health */}
-        {!isDestroyed && !isGameOver && !isHijacked && (
+        {/* Subtle white glass hairlines at low health (critical reads via the red border pulse) */}
+        {!isDestroyed && !isGameOver && !isHijacked && !isOverclocked && (
           <PanelCracks level={healthTier === 'critical' ? 2 : healthTier === 'damaged' ? 1 : 0} seed={seedFromTitle(title)} headerOffset={title ? 41 : 0} />
         )}
 
@@ -387,13 +382,16 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
                   <PanelSparks intensity={isGameOver ? 'extreme' : 'normal'} />
               </SafePanelContent>
           )}
-          {/* COMBAT GROUND LAYER: while combat is live this body is dimmed/desaturated (CSS keyed off
-              html[data-meso-combat]) so entities pop over portraits and text. Title bar stays lit. */}
+          {/* COMBAT GROUND LAYER: while combat is live a dark scrim covers this body (CSS keyed off
+              html[data-meso-combat]) so entities pop over portraits and text; [data-combat-exempt]
+              readouts get holes cut in it and stay fully lit. Title bar stays lit. */}
           <div
+            ref={bodyRef}
             className={clsx("meso-panel-body flex-1 min-h-0 flex flex-col relative z-20", isGameOver ? "invisible" : "visible")}
             data-dim={!isDestroyed && !isGameOver ? '1' : '0'}
           >
               {children}
+              <div ref={scrimRef} aria-hidden="true" className="meso-combat-scrim" />
               {isDestroyed && !isGameOver && (
                   <SafePanelContent fallbackId={`breach-${gameId}`}>
                       <BreachOverlay 

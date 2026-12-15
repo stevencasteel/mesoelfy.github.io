@@ -41,7 +41,7 @@ const HAZARD_RED =
 const RAIL_STYLE: React.CSSProperties = {
   top: HEADER_TOTAL_H,
   bottom: FOOTER_H,
-  background: 'linear-gradient(180deg, #FF3B30 0%, #FF5A1F 30%, #FFD27A 50%, #FF5A1F 70%, #FF3B30 100%)',
+  background: 'linear-gradient(180deg, #C8102E 0%, #FF3B30 30%, #FFE7E4 50%, #FF3B30 70%, #C8102E 100%)',
   boxShadow: '0 0 18px rgba(255,59,48,0.9), 0 0 36px rgba(255,90,31,0.5)',
 };
 

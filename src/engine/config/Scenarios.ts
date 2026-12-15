@@ -70,7 +70,28 @@ export const MIN_SPAWN_TELEGRAPH_SECONDS = 0.7;
 export const SPAWN_TELEGRAPH_SECONDS = 0.8;
 export const BOSS_TELEGRAPH_SECONDS = 0.85;
 export const CAP_DEFER_SECONDS = 0.5;
-export const BOSS_SPAWN_POS = { x: 0, y: 2.6 } as const;
+/**
+ * Overlord throne. Low enough that the 1x citadel silhouette (spire tips ~6 world units out) clears
+ * the ~80px header band with margin; BossOverlordLogic lowers its hover further as the phase-3
+ * shell swells (see ArenaSafeArea), and never parks it over the player's lower-arena start area.
+ */
+export const BOSS_SPAWN_POS = { x: 0, y: 2.0 } as const;
+
+/** Stage accent ladder (grid tint + stage banner): green -> cobalt -> indigo -> red -> boss crimson. */
+export const STAGE_ACCENTS: Readonly<Record<ScenarioId, string>> = {
+  MEM_LEAK_SWARM: '#78F654',
+  FIREWALL_LOCKDOWN: '#3D8BFF',
+  ROOTKIT_SIEGE: '#5B5BFF',
+  KERNEL_PANIC: '#FF3B30',
+  BOSS_OVERLORD: '#C8102E',
+};
+
+/**
+ * Warning-ring colour for every arrival (scenario waves, breaches, Overlord escorts and the
+ * Overlord's own portal). Telegraph grammar: white outline + red fill sweep - the renderer draws
+ * the white keyline, the ring colour is the red fill. Never the stage accent.
+ */
+export const SPAWN_WARNING_COLOR = '#FF3B30';
 
 export const DEFAULT_SCENARIO_MODIFIERS: Readonly<ScenarioModifiers> = {
   xpMult: 1.0,
@@ -123,7 +144,10 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     index: 0,
     label: 'BREACH 01 // MEMORY_LEAK_SWARM',
     modifierLabel: '+25% XP GAIN',
-    accentColor: '#00F0FF',
+    // Stage accents (grid + banner) escalate green -> cobalt -> indigo -> red -> boss crimson.
+    // Never yellow / amber / gold (yellow is the mitosis body, amber is hijack, green-white is
+    // overclock) and never pink / magenta (enemy bullets).
+    accentColor: STAGE_ACCENTS.MEM_LEAK_SWARM,
     duration: 28,
     isBossStage: false,
     modifiers: {
@@ -164,9 +188,7 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     index: 1,
     label: 'BREACH 02 // FIREWALL_LOCKDOWN',
     modifierLabel: '+40% REPAIR SPEED',
-    // Stage accents escalate cyan -> orange -> red-orange -> red -> gold climax. They also tint the
-    // spawn telegraph rings, so none of them may sit in the enemy-bullet pink/magenta range.
-    accentColor: '#FF8C1A',
+    accentColor: STAGE_ACCENTS.FIREWALL_LOCKDOWN,
     duration: 30,
     isBossStage: false,
     modifiers: {
@@ -209,7 +231,7 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     index: 2,
     label: 'BREACH 03 // ROOTKIT_SIEGE',
     modifierLabel: '+35% EMP RADIUS',
-    accentColor: '#FF5A1F',
+    accentColor: STAGE_ACCENTS.ROOTKIT_SIEGE,
     duration: 30,
     isBossStage: false,
     modifiers: {
@@ -249,7 +271,7 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     index: 3,
     label: 'BREACH 04 // KERNEL_PANIC',
     modifierLabel: '2.0x SCORE // +50% OVERDRIVE',
-    accentColor: '#FF003C',
+    accentColor: STAGE_ACCENTS.KERNEL_PANIC,
     duration: 26,
     isBossStage: false,
     modifiers: {
@@ -293,7 +315,7 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     index: 4,
     label: '⚠ KERNEL BREACH // OVERLORD_CORE',
     modifierLabel: 'SECTOR CLIMAX',
-    accentColor: '#FFD700',
+    accentColor: STAGE_ACCENTS.BOSS_OVERLORD,
     duration: null,
     isBossStage: true,
     modifiers: {

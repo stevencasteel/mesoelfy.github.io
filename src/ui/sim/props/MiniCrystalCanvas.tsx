@@ -12,20 +12,22 @@ import { useDocumentHidden } from '@/ui/sim/hooks/useDocumentHidden';
 import { displayHp, hpBand, HpBand, VITALS_COLORS } from '@/ui/kit/atoms/vitalsBands';
 
 // Crystal colour follows the same PLAYER_HP bands as the vitals ring + readout around it
-// (STABLE green / DAMAGED yellow / CRITICAL red), so the whole IDENTITY_CORE widget agrees.
+// (STABLE green / DAMAGED warning white / CRITICAL red), so the whole IDENTITY_CORE widget agrees.
+// Round 4 grammar: player-driven repair / reboot is the player's own cyan (same as the HUD repair
+// chips and the death overlay), never gold/yellow.
 const COLORS = {
   SAFE: new THREE.Color(VITALS_COLORS.STABLE),
   WARN: new THREE.Color(VITALS_COLORS.DAMAGED),
   CRIT: new THREE.Color(VITALS_COLORS.CRITICAL),
   EMISSIVE_SAFE: new THREE.Color(PALETTE.GREEN.DARK),
-  EMISSIVE_WARN: new THREE.Color(PALETTE.YELLOW.DIM),
+  EMISSIVE_WARN: new THREE.Color('#3A2622'),
   EMISSIVE_CRIT: new THREE.Color('#5a0f08'),
-  // Healing Colors
-  HEAL_BASE: new THREE.Color(PALETTE.YELLOW.GOLD),
-  HEAL_EMISSIVE: new THREE.Color(PALETTE.YELLOW.ALERT),
-  // Revive Colors (Dark Yellow)
-  REVIVE_BASE: new THREE.Color('#8A7000'),
-  REVIVE_EMISSIVE: new THREE.Color('#665200'),
+  // Healing (player repairing a panel): bright white-cyan
+  HEAL_BASE: new THREE.Color('#BFFBFF'),
+  HEAL_EMISSIVE: new THREE.Color('#00707D'),
+  // Reviving (pilot reboot in progress): deep repair cyan
+  REVIVE_BASE: new THREE.Color('#00C8E0'),
+  REVIVE_EMISSIVE: new THREE.Color('#00454D'),
   // Player down (SIGNAL_LOST): hot red so the reboot target reads at a glance
   DEAD_BASE: new THREE.Color(VITALS_COLORS.CRITICAL),
   DEAD_EMISSIVE: new THREE.Color('#5a0f08'),
@@ -92,7 +94,7 @@ const SpinningGem = () => {
         speed = 0.15; // Fast spin
         distort = 0.6;
         wireframe = false; // SOLID
-    } else if (interactionState === 2) { // REVIVING (Dark Yellow)
+    } else if (interactionState === 2) { // REVIVING (deep repair cyan)
         targetColor = COLORS.REVIVE_BASE;
         targetEmissive = COLORS.REVIVE_EMISSIVE;
         speed = 0.05;

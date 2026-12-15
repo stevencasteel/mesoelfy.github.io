@@ -215,7 +215,7 @@ export const DeathOverlay: React.FC = () => {
                 <span
                   className="block font-header font-black text-[54px] leading-none tracking-[0.08em] text-critical-red meso-signal-flicker"
                   style={{
-                    textShadow: '3px 0 rgba(0,240,255,0.55), -3px 0 rgba(255,176,0,0.6), 0 0 24px rgba(255,59,48,0.9)',
+                    textShadow: '3px 0 rgba(0,240,255,0.55), -3px 0 rgba(255,255,255,0.45), 0 0 24px rgba(255,59,48,0.9)',
                   }}
                 >
                   SIGNAL_LOST
@@ -229,21 +229,22 @@ export const DeathOverlay: React.FC = () => {
 
               <div className="w-full flex flex-col gap-1.5 mt-1">
                 <div className="flex items-center justify-between font-tech text-[12px] font-bold tracking-[0.16em]">
-                  <span ref={statusRef} className="text-alert-yellow">
+                  <span ref={statusRef} className="text-[#7FF8FF]">
                     AWAITING OPERATOR
                   </span>
                   <span ref={pctRef} className="text-white tabular-nums">
                     0%
                   </span>
                 </div>
-                <div className="relative h-3.5 w-full bg-black border border-alert-yellow/60 overflow-hidden">
+                <div className="relative h-3.5 w-full bg-black border border-[#00F0FF]/60 overflow-hidden">
                   <div
                     ref={barRef}
                     className="absolute inset-0 origin-left transition-transform duration-100 ease-linear"
                     style={{
                       transform: 'scaleX(0)',
-                      background: 'linear-gradient(90deg, #8A6A00 0%, #EAE747 60%, #FFFFFF 100%)',
-                      boxShadow: '0 0 12px rgba(234,231,71,0.8)',
+                      // Reboot = the player's own repair cyan (no yellow UI)
+                      background: 'linear-gradient(90deg, #00343A 0%, #00C8E0 60%, #FFFFFF 100%)',
+                      boxShadow: '0 0 12px rgba(0,240,255,0.8)',
                     }}
                   />
                   <div

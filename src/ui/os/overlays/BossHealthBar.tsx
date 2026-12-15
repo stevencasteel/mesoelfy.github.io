@@ -20,17 +20,18 @@ export const BOSS_PHASE_LABELS: Record<number, string> = {
 export const getBossPhaseLabel = (phase: number): string =>
   BOSS_PHASE_LABELS[Math.max(1, Math.min(3, Math.round(phase || 1)))] ?? BOSS_PHASE_LABELS[1];
 
+/** Boss phase accents ride the stage ladder's hot end: crimson -> red -> white-hot red (no gold). */
 export const getBossPhaseColor = (phase: number): string =>
-  phase >= 3 ? '#FF3B30' : phase === 2 ? '#FF8A00' : '#FFD700';
+  phase >= 3 ? '#FF5A4D' : phase === 2 ? '#FF3B30' : '#E0263E';
 
 /** True while a boss is alive according to the engine stream. */
 export const isBossAlive = (hp: number, maxHp: number, phase: number): boolean =>
   maxHp > 0 && hp > 0 && phase > 0;
 
 const BAR_GRADIENTS: Record<number, string> = {
-  1: 'linear-gradient(90deg, #9E140C 0%, #FF3B30 68%, #FFAD33 100%)',
-  2: 'linear-gradient(90deg, #C21A0E 0%, #FF5500 62%, #FFD700 100%)',
-  3: 'linear-gradient(90deg, #FF3B30 0%, #FF5A1F 55%, #FFD700 100%)',
+  1: 'linear-gradient(90deg, #6E0718 0%, #C8102E 60%, #FF6B7A 100%)',
+  2: 'linear-gradient(90deg, #8A0A16 0%, #FF3B30 62%, #FFB3AD 100%)',
+  3: 'linear-gradient(90deg, #C8102E 0%, #FF3B30 55%, #FFFFFF 100%)',
 };
 
 interface BossHealthBarProps {
@@ -97,7 +98,7 @@ export const BossHealthBar: React.FC<BossHealthBarProps> = memo(({ phase }) => {
       <div
         className="relative h-[11px] w-[140px] lg:w-[190px] xl:w-[240px] shrink bg-black border overflow-hidden"
         style={{
-          borderColor: isPhase3 ? 'rgba(255,215,0,0.75)' : 'rgba(255,59,48,0.6)',
+          borderColor: isPhase3 ? 'rgba(255,231,228,0.85)' : 'rgba(255,59,48,0.6)',
           boxShadow: isPhase3 ? '0 0 12px rgba(255,59,48,0.6)' : '0 0 8px rgba(255,59,48,0.35)',
         }}
       >
@@ -121,14 +122,14 @@ export const BossHealthBar: React.FC<BossHealthBarProps> = memo(({ phase }) => {
           }}
         />
         {/* Phase threshold notches (phase II at 66%, phase III at 33%) */}
-        <div className="absolute top-0 bottom-0 w-[2px] bg-[#FFD700] shadow-[0_0_6px_rgba(255,215,0,0.95)]" style={{ left: '33.33%' }} />
-        <div className="absolute top-0 bottom-0 w-[2px] bg-[#FFD700] shadow-[0_0_6px_rgba(255,215,0,0.95)]" style={{ left: '66.66%' }} />
+        <div className="absolute top-0 bottom-0 w-[2px] bg-white shadow-[0_0_6px_rgba(255,255,255,0.95)]" style={{ left: '33.33%' }} />
+        <div className="absolute top-0 bottom-0 w-[2px] bg-white shadow-[0_0_6px_rgba(255,255,255,0.95)]" style={{ left: '66.66%' }} />
       </div>
 
       <span className="flex items-baseline gap-1 px-1.5 py-[1px] bg-black border border-critical-red/60 text-[12px] font-bold leading-none whitespace-nowrap shrink-0">
         <span ref={hpTextRef} className="text-[#FF6A5E]">0</span>
         <span className="text-white/45">/</span>
-        <span ref={maxTextRef} className="text-[#FFD700]">0</span>
+        <span ref={maxTextRef} className="text-white/85">0</span>
         <span className="text-[10px] text-white/70 ml-0.5">HP</span>
       </span>
       <span ref={pctTextRef} className="hidden xl:inline text-[11px] font-bold text-white/85 w-9 text-right shrink-0">

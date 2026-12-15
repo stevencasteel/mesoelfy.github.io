@@ -17,6 +17,13 @@ import { HealthData } from '@/engine/ecs/components/HealthData';
 import { EnemyTypes } from '@/engine/config/Identifiers';
 import { AI_STATE } from '@/engine/ai/AIStateTypes';
 import { HealthSystem } from './HealthSystem';
+import { PALETTE } from '@/engine/config/Palette';
+
+/**
+ * Colour grammar (Round 4): overclock = bright green-white (beneficial family), never gold.
+ * Used for every overclock / hijack-purge payoff this system emits.
+ */
+export const OVERCLOCK_COLOR: string = PALETTE.OVERCLOCK.GREEN_WHITE;
 
 export interface PanelBuffMeta {
   id: PanelId;
@@ -34,31 +41,31 @@ export const PANEL_BUFF_META: Record<PanelId, PanelBuffMeta> = {
     id: PanelId.IDENTITY,
     passiveTag: 'FASTER DASH',
     overclockLabel: '+4 HP SHIELD',
-    accentColor: '#78F654',
+    accentColor: OVERCLOCK_COLOR,
   },
   [PanelId.SOCIAL]: {
     id: PanelId.SOCIAL,
     passiveTag: 'HOMING +25%',
     overclockLabel: 'GHOST DAEMON',
-    accentColor: '#00F0FF',
+    accentColor: OVERCLOCK_COLOR,
   },
   [PanelId.FEED]: {
     id: PanelId.FEED,
     passiveTag: 'XP +25%',
     overclockLabel: '+20% OVERDRIVE',
-    accentColor: '#FFD700',
+    accentColor: OVERCLOCK_COLOR,
   },
   [PanelId.ART]: {
     id: PanelId.ART,
     passiveTag: 'FIRE RATE +20%',
     overclockLabel: 'PIERCING 6S',
-    accentColor: '#FF9F45',
+    accentColor: OVERCLOCK_COLOR,
   },
   [PanelId.VIDEO]: {
     id: PanelId.VIDEO,
     passiveTag: 'SCORE +25%',
     overclockLabel: '+1 BARREL 6S',
-    accentColor: '#B8FF00',
+    accentColor: OVERCLOCK_COLOR,
   },
 };
 
@@ -305,7 +312,7 @@ export class PanelBuffSystem implements IGameSystem {
       x: originX,
       y: originY,
       radius: 14,
-      color: '#FFD700',
+      color: OVERCLOCK_COLOR,
       intensity: 0.95,
     });
 
@@ -389,7 +396,7 @@ export class PanelBuffSystem implements IGameSystem {
           x: t.x,
           y: t.y,
           radius: 4.5,
-          color: '#FFD700',
+          color: OVERCLOCK_COLOR,
           intensity: 0.9,
         });
       }

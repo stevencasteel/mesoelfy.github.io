@@ -28,7 +28,8 @@ import { BOSS_SPAWN_POS } from '@/engine/config/Scenarios';
 // Colour grammar: every kill ring uses the archetype body hue (never pink / magenta / player cyan)
 const KILL_SHOCKWAVE_CONFIG: Record<string, { color: string; radius: number; intensity: number }> = {
   [EnemyTypes.AEGIS]: { color: PALETTE.ENEMY.AEGIS, radius: 13.5, intensity: 1.3 },
-  [EnemyTypes.MITOSIS]: { color: PALETTE.ENEMY.MITOSIS, radius: 11.5, intensity: 1.15 },
+  // (warm white: a saturated yellow ring would read as a yellow grid / overclock wave)
+  [EnemyTypes.MITOSIS]: { color: '#FFF4DC', radius: 11.5, intensity: 1.15 },
   [EnemyTypes.SPLICER]: { color: PALETTE.ENEMY.SPLICER, radius: 13.0, intensity: 1.28 },
   [EnemyTypes.LEECH]: { color: PALETTE.ENEMY.LEECH, radius: 12.5, intensity: 1.25 },
   [EnemyTypes.BOSS_OVERLORD]: { color: PALETTE.ENEMY.BOSS, radius: 26.0, intensity: 1.5 },
@@ -43,8 +44,8 @@ const ENEMY_FX_COLOR: Record<string, string> = (() => {
   return map;
 })();
 
-// Climax palettes
-const BOSS_MOLTEN = ['#FFFFFF', '#FFD166', '#FF8A1F', '#FF5A1F', '#FF2B1F'];
+// Climax palettes (Round 4: molten = white-hot -> orange -> crimson, never gold)
+const BOSS_MOLTEN = ['#FFFFFF', '#FFA36B', '#FF8A1F', '#FF5A1F', '#FF2B1F'];
 // Armour debris: desaturated ash / ember tones, rendered as short spark LINES (never solid
 // triangles that could be mistaken for hunters or bullets)
 const BOSS_SHARDS = ['#C8A890', '#A88E7E', '#E0CFC0', '#B07A62'];
@@ -55,6 +56,46 @@ const SECTOR_CLIMAX_EVENT = (GameEvents as unknown as Record<string, GameEvents 
 
 // World-space radius of the in-world shockwave ring relative to the floor-ripple radius
 const SHOCK_RING_SCALE = 0.42;
+
+// Every kill drives a ring through the floor grid AND the arena distortion layer, sized / timed so a
+// still taken ~0.5s after a kill still shows it (Round 4: "the floor stayed flat in ordinary combat")
+const KILL_RIPPLE_RADIUS = 9.5;
+const KILL_RIPPLE_STRENGTH = 0.95;
+const KILL_RIPPLE_SECONDS = 1.5;
+
+const OVERCLOCK_GREEN_WHITE = PALETTE.OVERCLOCK.GREEN_WHITE;
+const BOSS_EMBER = '#FF5A1F';
+
+/**
+ * COLOUR GRAMMAR for world reactions (Round 4): yellow / gold belongs to the mitosis body only.
+ * A gold shockwave is an overclock / hijack-purge payoff (-> green-white) unless it erupts from the
+ * boss (-> molten ember). Everything else keeps its own hue. Zero allocation (cached hex parse).
+ */
+const isGoldHue = (hex: string): boolean => {
+    const p = hexToPacked(hex);
+    const r = packedR(p);
+    const g = packedG(p);
+    const b = packedB(p);
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    if (max < 0.35 || (max - min) / max < 0.45) return false;
+    // hue in ~[43, 68] degrees (gold / yellow): red and green both high, blue low
+    return r >= g * 0.85 && g >= r * 0.72 && b < g * 0.62;
+};
+
+const grammarShockColor = (hex: string, x: number, y: number): string => {
+    if (!isGoldHue(hex)) return hex;
+    if (WorldFX.bossActive === 1) {
+        const dx = x - WorldFX.bossX;
+        const dy = y - WorldFX.bossY;
+        const r = WorldFX.bossRadius * 2.2;
+        if (dx * dx + dy * dy < r * r) return BOSS_EMBER;
+    }
+    return OVERCLOCK_GREEN_WHITE;
+};
+
+/** Floor / distortion tint: never a saturated yellow grid (mitosis kills ripple warm white). */
+const gridSafeColor = (hex: string): string => (isGoldHue(hex) ? '#FFF4DC' : hex);
 
 export class VFXSystem implements IGameSystem {
   private unsubs: (() => void)[] = [];
@@ -99,20 +140,25 @@ export class VFXSystem implements IGameSystem {
         if (!sys) return;
         const radius = Math.max(3.5, Math.min(14, (p.radius || 10) * SHOCK_RING_SCALE));
         const intensity = p.intensity ?? 1.0;
-        sys.spawnRing(p.x, p.y, p.color || '#FFFFFF', radius, 0.45 + radius * 0.025, 0.05 + 0.02 * intensity, RING_STYLE_SHOCK);
-        // ...and the floor grid ripples outward from the same spot
+        const color = grammarShockColor(p.color || '#FFFFFF', p.x, p.y);
+        sys.spawnRing(p.x, p.y, color, radius, 0.45 + radius * 0.025, 0.05 + 0.02 * intensity, RING_STYLE_SHOCK);
+        // ...and the floor grid + arena distortion layer ripple outward from the same spot
         const floorRadius = Math.max(8, p.radius || 12);
         WorldFX.pushImpulse(
-            p.x, p.y, floorRadius * 1.25, Math.min(2, 0.55 + intensity * 0.75),
-            p.color || '#FFFFFF', Math.min(1.9, 0.95 + floorRadius * 0.035), IMPULSE_RIPPLE
+            p.x, p.y, floorRadius * 1.25, Math.min(2, 0.7 + intensity * 0.8),
+            gridSafeColor(color), Math.min(2.2, 1.25 + floorRadius * 0.035), IMPULSE_RIPPLE
         );
     }));
 
     this.unsubs.push(this.events.subscribe(GameEvents.ENEMY_DESTROYED, (p) => {
         this.killCounter += 1;
-        this.executeRecipe('FLASH_CORE', p.x, p.y, 0);
-        // Every kill nudges the floor (small ring); elites / combos add a full shockwave below
-        WorldFX.pushImpulse(p.x, p.y, 7.5, 0.6, ENEMY_FX_COLOR[p.type] ?? '#FFFFFF', 0.95, IMPULSE_RIPPLE);
+        const bodyHex = ENEMY_FX_COLOR[p.type] ?? '#FFFFFF';
+        this.killFlash(p.x, p.y, bodyHex);
+        // Every kill drives a visible ring through the floor + distortion layer; elites / combos add
+        // a full shockwave below
+        WorldFX.pushImpulse(
+            p.x, p.y, KILL_RIPPLE_RADIUS, KILL_RIPPLE_STRENGTH, gridSafeColor(bodyHex), KILL_RIPPLE_SECONDS, IMPULSE_RIPPLE
+        );
 
         const eliteShock = KILL_SHOCKWAVE_CONFIG[p.type];
         if (eliteShock) {
@@ -153,12 +199,12 @@ export class VFXSystem implements IGameSystem {
     }));
 
     this.unsubs.push(this.events.subscribe(GameEvents.BOSS_DEFEATED, (p) => {
-        WorldFX.pushImpulse(p.x, p.y, 34, 2.0, '#FFD166', 3.0, IMPULSE_SLAM);
+        WorldFX.pushImpulse(p.x, p.y, 34, 2.0, '#FF8A1F', 3.0, IMPULSE_SLAM);
         const sys = this.rings;
         if (sys) {
             sys.spawnRing(p.x, p.y, '#FFFFFF', 6.5, 0.4, 0.16, RING_STYLE_FLASH);
             sys.spawnRing(p.x, p.y, '#FF8A1F', 20, 1.7, 0.05, RING_STYLE_NOVA);
-            sys.spawnRing(p.x, p.y, '#FFD166', 12, 1.2, 0.07, RING_STYLE_SHOCK, 0.15);
+            sys.spawnRing(p.x, p.y, '#FFA36B', 12, 1.2, 0.07, RING_STYLE_SHOCK, 0.15);
         }
         this.burst(p.x, p.y, BOSS_MOLTEN, 120, 18, 52, 0.5, 1.2, 1.0, 1.6, 1);
         this.burst(p.x, p.y, BOSS_SHARDS, 34, 12, 32, 0.45, 0.9, 1.0, 1.5, PARTICLE_SHAPE_SHARD);
@@ -297,10 +343,10 @@ export class VFXSystem implements IGameSystem {
           sys.spawnRing(x, y, '#FFFFFF', 5.0, 0.4, 0.18, RING_STYLE_FLASH);
           sys.spawnRing(x, y, PALETTE.ENEMY.BOSS, 14, 1.2, 0.045, RING_STYLE_NOVA);
           sys.spawnRing(x, y, '#FF8A1F', 9, 0.85, 0.06, RING_STYLE_SHOCK, 0.12);
-          sys.spawnRing(x, y, '#FFD166', 6, 0.7, 0.08, RING_STYLE_FLASH, 0.24);
+          sys.spawnRing(x, y, '#FF5A1F', 6, 0.7, 0.08, RING_STYLE_FLASH, 0.24);
       }
-      // White-hot core bloom
-      for (let i = 0; i < 4; i++) this.spawnHex(x, y, i % 2 ? '#FFFFFF' : '#FFD166', 0, 0, 0.4, 7.5, 0);
+      // Brief molten core bloom (short: the obsidian + crimson silhouette must read right away)
+      for (let i = 0; i < 2; i++) this.spawnHex(x, y, i % 2 ? '#FFFFFF' : '#FF5A1F', 0, 0, 0.3, 6.0, 0);
       this.burst(x, y, BOSS_MOLTEN, this.isPotato ? 40 : 110, 20, 50, 0.45, 1.1, 0.9, 1.5, 1);
       this.burst(x, y, BOSS_SHARDS, this.isPotato ? 8 : 22, 10, 26, 0.35, 0.7, 0.9, 1.3, PARTICLE_SHAPE_SHARD);
       this.burst(x, y, BOSS_MOLTEN, this.isPotato ? 12 : 40, 2, 10, 1.0, 2.0, 0.5, 0.85, PARTICLE_SHAPE_EMBER);
@@ -334,6 +380,27 @@ export class VFXSystem implements IGameSystem {
       this.shakeSystem.addTrauma(0.55);
   }
 
+  /**
+   * Kill flash: a brief bloom in the dying enemy's OWN hue (lightened), never a stack of pure-white
+   * discs (Round 4 white-out fix). Two dots: a hot small core + a wider tinted halo.
+   */
+  private killFlash(x: number, y: number, bodyHex: string) {
+      const p = hexToPacked(bodyHex);
+      const r = packedR(p);
+      const g = packedG(p);
+      const b = packedB(p);
+      const n = this.isPotato ? 1 : 2;
+      for (let i = 0; i < n; i++) {
+          const w = i === 0 ? 0.55 : 0.25;
+          this.spawnRGB(
+              x + (Math.random() - 0.5) * 0.3, y + (Math.random() - 0.5) * 0.3,
+              r + (1 - r) * w, g + (1 - g) * w, b + (1 - b) * w,
+              0, 0, this.randomRange(0.1, 0.16), i === 0 ? this.randomRange(1.6, 2.0) : this.randomRange(2.4, 3.0),
+              ParticleShape.CIRCLE
+          );
+      }
+  }
+
   private burst(
       x: number, y: number, colors: string[], count: number,
       speedMin: number, speedMax: number, lifeMin: number, lifeMax: number,
@@ -362,10 +429,20 @@ export class VFXSystem implements IGameSystem {
       const g = packedG(packed);
       const b = packedB(packed);
 
-      // HIT POP (Round 3): a white-hot flash dot on the struck hull plus a spray of hot white
-      // spark lines that live ~0.15-0.3s, so continuous fire leaves sparks visibly on the
-      // target in any still frame (the hull itself flashes white via RenderEffect)
-      this.spawnRGB(x, y, 1, 1, 1, 0, 0, this.randomRange(0.16, 0.24), this.randomRange(1.6, 2.1), ParticleShape.CIRCLE);
+      // Impacts are tinted by the struck SHOT: a hostile-bullet pink/red impact means a destructible
+      // enemy orb (BOSS_ORB) was shot down - give it a crisp pop (shell shards + pop ring)
+      if (r > 0.85 && g < 0.45 && b > 0.15 && b < 0.95) {
+          this.executeRecipe('ORB_POP', x, y, impactAngle);
+      }
+
+      // HIT POP: a small hot flash dot on the struck hull plus a spray of hot spark lines that live
+      // ~0.15-0.3s, so continuous fire leaves sparks visibly on the target in any still frame (the
+      // hull itself flares in its OWN hue via RenderSystem). Round 4: the dot is small and tinted -
+      // stacked white blooms used to white-out struck silhouettes.
+      this.spawnRGB(
+          x, y, 0.55 + 0.45 * r, 0.55 + 0.45 * g, 0.55 + 0.45 * b, 0, 0,
+          this.randomRange(0.12, 0.18), this.randomRange(1.0, 1.3), ParticleShape.CIRCLE
+      );
 
       const rawCount = this.randomRange(6, 9);
       const count = Math.max(3, Math.floor(rawCount * (this.isPotato ? 0.4 : 1.0)));

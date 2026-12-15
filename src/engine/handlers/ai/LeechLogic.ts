@@ -14,6 +14,7 @@ import { EnemyTypes, WeaponIDs } from '@/engine/config/Identifiers';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { GameStream, StreamKey } from '@/engine/state/GameStream';
+import { PALETTE } from '@/engine/config/Palette';
 import { TelegraphBuffer, TetherTelegraph, RingTelegraph } from '@/engine/graphics/TelegraphBuffer';
 import { getNearestPointOnRect } from '@/engine/math/GeometryUtils';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
@@ -21,7 +22,11 @@ import { ViewportHelper } from '@/engine/math/ViewportHelper';
 const spawnPhase = new SpawnPhase();
 
 /** Contract: hijack-drain tethers are NON-lethal data links, always amber. */
-export const HIJACK_AMBER = '#FFB000';
+/**
+ * Hijack drain colour (tether + siphon ring): amber/orange #FF9F1A. Kept identical to
+ * PALETTE.HIJACK.AMBER, which the telegraph renderer keys the drain-socket style on.
+ */
+export const HIJACK_AMBER: string = PALETTE.HIJACK.AMBER;
 
 const hijackKey = (id: string): StreamKey =>
   `PANEL_HIJACKED_${id.toUpperCase()}` as StreamKey;

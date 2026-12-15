@@ -3,9 +3,9 @@ import { THREAT_NODES, threatPhaseForStep, ThreatPhase } from '../data/bootConte
 import { BootPanelFrame } from './BootPanelFrame';
 
 const PHASE_STYLE: Record<ThreatPhase, { label: string; text: string; dot: string; hex: string }> = {
-  scan: { label: 'SCANNING', text: 'text-alert-yellow', dot: 'bg-alert-yellow', hex: '#eae747' },
+  scan: { label: 'SCANNING', text: 'text-gray-100', dot: 'bg-[#DDE6EE]', hex: '#DDE6EE' },
   hostile: { label: 'HOSTILE', text: 'text-[#FF3B30]', dot: 'bg-[#FF3B30]', hex: '#FF3B30' },
-  bypass: { label: 'SPOOFED', text: 'text-[#FFB000]', dot: 'bg-[#FFB000]', hex: '#FFB000' },
+  bypass: { label: 'SPOOFED', text: 'text-[#FF9F1A]', dot: 'bg-[#FF9F1A]', hex: '#FF9F1A' },
   clear: { label: 'NEUTRALIZED', text: 'text-primary-green-light', dot: 'bg-primary-green-light', hex: '#78F654' },
 };
 

@@ -9,7 +9,7 @@ import { GameStream } from '@/engine/state/GameStream';
 import { getScenarioByIndex, SECTOR_SCENARIOS } from '@/engine/config/Scenarios';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { SimBeat, SimBeatTask, getSimTime, prefersReducedMotion } from '@/ui/hooks/useSimClock';
-import { HUD_COLORS, getStageAccent } from '@/ui/config/HudColors';
+import { HUD_COLORS, getStageAccent, readableOn } from '@/ui/config/HudColors';
 import {
   OD_CHIP_CATCH_S,
   OD_TARGET_ATTR,
@@ -101,9 +101,9 @@ const OverdriveBandChip = memo(({ active, compact = false }: { active: boolean; 
         active ? 'flex' : 'hidden'
       )}
       style={{
-        borderColor: '#FFD700',
-        background: 'linear-gradient(90deg, rgba(255,215,0,0.28), rgba(0,240,255,0.18))',
-        boxShadow: '0 0 14px rgba(255,215,0,0.55), inset 0 0 8px rgba(0,240,255,0.3)',
+        borderColor: '#FFFFFF',
+        background: 'linear-gradient(90deg, rgba(0,240,255,0.26), rgba(255,255,255,0.12))',
+        boxShadow: '0 0 14px rgba(0,240,255,0.6), inset 0 0 8px rgba(255,255,255,0.25)',
       }}
       role="timer"
       aria-label="Overdrive time remaining"
@@ -111,16 +111,16 @@ const OverdriveBandChip = memo(({ active, compact = false }: { active: boolean; 
       <div
         ref={barRef}
         className="absolute inset-y-0 left-0 w-full origin-left pointer-events-none"
-        style={{ background: 'linear-gradient(90deg, rgba(255,215,0,0.35), rgba(0,240,255,0.3))' }}
+        style={{ background: 'linear-gradient(90deg, rgba(0,240,255,0.38), rgba(255,255,255,0.22))' }}
       />
       <div
         ref={catchRef}
         className="absolute inset-0 pointer-events-none"
-        style={{ opacity: 0, background: 'radial-gradient(ellipse at 50% 50%, rgba(255,255,235,0.95), rgba(255,215,0,0.6) 60%, rgba(255,215,0,0.15))' }}
+        style={{ opacity: 0, background: 'radial-gradient(ellipse at 50% 50%, rgba(255,255,255,0.95), rgba(0,240,255,0.6) 60%, rgba(0,240,255,0.15))' }}
       />
-      <Zap size={12} className="relative z-10 text-[#FFD700] fill-[#FFD700]" aria-hidden="true" />
+      <Zap size={12} className="relative z-10 text-white fill-white" aria-hidden="true" />
       {/* Boss mode: icon + countdown only, so the centred boss bar and the panel strip both fit */}
-      {!compact && <span className="relative z-10 text-[#FFF6C2] meso-hud-text-shadow">OVERDRIVE</span>}
+      {!compact && <span className="relative z-10 text-white meso-hud-text-shadow">OVERDRIVE</span>}
       <span ref={timeRef} className="relative z-10 text-white tabular-nums min-w-[34px] text-right meso-hud-text-shadow">
         5.5s
       </span>
@@ -402,7 +402,7 @@ export const ScenarioBanner: React.FC = () => {
         <div
           aria-hidden="true"
           className="absolute inset-x-0 bottom-0 h-[2px] meso-danger-pulse-fast"
-          style={{ background: 'linear-gradient(90deg, #FF3B30, #FF5A1F 30%, #FFD27A 50%, #FF5A1F 70%, #FF3B30)', boxShadow: '0 0 12px rgba(255,59,48,0.9)' }}
+          style={{ background: 'linear-gradient(90deg, #C8102E, #FF3B30 30%, #FFE7E4 50%, #FF3B30 70%, #C8102E)', boxShadow: '0 0 12px rgba(255,59,48,0.9)' }}
         />
       )}
       {/* CRT scanlines */}
@@ -449,8 +449,8 @@ export const ScenarioBanner: React.FC = () => {
             <span
               key={`callout-${callout.seq}`}
               role="status"
-              className="inline-flex items-center gap-1 h-[20px] pl-1.5 pr-2 min-w-0 text-black font-black tracking-[0.12em] meso-band-callout-in"
-              style={{ backgroundColor: callout.accent, boxShadow: `0 0 14px ${callout.accent}AA, inset 0 0 0 1px rgba(255,255,255,0.55)` }}
+              className="inline-flex items-center gap-1 h-[20px] pl-1.5 pr-2 min-w-0 font-black tracking-[0.12em] meso-band-callout-in"
+              style={{ backgroundColor: callout.accent, color: readableOn(callout.accent), boxShadow: `0 0 14px ${callout.accent}AA, inset 0 0 0 1px rgba(255,255,255,0.55)` }}
             >
               {callout.kind === 'climax' ? (
                 <Plus size={12} strokeWidth={3.5} className="shrink-0" aria-hidden="true" />

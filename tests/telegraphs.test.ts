@@ -67,12 +67,23 @@ const sameAngle = (a: number, b: number) => {
   return Math.min(d, TWO_PI - d) < 1e-3;
 };
 
-/** Boss beams in the buffer right now (they originate at the core). */
+/**
+ * Boss beams in the buffer right now. Contract 6 (Round 4): they leave the armour RIM radially -
+ * the emitter (x1,y1) sits a rim radius from the core and the beam points straight away from it.
+ */
 const bossBeams = (): BeamTelegraph[] => {
   const boss = liveBoss();
   if (!boss) return [];
   const t = boss.getComponent<TransformData>(ComponentType.Transform)!;
-  return TelegraphBuffer.beams.filter((b) => Math.hypot(b.x1 - t.x, b.y1 - t.y) < 0.75);
+  return TelegraphBuffer.beams.filter((b) => {
+    const ex = b.x1 - t.x;
+    const ey = b.y1 - t.y;
+    const r = Math.hypot(ex, ey);
+    if (r < 2.5 || r > 6.5) return false;
+    const dx = b.x2 - b.x1;
+    const dy = b.y2 - b.y1;
+    return (ex * dx + ey * dy) / (r * Math.hypot(dx, dy)) > 0.995;
+  });
 };
 
 const isTelegraph = (b: BeamTelegraph) => b.phase === 'locking' || b.phase === 'locked';
@@ -105,6 +116,8 @@ describe('Round 3: boss lasers are telegraphed in still frames', () => {
 
   it('every firing lane was warned on the exact same angle for >= 0.6s, and never rotates while firing', () => {
     h.setFlags({ godMode: true, panelGodMode: true });
+    // Ship parked off the lanes: a god-mode ship standing in a lethal lane eats a hit-stop per tick
+    h.moveMouse(0.04, 0.14);
     for (const phase of [2, 3] as const) {
       h.qa.restoreArena(true);
       h.qa.setBossPhase(phase);

@@ -20,17 +20,18 @@ export const BootHeader = ({ step }: BootHeaderProps) => {
       statusText = "SIGNAL_CORRUPTED";
       bgClass = "bg-[#FF3B30]/10 border-[#FF3B30]/30";
   } else if (isBypass) {
-      color = "text-[#FFB000]";
+      color = "text-[#FF9F1A]";
       statusText = "INJECTING_PAYLOAD";
-      bgClass = "bg-[#FFB000]/10 border-[#FFB000]/30";
+      bgClass = "bg-[#FF9F1A]/10 border-[#FF9F1A]/30";
   } else if (isDecrypted) {
       color = "text-primary-green";
       statusText = "UPLINK_STABLE";
       bgClass = "bg-primary-green/10 border-primary-green/30";
   } else if (isCaution) {
-      color = "text-alert-yellow";
+      // Round 4 grammar: caution = white (+ red ⚠), never yellow
+      color = "text-white";
       statusText = "CAUTION_ADVISED";
-      bgClass = "bg-alert-yellow/10 border-alert-yellow/30";
+      bgClass = "bg-white/[0.06] border-white/25";
   } else if (step >= 1) {
       statusText = "HANDSHAKING...";
   }
@@ -49,11 +50,11 @@ export const BootHeader = ({ step }: BootHeaderProps) => {
         {[0, 1, 2, 3].map(i => {
            let barClass = "bg-primary-green";
            if (isUnsafe) barClass = "bg-[#FF3B30]";
-           else if (isBypass) barClass = "bg-[#FFB000]";
-           else if (isCaution) barClass = "bg-alert-yellow";
+           else if (isBypass) barClass = "bg-[#FF9F1A]";
+           else if (isCaution) barClass = "bg-[#F2F5F2]";
 
            const isPulseActive = isDecrypted || isCaution; 
-           const pulseHex = isCaution ? "#eae747" : "#78F654";
+           const pulseHex = isCaution ? "#F2F5F2" : "#78F654";
 
            let animate = {};
            let transition = {};

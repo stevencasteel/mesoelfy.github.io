@@ -4,6 +4,13 @@ import { RenderTransform } from '@/engine/ecs/components/RenderTransform';
 import { RenderEffect } from '@/engine/ecs/components/RenderEffect';
 import { VISUAL_CONFIG } from '@/engine/config/VisualConfig';
 import { Query } from '@/engine/ecs/Query';
+import { IdentityData } from '@/engine/ecs/components/IdentityData';
+import { EnemyTypes } from '@/engine/config/Identifiers';
+
+/** Per-hit scale bump (x flash). The Overlord is a monumental citadel: under sustained fire a big
+ *  bump pushed its spires into the HUD header band, so it only throbs slightly. */
+const HIT_BUMP = 0.25;
+const BOSS_HIT_BUMP = 0.04;
 
 function easeOutElastic(t: number): number {
   const c4 = (2 * Math.PI) / 3;
@@ -45,7 +52,8 @@ export class AnimationSystem implements IGameSystem {
           }
 
           if (effect.flash > 0) {
-              const bump = effect.flash * 0.25;
+              const identity = entity.getComponent<IdentityData>(ComponentType.Identity);
+              const bump = effect.flash * (identity?.variant === EnemyTypes.BOSS_OVERLORD ? BOSS_HIT_BUMP : HIT_BUMP);
               dX += bump; dY += bump; dZ += bump;
           }
           if (effect.pulseSpeed > 0) {

@@ -63,9 +63,10 @@ const createExplosion = (
   return base;
 };
 
+// (no yellow / gold band: yellow belongs to the mitosis body only)
 const PRISMATIC_COLORS = [
-    '#FF0000', '#FF4000', '#FF8000', '#FFBF00', // Red -> Orange
-    '#FFFF00', '#BFFF00', '#80FF00', '#40FF00', // Yellow -> Green
+    '#FF0000', '#FF4000', '#FF8000', '#FF9A33', // Red -> Orange
+    '#9DFF3D', '#80FF00', '#40FF00', '#B8FFC8', // Lime -> Green
     '#00FF00', '#00FF40', '#00FF80', '#00FFBF', // Green -> Cyan
     '#00FFFF', '#00BFFF', '#0080FF', '#0040FF', // Cyan -> Blue
     '#0000FF', '#2040FF', // Blue (violet / magenta are reserved for enemy bullets)
@@ -118,17 +119,18 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
       flare: { size: 1.35, life: 0.1, color: '#E8FFFF' },
       ring: { radius: 0.75, life: 0.12, thickness: 0.24, style: 0, color: '#00F0FF' }
   },
+  // Overdrive = the player's own power: ice white-cyan + electric azure (never gold)
   'MUZZLE_FLASH_OVERDRIVE': {
       pattern: 'DIRECTIONAL',
-      colors: [PALETTE.MONO.WHITE, '#00F0FF', '#FFD700'],
+      colors: [PALETTE.MONO.WHITE, '#00F0FF', PALETTE.OVERDRIVE.DEEP],
       count: [7, 11],
       speed: [18, 34],
       life: [0.08, 0.17],
       spread: 1.05,
       size: [0.65, 1.3],
       shape: 1,
-      flare: { size: 1.7, life: 0.11, color: '#FFF6C8' },
-      ring: { radius: 0.95, life: 0.13, thickness: 0.24, style: 0, color: '#FFD700' }
+      flare: { size: 1.3, life: 0.1, color: PALETTE.OVERDRIVE.CORE },
+      ring: { radius: 0.95, life: 0.13, thickness: 0.24, style: 0, color: PALETTE.OVERDRIVE.GLOW }
   },
 
   // Phase Dash directional cyan neon streak burst (player identity)
@@ -146,12 +148,26 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
   // Bullet impacts: tiny, short-lived chips (clearly not player bolts)
   'IMPACT_WHITE': { pattern: 'RADIAL', colors: ['#FFFFFF', '#FFF4E0'], count: [4, 7], speed: [6, 14], life: [0.08, 0.16], size: [0.4, 0.7], shape: 3 },
   'IMPACT_RED':   { pattern: 'RADIAL', colors: [...COLOR_SETS.KAMIKAZE], count: [10, 16], speed: [10, 22], life: [0.18, 0.36], size: [0.6, 1.1], shape: 1, ring: { radius: 1.4, life: 0.2, thickness: 0.14, color: '#FF3B30' } },
-  'CLASH_YELLOW': { pattern: 'RADIAL', colors: [...COLOR_SETS.ORANGE, '#FFF1C2'], count: [10, 16], speed: [10, 24], life: [0.16, 0.32], size: [0.6, 1.1], shape: 1, ring: { radius: 1.2, life: 0.18, thickness: 0.14, color: '#FFB000' } },
+  // Clash (key name kept for the fast-bus FX code): an enemy bullet popped by player fire / a shot
+  // absorbed by a shield - white spark pop with a few pale-pink shell flecks (never yellow)
+  'CLASH_YELLOW': { pattern: 'RADIAL', colors: [PALETTE.MONO.WHITE, '#FFB8E6', PALETTE.MONO.WHITE, PALETTE.BULLET.RIM], count: [10, 14], speed: [8, 20], life: [0.14, 0.28], size: [0.55, 1.0], shape: 1, ring: { radius: 1.25, life: 0.2, thickness: 0.16, color: PALETTE.MONO.WHITE } },
+  // Destructible boss orb (BOSS_ORB) shot down: hollow-ring shards fly apart + a crisp pop ring
+  'ORB_POP': {
+      pattern: 'RADIAL',
+      colors: COLOR_SETS.ORB_POP,
+      count: [12, 16],
+      speed: [9, 22],
+      life: [0.16, 0.32],
+      size: [0.55, 1.05],
+      shape: 1,
+      embers: [3, 5],
+      ring: { radius: 1.5, life: 0.22, thickness: 0.18, style: 0, color: PALETTE.BULLET.RIM }
+  },
 
   // Boss armour hit: hot sparks spraying off the rim towards the shooter + tiny flash ring
   'BOSS_HIT_SPARKS': {
       pattern: 'DIRECTIONAL',
-      colors: ['#FFFFFF', '#FFD166', '#FF5A1F', '#FFB347'],
+      colors: ['#FFFFFF', '#FFA36B', '#FF5A1F', '#FF2B1F'],
       count: [12, 18],
       speed: [14, 32],
       life: [0.16, 0.36],
@@ -159,7 +175,8 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
       size: [0.6, 1.1],
       shape: 1,
       embers: [4, 7],
-      ring: { radius: 1.5, life: 0.2, thickness: 0.16, style: 0, color: '#FFFFFF' }
+      // molten (not white): sustained fire must never wash the obsidian hull pale
+      ring: { radius: 1.5, life: 0.2, thickness: 0.16, style: 0, color: '#FF5A1F' }
   },
 
   // Driller grinding sparks: short, deep indigo, few (never the blue-white streak fans that
@@ -179,7 +196,7 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
 
   'ENGINE_FLARE': {
     pattern: 'DIRECTIONAL',
-    colors: [PALETTE.ORANGE.BRIGHT, '#FFD9A0'],
+    colors: [PALETTE.ORANGE.BRIGHT, '#FFC49A'],
     count: [4, 7],
     speed: [16, 28],
     life: [0.1, 0.22],
