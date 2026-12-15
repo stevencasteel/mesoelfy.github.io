@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { clsx } from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Orbit, Sparkles, Lock } from 'lucide-react';
+import { Orbit, Sparkles } from 'lucide-react';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { getPan } from '@/engine/audio/AudioUtils';
@@ -27,6 +27,8 @@ interface TacticalModuleConfig {
   accentGlow: string;
   focusRing: string;
   description: string;
+  /** Purchase cap mirrored from the progression slice (e.g. 3 orbital drones), if any. */
+  maxOwned?: number;
 }
 
 const TACTICAL_MODULES: TacticalModuleConfig[] = [
@@ -43,6 +45,7 @@ const TACTICAL_MODULES: TacticalModuleConfig[] = [
     accentGlow: 'shadow-[0_0_12px_rgba(0,240,255,0.25)] hover:shadow-[0_0_20px_rgba(0,240,255,0.55)]',
     focusRing: 'focus-visible:ring-service-cyan',
     description: 'Deploy autonomous orbital defense drone (Cost: 2 points)',
+    maxOwned: 3,
   },
   {
     path: 'NOVA',
@@ -62,18 +65,23 @@ const TACTICAL_MODULES: TacticalModuleConfig[] = [
 
 export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalProps) => {
   const upgradePoints = useGameStore((s) => s.upgradePoints);
+  const daemonCount = useGameStore((s) => s.daemonCount);
   const selectUpgrade = useGameStore((s) => s.selectUpgrade);
+
+  /** Owned count for capped modules (store is the source of truth: createProgressionSlice). */
+  const ownedOf = useCallback((mod: TacticalModuleConfig) => (mod.path === 'DAEMON_ORBITAL' ? daemonCount : 0), [daemonCount]);
 
   const handleModuleTrigger = useCallback(
     (mod: TacticalModuleConfig, e: React.MouseEvent<HTMLButtonElement>) => {
-      if (isPanelDead || upgradePoints < mod.cost) {
+      const isMaxed = mod.maxOwned !== undefined && ownedOf(mod) >= mod.maxOwned;
+      if (isPanelDead || isMaxed || upgradePoints < mod.cost) {
         AudioSystem.playSound('ui_error', getPan(e));
         return;
       }
       AudioSystem.playClick(getPan(e));
       selectUpgrade(mod.path);
     },
-    [isPanelDead, upgradePoints, selectUpgrade]
+    [isPanelDead, upgradePoints, selectUpgrade, ownedOf]
   );
 
   return (
@@ -105,8 +113,11 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
             <div className="grid grid-cols-2 gap-2">
               {TACTICAL_MODULES.map((mod) => {
                 const Icon = mod.icon;
-                const canAfford = upgradePoints >= mod.cost;
+                const owned = ownedOf(mod);
+                const isMaxed = mod.maxOwned !== undefined && owned >= mod.maxOwned;
+                const canAfford = !isMaxed && upgradePoints >= mod.cost;
                 const isDisabled = isPanelDead || !canAfford;
+                const subtitle = mod.maxOwned !== undefined ? `${mod.subtitle} ${owned}/${mod.maxOwned}` : mod.subtitle;
 
                 return (
                   <button
@@ -115,7 +126,7 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
                     disabled={isDisabled}
                     aria-disabled={isDisabled}
                     aria-label={`${mod.fullName} — ${mod.description}`}
-                    title={`${mod.fullName} (${mod.cost} ${mod.cost === 1 ? 'PT' : 'PTS'})`}
+                    title={isMaxed ? `${mod.fullName} (MAX ${mod.maxOwned})` : `${mod.fullName} (${mod.cost} ${mod.cost === 1 ? 'PT' : 'PTS'})`}
                     onClick={(e) => handleModuleTrigger(mod, e)}
                     onMouseEnter={(e) => {
                       if (!isPanelDead) {
@@ -133,23 +144,20 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
                       mod.focusRing,
                       canAfford
                         ? clsx('cursor-pointer', mod.accentBorder, mod.accentText, mod.accentBgHover, mod.accentGlow)
-                        : 'cursor-not-allowed border-white/15 text-gray-300 opacity-70 grayscale'
+                        : 'cursor-not-allowed border-white/15 text-gray-300 opacity-75 grayscale'
                     )}
                   >
                     <div className="flex items-center gap-1.5 min-w-0 relative z-10">
-                      <div className="shrink-0">
-                        {canAfford ? (
-                          <Icon size={14} strokeWidth={2.2} aria-hidden="true" />
-                        ) : (
-                          <Lock size={12} className="opacity-70" aria-hidden="true" />
-                        )}
+                      <div className={clsx('shrink-0', !canAfford && 'opacity-60')}>
+                        {/* Same icon either way: modules are never "locked", only unaffordable */}
+                        <Icon size={14} strokeWidth={2.2} aria-hidden="true" />
                       </div>
                       <div className="flex flex-col leading-tight">
                         <span className="text-[13px] font-header font-black tracking-wider whitespace-nowrap">
                           {mod.name}
                         </span>
-                        <span className="text-[10px] font-tech font-bold tracking-wider opacity-85 group-hover:opacity-100 whitespace-nowrap">
-                          {mod.subtitle}
+                        <span className="text-[10px] font-tech font-bold tracking-wider opacity-85 group-hover:opacity-100 whitespace-nowrap tabular-nums">
+                          {subtitle}
                         </span>
                       </div>
                     </div>
@@ -162,7 +170,7 @@ export const UpgradeTerminal = ({ isPanelDead, onHoverCost }: UpgradeTerminalPro
                           : 'border-white/10 bg-black/40 text-gray-400'
                       )}
                     >
-                      {mod.cost} {mod.cost === 1 ? 'PT' : 'PTS'}
+                      {isMaxed ? 'MAX' : `${mod.cost} ${mod.cost === 1 ? 'PT' : 'PTS'}`}
                     </span>
                   </button>
                 );

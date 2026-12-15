@@ -27,6 +27,7 @@ import { PanelId } from '@/engine/config/PanelConfig';
 import { DOM_ID } from '@/ui/config/DOMConfig';
 import { SemanticContent } from '@/ui/system/SemanticContent';
 import { PWARegister } from '@/ui/system/PWARegister';
+import { CombatGroundLayer } from '@/ui/os/system/CombatGroundLayer';
 
 const SceneCanvas = dynamic(() => import('@/ui/sim/SceneCanvas').then((m) => m.SceneCanvas), { ssr: false });
 const GameOverlay = dynamic(() => import('@/ui/sim/GameCanvas').then((m) => m.GameOverlay), { ssr: false });
@@ -250,6 +251,7 @@ export default function Home() {
 
             {bootState === 'active' && !isSandbox && (
               <>
+                <CombatGroundLayer />
                 <DangerOverlay />
                 <OverdriveOverlay />
                 <DeathOverlay />

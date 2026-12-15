@@ -93,12 +93,12 @@ export const Header = () => {
           style={{
             background:
               vm.dangerLevel >= 2
-                ? "linear-gradient(180deg, rgba(255,0,60,0.30) 0%, rgba(255,0,60,0.12) 60%, rgba(255,0,60,0.34) 100%)"
-                : "linear-gradient(180deg, rgba(255,0,60,0.18) 0%, rgba(255,0,60,0.05) 60%, rgba(255,0,60,0.2) 100%)",
+                ? "linear-gradient(180deg, rgba(255,59,48,0.30) 0%, rgba(255,59,48,0.12) 60%, rgba(255,59,48,0.34) 100%)"
+                : "linear-gradient(180deg, rgba(255,59,48,0.18) 0%, rgba(255,59,48,0.05) 60%, rgba(255,59,48,0.2) 100%)",
             boxShadow:
               vm.dangerLevel >= 2
-                ? "inset 0 -2px 0 rgba(255,0,60,0.95), 0 6px 24px rgba(255,0,60,0.45)"
-                : "inset 0 -2px 0 rgba(255,0,60,0.7), 0 4px 16px rgba(255,0,60,0.25)",
+                ? "inset 0 -2px 0 rgba(255,59,48,0.95), 0 6px 24px rgba(255,59,48,0.45)"
+                : "inset 0 -2px 0 rgba(255,59,48,0.7), 0 4px 16px rgba(255,59,48,0.25)",
           }}
         />
       )}

@@ -9,7 +9,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ai: 'driller',
     physics: { radius: 0.4, mass: 1.0, friction: 0.0 },
     visual: { 
-      model: 'CONE', color: PALETTE.PURPLE.INDIGO, scale: [1, 1, 1], material: 'ENEMY_BASE',
+      // Electric blue-indigo (violet / magenta belong to enemy bullets only)
+      model: 'CONE', color: PALETTE.ENEMY.DRILLER, scale: [1, 1, 1], material: 'ENEMY_BASE',
       height: 0.64, radius: 0.24, segments: 4
     },
     params: { spawnOffset: 0.32, spawnDuration: 0.4, approachSpeed: 8.0, approachStopDist: 1.2, drillInterval: 0.14 },
@@ -21,7 +22,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ai: 'kamikaze',
     physics: { radius: 0.7, mass: 0.8, friction: 0.0 },
     visual: { 
-      model: 'ICOSA', color: PALETTE.RED.CRITICAL, scale: [1, 1, 1], material: 'ENEMY_BASE', radius: 0.69, detail: 0 
+      model: 'ICOSA', color: PALETTE.ENEMY.KAMIKAZE, scale: [1, 1, 1], material: 'ENEMY_BASE', radius: 0.69, detail: 0 
     },
     params: { spawnDuration: 0.4, spinSpeed: 10.0, moveSpeed: 9.6 },
     deathFX: 'EXPLOSION_RED', deathFXDir: 'EXPLOSION_RED_DIR'
@@ -32,7 +33,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ai: 'hunter',
     physics: { radius: 0.74, mass: 1.2, friction: 0.0 },
     visual: { 
-      model: 'CUSTOM_HUNTER', color: PALETTE.ORANGE.PRIMARY, scale: [1, 1, 1], material: 'ENEMY_BASE'
+      model: 'CUSTOM_HUNTER', color: PALETTE.ENEMY.HUNTER, scale: [1, 1, 1], material: 'ENEMY_BASE'
     },
     params: { spawnDuration: 0.45, roamSpeed: 12.0, roamPadding: 1.0, aimDuration: 1.2, projectileSpeed: 16.0, cooldownMin: 0.3, cooldownMax: 0.6 },
     deathFX: 'EXPLOSION_YELLOW', deathFXDir: 'EXPLOSION_YELLOW_DIR'
@@ -43,7 +44,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ai: 'daemon',
     physics: { radius: 0.6, mass: 5.0, friction: 0.0 },
     visual: { 
-      model: 'OCTA', color: PALETTE.PINK.PRIMARY, scale: [1, 1, 1], material: 'ENEMY_BASE'
+      model: 'OCTA', color: PALETTE.PICKUP.PRIMARY, scale: [1, 1, 1], material: 'ENEMY_BASE'
     },
     params: { spawnDuration: 0.45, chargeDuration: 2.0, fireSpeed: 35.0, fireDamage: 20, waitDuration: 0.5 },
     deathFX: 'IMPACT_WHITE', deathFXDir: 'IMPACT_WHITE'
@@ -55,7 +56,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     physics: { radius: 0.9, mass: 2.0, friction: 0.0 },
     visual: {
       // Cobalt bulwark (cyan / white-cyan is reserved for the player ship)
-      model: 'CYLINDER', color: PALETTE.COBALT.PRIMARY, scale: [1.3, 1.3, 1.3], material: 'ENEMY_BASE'
+      model: 'CYLINDER', color: PALETTE.ENEMY.AEGIS, scale: [1.3, 1.3, 1.3], material: 'ENEMY_BASE'
     },
     params: {
       spawnDuration: 0.45,
@@ -75,7 +76,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ai: EnemyTypes.MITOSIS,
     physics: { radius: 0.78, mass: 1.4, friction: 0.0 },
     visual: {
-      model: 'OCTA', color: PALETTE.CHARTREUSE.PRIMARY, scale: [1.1, 1.1, 1.1], material: 'ENEMY_BASE'
+      model: 'OCTA', color: PALETTE.ENEMY.MITOSIS, scale: [1.1, 1.1, 1.1], material: 'ENEMY_BASE'
     },
     params: {
       spawnDuration: 0.4,
@@ -109,7 +110,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ai: EnemyTypes.SPLICER,
     physics: { radius: 0.75, mass: 1.5, friction: 0.0 },
     visual: {
-      model: 'CONE', color: PALETTE.MAGENTA.PRIMARY, scale: [1.35, 1.35, 1.35], material: 'ENEMY_BASE'
+      // Spring green lance (was magenta: pink/magenta now belongs to enemy bullets only)
+      model: 'CONE', color: PALETTE.ENEMY.SPLICER, scale: [1.35, 1.35, 1.35], material: 'ENEMY_BASE'
     },
     params: {
       spawnDuration: 0.25,
@@ -132,7 +134,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ai: EnemyTypes.LEECH,
     physics: { radius: 0.72, mass: 1.8, friction: 0.0 },
     visual: {
-      model: 'TORUS', color: PALETTE.EMBER.PRIMARY, scale: [1.15, 1.15, 1.15], material: 'ENEMY_BASE'
+      // Ember-amber: the hijacker wears the hijack colour (#FFB000 everywhere)
+      model: 'TORUS', color: PALETTE.ENEMY.LEECH, scale: [1.15, 1.15, 1.15], material: 'ENEMY_BASE'
     },
     params: {
       spawnDuration: 0.25,
@@ -142,7 +145,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
       pulseSpeed: 9.5,
       spinSpeed: 4.5
     },
-    deathFX: 'EXPLOSION_RED', deathFXDir: 'EXPLOSION_RED_DIR'
+    deathFX: 'EXPLOSION_YELLOW', deathFXDir: 'EXPLOSION_YELLOW_DIR'
   },
   [EnemyTypes.BOSS_OVERLORD]: {
     id: EnemyTypes.BOSS_OVERLORD,
@@ -150,7 +153,8 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
     ai: EnemyTypes.BOSS_OVERLORD,
     physics: { radius: 2.5, mass: 20.0, friction: 0.0 },
     visual: {
-      model: 'ICOSA', color: PALETTE.RED.CRITICAL, scale: [3.2, 3.2, 3.2], material: 'ENEMY_BASE'
+      // Obsidian / crimson shell with molten core (BOSS_CORE shader); never purple / magenta
+      model: 'ICOSA', color: PALETTE.ENEMY.BOSS, scale: [3.2, 3.2, 3.2], material: 'ENEMY_BASE'
     },
     params: {
       spawnDuration: 0.45,

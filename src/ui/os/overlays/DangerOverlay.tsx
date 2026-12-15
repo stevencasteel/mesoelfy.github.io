@@ -45,18 +45,18 @@ export const DangerOverlay: React.FC = () => {
         className={severe ? 'absolute inset-0 meso-danger-pulse-fast' : 'absolute inset-0 meso-danger-pulse'}
         style={{
           background: severe
-            ? 'radial-gradient(ellipse 72% 68% at 50% 52%, transparent 42%, rgba(255,0,60,0.16) 66%, rgba(255,0,60,0.42) 88%, rgba(120,0,20,0.62) 100%)'
-            : 'radial-gradient(ellipse 78% 74% at 50% 52%, transparent 52%, rgba(255,0,60,0.1) 74%, rgba(255,0,60,0.3) 92%, rgba(110,0,18,0.45) 100%)',
+            ? 'radial-gradient(ellipse 72% 68% at 50% 52%, transparent 42%, rgba(255,59,48,0.16) 66%, rgba(255,59,48,0.42) 88%, rgba(120,16,8,0.62) 100%)'
+            : 'radial-gradient(ellipse 78% 74% at 50% 52%, transparent 52%, rgba(255,59,48,0.1) 74%, rgba(255,59,48,0.3) 92%, rgba(110,14,8,0.45) 100%)',
           boxShadow: severe
-            ? 'inset 0 0 120px rgba(255,0,60,0.55), inset 0 0 6px rgba(255,0,60,0.95)'
-            : 'inset 0 0 90px rgba(255,0,60,0.35)',
+            ? 'inset 0 0 120px rgba(255,59,48,0.55), inset 0 0 6px rgba(255,59,48,0.95)'
+            : 'inset 0 0 90px rgba(255,59,48,0.35)',
         }}
       />
       {/* Hard alarm frame + corner warnings when severe */}
       {severe && (
         <div
           className="absolute inset-[3px] border-2 border-critical-red/80 meso-alarm-flicker-fast"
-          style={{ boxShadow: '0 0 18px rgba(255,0,60,0.7), inset 0 0 18px rgba(255,0,60,0.45)' }}
+          style={{ boxShadow: '0 0 18px rgba(255,59,48,0.7), inset 0 0 18px rgba(255,59,48,0.45)' }}
         />
       )}
       {/* Subtle horizontal alarm scan */}
@@ -64,7 +64,7 @@ export const DangerOverlay: React.FC = () => {
         className="absolute inset-x-0 h-[18vh] meso-scanline-roll"
         style={{
           top: 0,
-          background: `linear-gradient(180deg, transparent, rgba(255,0,60,${severe ? 0.12 : 0.07}), transparent)`,
+          background: `linear-gradient(180deg, transparent, rgba(255,59,48,${severe ? 0.12 : 0.07}), transparent)`,
         }}
       />
     </div>

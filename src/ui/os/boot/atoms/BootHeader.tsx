@@ -16,13 +16,13 @@ export const BootHeader = ({ step }: BootHeaderProps) => {
   let bgClass = "bg-primary-green/5 border-primary-green/20";
   
   if (isUnsafe) {
-      color = "text-critical-red";
+      color = "text-[#FF3B30]";
       statusText = "SIGNAL_CORRUPTED";
-      bgClass = "bg-critical-red/10 border-critical-red/30";
+      bgClass = "bg-[#FF3B30]/10 border-[#FF3B30]/30";
   } else if (isBypass) {
-      color = "text-latent-purple-light";
+      color = "text-[#FFB000]";
       statusText = "INJECTING_PAYLOAD";
-      bgClass = "bg-latent-purple/10 border-latent-purple/30";
+      bgClass = "bg-[#FFB000]/10 border-[#FFB000]/30";
   } else if (isDecrypted) {
       color = "text-primary-green";
       statusText = "UPLINK_STABLE";
@@ -48,8 +48,8 @@ export const BootHeader = ({ step }: BootHeaderProps) => {
       <div className="flex gap-1 items-end h-4">
         {[0, 1, 2, 3].map(i => {
            let barClass = "bg-primary-green";
-           if (isUnsafe) barClass = "bg-critical-red";
-           else if (isBypass) barClass = "bg-latent-purple-light";
+           if (isUnsafe) barClass = "bg-[#FF3B30]";
+           else if (isBypass) barClass = "bg-[#FFB000]";
            else if (isCaution) barClass = "bg-alert-yellow";
 
            const isPulseActive = isDecrypted || isCaution; 

@@ -296,11 +296,12 @@ export class WeaponSystem implements IGameSystem {
               }
             }
           } else if (artOverclock) {
+            // PIERCING overclock: gold-white bolts (overclock = gold; pink is enemy-bullet only)
             const model = bolt.getComponent<RenderModel>(ComponentType.RenderModel);
             if (model) {
               model.r = 1.0;
-              model.g = 0.35;
-              model.b = 0.95;
+              model.g = 0.86;
+              model.b = 0.3;
             }
           }
         };
@@ -392,9 +393,10 @@ export class WeaponSystem implements IGameSystem {
               model.g = 0.96;
               model.b = 1.0;
             } else {
-              model.r = 1.0;
-              model.g = 0.35;
-              model.b = 0.9;
+              // White-cyan partner bolt (player shots stay in the cyan-white family)
+              model.r = 0.78;
+              model.g = 1.0;
+              model.b = 1.0;
             }
           }
           setProjectileMeta(b, {
@@ -411,7 +413,8 @@ export class WeaponSystem implements IGameSystem {
   }
 
   private getSpitterInterval(level: number): number {
-    return 0.16 / Math.pow(1.12, level);
+    // ~7 bolts/s base (8.5/s with ART online) so auto-fire reads as a continuous stream
+    return 0.14 / Math.pow(1.12, level);
   }
 
   private getSnifferInterval(level: number): number {

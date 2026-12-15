@@ -49,8 +49,17 @@ const config: Config = {
         'alert-yellow': {
           DEFAULT: '#eae747ff',
         },
+        // Round 2 colour grammar: damage/critical is a true red. Hot pink / magenta is reserved
+        // for ENEMY BULLETS in the arena, so no HUD token may sit in that hue range.
         'critical-red': {
-          DEFAULT: '#FF003C', 
+          DEFAULT: '#FF3B30',
+        },
+        'hijack-amber': {
+          DEFAULT: '#FFB000',
+          light: '#FFD27A',
+        },
+        'overclock-gold': {
+          DEFAULT: '#FFD700',
         },
         'muted-gray': '#27282A',
         'void-black': '#050505',
@@ -91,7 +100,7 @@ const config: Config = {
           '66%': { color: '#350E3A' },      
         },
         'matrix-red': {
-          '0%, 100%': { color: '#FF003C' }, 
+          '0%, 100%': { color: '#FF3B30' }, 
           '50%': { color: '#800010' },      
         },
         'cursor-blink': {

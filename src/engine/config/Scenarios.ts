@@ -193,7 +193,9 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     index: 1,
     label: 'BREACH 02 // FIREWALL_LOCKDOWN',
     modifierLabel: '+40% REPAIR SPEED',
-    accentColor: '#FF00AA',
+    // Stage accents escalate cyan -> orange -> red-orange -> red -> gold climax. They also tint the
+    // spawn telegraph rings, so none of them may sit in the enemy-bullet pink/magenta range.
+    accentColor: '#FF8C1A',
     duration: 30,
     isBossStage: false,
     modifiers: {
@@ -308,7 +310,7 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     index: 2,
     label: 'BREACH 03 // ROOTKIT_SIEGE',
     modifierLabel: '+35% EMP RADIUS',
-    accentColor: '#00F0FF',
+    accentColor: '#FF5A1F',
     duration: 30,
     isBossStage: false,
     modifiers: {

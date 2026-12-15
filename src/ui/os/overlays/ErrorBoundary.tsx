@@ -32,7 +32,7 @@ export class WebGLErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="absolute inset-0 z-[100] flex flex-col items-center justify-center bg-black text-critical-red p-8 text-center font-mono">
-          <div className="border border-critical-red/50 bg-critical-red/10 p-8 max-w-lg shadow-[0_0_50px_rgba(255,0,60,0.2)]">
+          <div className="border border-critical-red/50 bg-critical-red/10 p-8 max-w-lg shadow-[0_0_50px_rgba(255,59,48,0.2)]">
             <div className="flex justify-center mb-4">
                <AlertTriangle size={48} className="animate-pulse" />
             </div>

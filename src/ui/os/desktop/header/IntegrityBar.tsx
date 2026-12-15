@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 const barVariants = {
   idle: { filter: "none", transition: { duration: 0.2 } },
   heartbeat: {
-    filter: ["brightness(1) drop-shadow(0 0 0px #FF003C)", "brightness(2) drop-shadow(0 0 10px #FF003C)", "brightness(1) drop-shadow(0 0 0px #FF003C)"],
+    filter: ["brightness(1) drop-shadow(0 0 0px #FF3B30)", "brightness(2) drop-shadow(0 0 10px #FF3B30)", "brightness(1) drop-shadow(0 0 0px #FF3B30)"],
     transition: { duration: 0.8, times: [0, 0.04, 1], ease: "easeOut" }
   }
 };

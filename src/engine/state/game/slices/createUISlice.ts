@@ -28,6 +28,11 @@ export interface UISlice {
   damagePanel: (id: PanelId, amount: number, options?: DamageOptions) => void;
   decayPanel: (id: PanelId, amount: number) => void;
   restoreAllPanels: () => number;
+  /**
+   * Silent full repair: every registered panel back to 100% and online. Emits no panel events
+   * (so it can't chain-trigger overclocks); callers announce the repair themselves.
+   */
+  repairAllPanels: () => void;
   destroyAllPanels: () => void;
   resetUIState: () => void;
 }
@@ -196,6 +201,20 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
           return { panels: nextPanels };
       });
       return restoredCount;
+  },
+
+  repairAllPanels: () => {
+      const nextPanels: Record<string, PanelStateRecord> = {};
+      for (const [key, p] of Object.entries(get().panels)) {
+          const pid = key as PanelId;
+          nextPanels[key] = { ...p, health: MAX_PANEL_HEALTH, isDestroyed: false };
+          GameStream.set(getStreamKey(pid), MAX_PANEL_HEALTH);
+          GameStream.set(getDeadKey(pid), 0);
+      }
+      set(s => {
+          updateIntegrity(s as GameState, nextPanels);
+          return { panels: nextPanels };
+      });
   },
 
   destroyAllPanels: () => {

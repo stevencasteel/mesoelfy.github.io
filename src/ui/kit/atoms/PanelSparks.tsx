@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { COLOR_SETS } from '@/engine/config/Palette';
+
+/** Breach sparks: hot white → orange → damage red. No pink-reds (that hue family is enemy-bullet only). */
+const SPARK_COLORS = ['#FF3B30', '#FF6A3D', '#FFB199', '#FFF1E0'];
 
 interface Particle {
   x: number;
@@ -38,8 +40,7 @@ export const PanelSparks = ({ intensity }: PanelSparksProps) => {
     let animationFrameId: number;
     let isActive = true;
 
-    // Use Palette Colors
-    const COLORS = COLOR_SETS.RED;
+    const COLORS = SPARK_COLORS;
     
     const PARTICLE_COUNT = 500; 
     

@@ -13,11 +13,11 @@ export const BootBackdrop = memo(({ accent }: { accent: string }) => (
       style={{
         top: '52%',
         height: '22%',
-        background: `radial-gradient(ellipse 60% 100% at 50% 0%, ${accent}38 0%, rgba(158,78,165,0.16) 38%, transparent 72%)`,
+        background: `radial-gradient(ellipse 60% 100% at 50% 0%, ${accent}38 0%, ${accent}12 38%, transparent 72%)`,
         transition: 'background 0.5s ease',
       }}
     />
-    <div className="absolute left-0 right-0 h-px" style={{ top: '52%', background: `linear-gradient(90deg, transparent, ${accent}AA 30%, #BC86BA 50%, ${accent}AA 70%, transparent)`, boxShadow: `0 0 18px ${accent}`, transition: 'background 0.5s ease' }} />
+    <div className="absolute left-0 right-0 h-px" style={{ top: '52%', background: `linear-gradient(90deg, transparent, ${accent}AA 30%, #E9FFD9 50%, ${accent}AA 70%, transparent)`, boxShadow: `0 0 18px ${accent}`, transition: 'background 0.5s ease' }} />
 
     {/* Perspective floor */}
     <div className="absolute left-0 right-0 bottom-0 overflow-hidden" style={{ top: '52%', perspective: '420px', perspectiveOrigin: '50% 0%' }}>
@@ -37,7 +37,7 @@ export const BootBackdrop = memo(({ accent }: { accent: string }) => (
           style={{
             top: '-64px',
             bottom: 0,
-            backgroundImage: `linear-gradient(${accent}AA 2px, transparent 2px), linear-gradient(90deg, rgba(188,134,186,0.75) 2px, transparent 2px)`,
+            backgroundImage: `linear-gradient(${accent}AA 2px, transparent 2px), linear-gradient(90deg, ${accent}66 2px, transparent 2px)`,
             backgroundSize: '64px 64px, 64px 64px',
             transition: 'background-image 0.5s ease',
           }}

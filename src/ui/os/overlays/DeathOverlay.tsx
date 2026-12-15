@@ -140,8 +140,8 @@ export const DeathOverlay: React.FC = () => {
           className="absolute inset-0 meso-signal-flicker"
           style={{
             background:
-              'radial-gradient(ellipse 70% 65% at 50% 50%, rgba(90,0,18,0.22) 0%, rgba(140,0,28,0.38) 62%, rgba(60,0,10,0.72) 100%)',
-            boxShadow: 'inset 0 0 160px rgba(255,0,60,0.45)',
+              'radial-gradient(ellipse 70% 65% at 50% 50%, rgba(90,10,6,0.22) 0%, rgba(140,18,10,0.38) 62%, rgba(60,6,4,0.72) 100%)',
+            boxShadow: 'inset 0 0 160px rgba(255,59,48,0.45)',
             maskImage: spotlightMask,
             WebkitMaskImage: spotlightMask,
           }}
@@ -156,7 +156,7 @@ export const DeathOverlay: React.FC = () => {
         />
         <div
           className="absolute inset-x-0 h-[14vh] meso-scanline-roll"
-          style={{ top: 0, background: 'linear-gradient(180deg, transparent, rgba(255,80,110,0.14), transparent)' }}
+          style={{ top: 0, background: 'linear-gradient(180deg, transparent, rgba(255,90,60,0.14), transparent)' }}
         />
 
         {/* Crystal target marker */}
@@ -191,7 +191,7 @@ export const DeathOverlay: React.FC = () => {
           <div
             className="relative w-[min(500px,86vw)] px-7 pt-5 pb-6 bg-[#0A0004]/88 border-2 border-critical-red overflow-hidden"
             style={{
-              boxShadow: '0 0 40px rgba(255,0,60,0.55), inset 0 0 30px rgba(255,0,60,0.22)',
+              boxShadow: '0 0 40px rgba(255,59,48,0.55), inset 0 0 30px rgba(255,59,48,0.22)',
               clipPath:
                 'polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px)',
             }}
@@ -200,13 +200,13 @@ export const DeathOverlay: React.FC = () => {
               className="absolute inset-x-0 top-0 h-[5px]"
               style={{
                 backgroundImage:
-                  'repeating-linear-gradient(-45deg, rgba(255,0,60,0.9) 0px, rgba(255,0,60,0.9) 7px, rgba(20,0,6,0.95) 7px, rgba(20,0,6,0.95) 14px)',
+                  'repeating-linear-gradient(-45deg, rgba(255,59,48,0.9) 0px, rgba(255,59,48,0.9) 7px, rgba(20,0,6,0.95) 7px, rgba(20,0,6,0.95) 14px)',
               }}
             />
             <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.3)_50%)] bg-[length:100%_4px] opacity-50" />
 
             <div className="relative z-10 flex flex-col items-center text-center gap-3">
-              <div className="flex items-center gap-2 font-tech text-[13px] font-bold tracking-[0.22em] text-[#FF6B85]">
+              <div className="flex items-center gap-2 font-tech text-[13px] font-bold tracking-[0.22em] text-[#FF7A6E]">
                 <Unplug size={16} className="meso-danger-pulse-fast" aria-hidden="true" />
                 PILOT LINK SEVERED // WEAPONS OFFLINE
               </div>
@@ -215,7 +215,7 @@ export const DeathOverlay: React.FC = () => {
                 <span
                   className="block font-header font-black text-[54px] leading-none tracking-[0.08em] text-critical-red meso-signal-flicker"
                   style={{
-                    textShadow: '3px 0 rgba(0,240,255,0.55), -3px 0 rgba(255,0,170,0.65), 0 0 24px rgba(255,0,60,0.9)',
+                    textShadow: '3px 0 rgba(0,240,255,0.55), -3px 0 rgba(255,176,0,0.6), 0 0 24px rgba(255,59,48,0.9)',
                   }}
                 >
                   SIGNAL_LOST

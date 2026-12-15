@@ -10,6 +10,7 @@ export const MAX_FLASH_RINGS = 96;
 /** Extra particle shapes (stored as floats next to ParticleShape.CIRCLE / SQUARE). */
 export const PARTICLE_SHAPE_SHARD = 2; // tumbling triangular hull shard
 export const PARTICLE_SHAPE_EMBER = 3; // small hot flickering debris dot
+export const PARTICLE_SHAPE_FLARE = 4; // 4-point star flare (muzzle flash), aligned with its velocity
 
 /** Flash ring render styles (see ParticleActor RING_FRAG). */
 export const RING_STYLE_FLASH = 0; // thin fast ring + brief filled flash disc

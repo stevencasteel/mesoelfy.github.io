@@ -36,6 +36,10 @@ export interface MesoQATelemetry {
   stageTimer: number;
   score: number;
   combo: number;
+  /** Threat level (LVL_xx on the IDENTITY_CORE ring). */
+  level: number;
+  /** Spendable upgrade points (store) - one per level-up, +2 per sector purge, minus spent. */
+  upgradePoints: number;
   overdrive: number;
   overdriveActive: boolean;
   sector: number;
@@ -129,6 +133,11 @@ export function createEngineQA(opts: EngineQAOptions) {
    * Restores the arena to a clean, playable baseline: panels repaired, no hijacks/overclocks,
    * player alive at full HP with no lingering i-frames/reboot/overdrive, and (optionally) every
    * enemy, projectile, pending spawn and the boss removed WITHOUT counting any kills.
+   *
+   * Progression is never touched: level / XP / score / combo (engine) and upgrade points +
+   * purchased upgrades (store) carry straight through, exactly as if the player had repaired
+   * everything mid-run. Overclock re-arm cooldowns also persist (panels are repaired, the
+   * overclock reactors are not recharged).
    */
   const restoreArena = (clearEnemies = false) => {
     const core = opts.getEngine();
@@ -143,7 +152,7 @@ export function createEngineQA(opts: EngineQAOptions) {
       GameStream.set(`PANEL_HIJACKED_${upper}` as StreamKey, 0);
       GameStream.set(`PANEL_OVERCLOCK_${upper}` as StreamKey, 0);
     }
-    trySystem<PanelBuffSystem>('PanelBuffSystem')?.reset();
+    trySystem<PanelBuffSystem>('PanelBuffSystem')?.reset(true);
 
     // Abilities first: ends any surge (OVERDRIVE_ENDED) and dismisses its ghost daemons
     trySystem<PlayerAbilitySystem>('PlayerAbilitySystem')?.resetAbilities();
@@ -194,7 +203,11 @@ export function createEngineQA(opts: EngineQAOptions) {
     GameStream.set('PLAYER_INVULN', 0);
     GameStream.set('OVERDRIVE_ACTIVE', 0);
 
-    useGameStore.getState().startGame();
+    // Store side: repair every panel (silently: no overclock chain) and make sure a run is live.
+    // Deliberately NOT startGame()/resetGame(): those wipe upgrade points and purchased upgrades.
+    const store = useGameStore.getState();
+    store.repairAllPanels();
+    if (!store.isPlaying) useGameStore.setState({ isPlaying: true });
     opts.onArenaRestored?.();
   };
 
@@ -249,6 +262,8 @@ export function createEngineQA(opts: EngineQAOptions) {
       stageTimer: scenarioInfo?.stageTimer ?? 0,
       score: GameStream.get('SCORE'),
       combo: GameStream.get('COMBO'),
+      level: GameStream.get('LEVEL'),
+      upgradePoints: useGameStore.getState().upgradePoints,
       overdrive: GameStream.get('OVERDRIVE'),
       overdriveActive: GameStream.get('OVERDRIVE_ACTIVE') > 0,
       sector: scenarioInfo?.sector ?? GameStream.get('SECTOR'),

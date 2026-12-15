@@ -23,14 +23,16 @@ const BOOT_CSS = `
   93% { clip-path: inset(30% 0 52% 0); transform: translate(5px, 0); }
   95% { clip-path: inset(0 0 100% 0); transform: translate(0, 0); }
 }
+@keyframes boot-glitch-alt {
+  0%, 90%, 100% { clip-path: inset(0 0 100% 0); transform: translate(0, 0); }
+  91% { clip-path: inset(62% 0 22% 0); transform: translate(9px, 0); }
+  93% { clip-path: inset(18% 0 64% 0); transform: translate(-7px, 0); }
+  95% { clip-path: inset(40% 0 44% 0); transform: translate(4px, 0); }
+  97% { clip-path: inset(0 0 100% 0); transform: translate(0, 0); }
+}
+@keyframes boot-ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @keyframes boot-scanline { from { transform: translateY(-10vh); } to { transform: translateY(110vh); } }
 @keyframes boot-ping { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(2.4); opacity: 0; } }
-@keyframes boot-ascii-g { 0%, 100% { color: #78F654; } 50% { color: #C2FE9A; } 75% { color: #3FCF2A; } }
-@keyframes boot-ascii-p { 0%, 100% { color: #BC86BA; } 40% { color: #9E4EA5; } 70% { color: #E7B8F0; } }
-@keyframes boot-ascii-r { 0%, 100% { color: #FF2D55; } 50% { color: #FF8098; } }
-.boot-ascii-g { animation: boot-ascii-g 3.6s ease-in-out infinite; }
-.boot-ascii-p { animation: boot-ascii-p 2.2s ease-in-out infinite; }
-.boot-ascii-r { animation: boot-ascii-r 0.6s ease-in-out infinite; }
 
 .boot-bar-fill { transform-origin: left center; animation: boot-bar-fill 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .boot-fade-in { animation: boot-fade-in 0.35s ease-out both; }
@@ -41,12 +43,14 @@ const BOOT_CSS = `
 .boot-sheen { animation: boot-sheen 2.8s ease-in-out infinite; }
 .boot-cta-glow { animation: boot-cta-glow 1.6s ease-in-out infinite; }
 .boot-glitch { animation: boot-glitch 3.4s steps(1) infinite; }
+.boot-glitch-alt { animation: boot-glitch-alt 4.6s steps(1) infinite; animation-delay: 1.3s; }
+.boot-ticker { animation: boot-ticker 70s linear infinite; }
 .boot-scanline { animation: boot-scanline 5.5s linear infinite; }
 .boot-ping { animation: boot-ping 1.8s ease-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .boot-hex-scroll, .boot-grid-scroll, .boot-sheen, .boot-cta-glow, .boot-glitch, .boot-scanline, .boot-ping, .boot-blink,
-  .boot-ascii-g, .boot-ascii-p, .boot-ascii-r { animation: none !important; }
+  .boot-hex-scroll, .boot-grid-scroll, .boot-sheen, .boot-cta-glow, .boot-glitch, .boot-glitch-alt, .boot-scanline, .boot-ping, .boot-blink,
+  .boot-ticker { animation: none !important; }
 }
 `;
 

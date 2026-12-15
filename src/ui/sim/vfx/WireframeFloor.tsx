@@ -1,162 +1,255 @@
-import { Grid } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useRef, useMemo, useEffect } from 'react';
 import * as THREE from 'three';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { useStore } from '@/engine/state/global/useStore';
-import { GameEventBus } from '@/engine/signals/GameEventBus';
-import { GameEvents } from '@/engine/signals/GameEvents';
 import { GameStream } from '@/engine/state/GameStream';
+import { WorldFX, MAX_FLOOR_IMPULSES, IMPULSE_SLAM, IMPULSE_RESTORE } from '@/engine/graphics/WorldFX';
+import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
+import { ViewportHelper } from '@/engine/math/ViewportHelper';
+import { CAMERA_CONFIG } from '@/engine/config/CameraConfig';
 
-const MAX_RIPPLES = 6;
+/**
+ * LIVING FLOOR (Geometry Wars spring-grid feel, single draw call).
+ *
+ * One dense plane whose vertex shader bends the grid itself:
+ *  - ripple rings travel outward from explosions / shockwaves (WorldFX impulse ring buffer)
+ *  - boss materialize / phase breaks slam a crater + heavy ring into the floor
+ *  - a gravity well sags the whole grid towards the boss (deeper every phase)
+ *  - firing beams cut a kinked trench along their floor projection
+ *  - overdrive drives rolling waves through the grid
+ * Grid lines are evaluated in UN-displaced floor space, so they visibly bend with the surface.
+ * Game-world positions are projected onto the floor through the floor camera, so a ring is
+ * centred under the event on screen (events above the horizon land on the far floor).
+ */
+const MAX_BEAM_KINKS = 4;
+const FLOOR_Y = -2;
+const FLOOR_W = 112;
+const FLOOR_D = 72;
+const FLOOR_CENTER_Z = -26;
+const FLOOR_SEG_X = 168;
+const FLOOR_SEG_Z = 112;
+const GRID_SECTION = 5;
+const NDC_Y_SOFT_MAX = 0.13; // events above this screen height compress onto the far floor
 
-interface ShockwaveSlot {
-  active: boolean;
-  elapsed: number;
-  duration: number;
-  originX: number;
-  originZ: number;
-  maxRadius: number;
-  intensity: number;
-  color: THREE.Color;
-}
-
-const RIPPLE_VERTEX_SHADER = /* glsl */ `
-  uniform float uScrollZ;
+const FLOOR_VERTEX_SHADER = /* glsl */ `
   uniform float uTime;
   uniform float uOverdrive;
-  uniform vec4 uOrigins[${MAX_RIPPLES}];   // xy = (worldX, worldZ), z = currentRadius, w = intensity * fade
-  uniform vec4 uParams[${MAX_RIPPLES}];    // x = ringWidth, y = progress (0..1), z = active (0/1), w = unused
+  uniform vec4 uImpA[${MAX_FLOOR_IMPULSES}];   // x,z = floor centre, z = ring radius now, w = amplitude (floor units)
+  uniform vec4 uImpB[${MAX_FLOOR_IMPULSES}];   // x = ring width, y = kind, z = progress 0..1, w = active
+  uniform vec4 uWell;                          // x,z = floor centre, z = sag depth, w = radius
+  uniform vec4 uBeamSeg[${MAX_BEAM_KINKS}];    // x1,z1,x2,z2
+  uniform vec4 uBeamParam[${MAX_BEAM_KINKS}];  // x = depth, y = width, z = active
 
-  varying vec3 vDisplacedPos;
-  varying vec2 vBaseFloorCoord;
-  varying float vWaveLift;
+  varying vec3 vWorld;
+  varying float vLift;
+  varying float vWell;
+  varying float vTrench;
+
+  float segDist(vec2 p, vec2 a, vec2 b, out float h) {
+    vec2 pa = p - a;
+    vec2 ba = b - a;
+    h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+    return length(pa - ba * h);
+  }
 
   void main() {
-    vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-    vec2 origXZ = worldPosition.xz;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vec2 p = wp.xz;
+    float dy = 0.0;
+    vec2 dxz = vec2(0.0);
 
-    // Pass UN-displaced floor grid coordinates so lines visibly bend & curve in 3D space
-    vBaseFloorCoord = vec2(origXZ.x, origXZ.y - uScrollZ);
-
-    float dispY = 0.0;
-    vec2 dispXZ = vec2(0.0);
-
-    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
-      if (uParams[i].z > 0.5) {
-        vec2 origin = uOrigins[i].xy;
-        float radius = uOrigins[i].z;
-        float energy = uOrigins[i].w;
-        float ringWidth = uParams[i].x;
-
-        vec2 diff = origXZ - origin;
+    // --- Impulses: ripple rings / slams / restore pulses ---
+    for (int i = 0; i < ${MAX_FLOOR_IMPULSES}; i++) {
+      if (uImpB[i].w > 0.5) {
+        vec2 diff = p - uImpA[i].xy;
         float d = length(diff);
-        float delta = d - radius;
-        float wave = exp(-(delta * delta) / max(0.35, ringWidth * ringWidth * 1.15));
-
-        dispY += wave * energy * 1.25;
-        vec2 dir = d > 0.001 ? diff / d : vec2(0.0);
-        dispXZ += dir * delta * wave * energy * 0.36;
+        vec2 dir = d > 1e-3 ? diff / d : vec2(0.0);
+        float R = uImpA[i].z;
+        float amp = uImpA[i].w;
+        float w = max(0.4, uImpB[i].x);
+        float kind = uImpB[i].y;
+        float prog = uImpB[i].z;
+        float delta = d - R;
+        float crest = exp(-(delta * delta) / (w * w));
+        float trough = exp(-((delta + w * 1.3) * (delta + w * 1.3)) / (w * w));
+        dy += amp * (crest - 0.55 * trough);
+        dxz += dir * amp * 0.95 * (crest - 0.4 * trough);
+        if (kind > 0.5 && kind < 1.5) {
+          // SLAM: crater that slowly refills
+          float crater = exp(-(d * d) / (w * w * 3.0));
+          dy -= amp * 1.6 * crater * pow(1.0 - prog, 1.3);
+        }
       }
     }
 
-    if (uOverdrive > 0.01) {
-      dispY += sin((origXZ.y - uScrollZ) * 0.55 - uTime * 6.5) * 0.16 * uOverdrive;
+    // --- Boss gravity well: long-tailed funnel, grid pulled inward ---
+    if (uWell.z > 0.001) {
+      vec2 diff = p - uWell.xy;
+      float d = length(diff);
+      float rr = d / max(1.0, uWell.w);
+      float funnel = 1.0 / (1.0 + rr * rr);
+      dy -= uWell.z * funnel;
+      dxz -= (d > 1e-3 ? diff / d : vec2(0.0)) * uWell.z * 0.55 * rr * funnel * funnel;
+      vWell = funnel;
+    } else {
+      vWell = 0.0;
     }
 
-    worldPosition.y += dispY;
-    worldPosition.xz += dispXZ;
+    // --- Firing beams: kinked trench along each beam's floor projection ---
+    float trench = 0.0;
+    for (int k = 0; k < ${MAX_BEAM_KINKS}; k++) {
+      if (uBeamParam[k].z > 0.5) {
+        float h;
+        float sd = segDist(p, uBeamSeg[k].xy, uBeamSeg[k].zw, h);
+        float bw = max(0.3, uBeamParam[k].y);
+        float t = exp(-(sd * sd) / (bw * bw));
+        float kink = 0.75 + 0.25 * sin(h * 46.0 - uTime * 24.0);
+        dy -= uBeamParam[k].x * t * kink;
+        trench = max(trench, t);
+      }
+    }
+    vTrench = trench;
 
-    vDisplacedPos = worldPosition.xyz;
-    vWaveLift = dispY;
-    gl_Position = projectionMatrix * viewMatrix * worldPosition;
+    // --- Overdrive: rolling waves through the whole grid ---
+    if (uOverdrive > 0.01) {
+      dy += sin(p.y * 0.55 - uTime * 6.5) * 0.22 * uOverdrive;
+      dy += sin(length(p - vec2(0.0, -10.0)) * 0.7 - uTime * 8.0) * 0.12 * uOverdrive;
+    }
+
+    wp.y += dy;
+    wp.xz += dxz;
+    vLift = dy;
+    vWorld = vec3(p.x, wp.y, p.y);
+    gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
 
-const RIPPLE_FRAGMENT_SHADER = /* glsl */ `
+const FLOOR_FRAGMENT_SHADER = /* glsl */ `
   uniform float uScrollZ;
   uniform float uTime;
   uniform float uOverdrive;
-  uniform vec4 uOrigins[${MAX_RIPPLES}];   // xy = (worldX, worldZ), z = currentRadius, w = intensity * fade
-  uniform vec4 uParams[${MAX_RIPPLES}];    // x = ringWidth, y = progress (0..1), z = active (0/1), w = unused
-  uniform vec3 uColors[${MAX_RIPPLES}];
+  uniform vec3 uSectionColor;
+  uniform vec3 uCellColor;
+  uniform float uSectionThickness;
+  uniform float uCellThickness;
+  uniform float uFadeDistance;
+  uniform vec3 uCameraPos;
+  uniform vec4 uImpA[${MAX_FLOOR_IMPULSES}];
+  uniform vec4 uImpB[${MAX_FLOOR_IMPULSES}];
+  uniform vec3 uImpColor[${MAX_FLOOR_IMPULSES}];
+  uniform vec4 uWell;
+  uniform vec3 uWellColor;
+  uniform vec3 uBeamColor;
 
-  varying vec3 vDisplacedPos;
-  varying vec2 vBaseFloorCoord;
-  varying float vWaveLift;
+  varying vec3 vWorld;
+  varying float vLift;
+  varying float vWell;
+  varying float vTrench;
+
+  // Same line profile as drei's <Grid> (the established look), evaluated in bent space
+  float gridLine(vec2 coord, float size, float thickness) {
+    vec2 c = coord / size;
+    vec2 g = abs(fract(c - 0.5) - 0.5) / max(fwidth(c), vec2(1e-4));
+    float line = min(g.x, g.y) + 1.0 - thickness;
+    return 1.0 - min(line, 1.0);
+  }
 
   void main() {
-    // Evaluate grid lines & intersection nodes in UN-displaced space so lines warp physically with 3D vertices
-    vec2 cellG = abs(fract(vBaseFloorCoord - 0.5) - 0.5) / (fwidth(vBaseFloorCoord) + 0.0001);
-    float cellMask = 1.0 - min(min(cellG.x, cellG.y) / 1.5, 1.0);
-    float cellNode = (1.0 - min(cellG.x / 1.85, 1.0)) * (1.0 - min(cellG.y / 1.85, 1.0));
+    // Lines live in UN-displaced floor space (scrolling towards the camera) => they bend with the surface
+    vec2 coord = vec2(vWorld.x, vWorld.z - uScrollZ);
+    float cell = gridLine(coord, 1.0, uCellThickness);
+    float section = gridLine(coord, ${GRID_SECTION.toFixed(1)}, uSectionThickness);
 
-    vec2 secCoord = vBaseFloorCoord / 5.0;
-    vec2 secG = abs(fract(secCoord - 0.5) - 0.5) / (fwidth(secCoord) + 0.0001);
-    float sectionMask = 1.0 - min(min(secG.x, secG.y) / 2.2, 1.0);
-    float sectionNode = (1.0 - min(secG.x / 2.5, 1.0)) * (1.0 - min(secG.y / 2.5, 1.0));
+    float camDist = length(vWorld.xz - uCameraPos.xz);
+    float fade = pow(clamp(1.0 - camDist / uFadeDistance, 0.0, 1.0), 1.6);
 
-    float gridMask = clamp(cellMask * 0.78 + sectionMask * 1.28, 0.0, 1.45);
-    float nodeMask = clamp(cellNode * 0.90 + sectionNode * 1.40, 0.0, 1.55);
+    // Deformed surface catches light: lifted crests brighten, sagging troughs dim a little
+    float liftLight = clamp(1.0 + vLift * 0.45, 0.55, 2.2);
 
-    // Distance fade matching the floor horizon
-    float camDist = length(vDisplacedPos.xz - vec2(0.0, 6.0));
-    float horizonFade = pow(clamp(1.0 - camDist / 48.0, 0.0, 1.0), 1.35);
-    float crestLiftBoost = 1.0 + clamp(vWaveLift * 0.35, 0.0, 0.85);
+    vec3 col = mix(uCellColor, uSectionColor, min(1.0, uSectionThickness * section));
+    float alpha = cell + section;
+    alpha = mix(0.75 * alpha, alpha, section);
+    col *= liftLight;
 
-    vec3 accumColor = vec3(0.0);
-    float accumAlpha = 0.0;
+    vec3 glow = vec3(0.0);
+    float glowA = 0.0;
+    float lines = clamp(cell * 0.7 + section, 0.0, 1.0);
 
-    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
-      if (uParams[i].z > 0.5) {
-        vec2 origin = uOrigins[i].xy;
-        float radius = uOrigins[i].z;
-        float energy = uOrigins[i].w;
-        float ringWidth = uParams[i].x;
-
-        float d = length(vDisplacedPos.xz - origin);
-        float delta = d - radius;
-
-        // Crisp expanding wavefront + razor-sharp leading crest + inner echo ring
-        float wave = exp(-(delta * delta) / max(0.20, ringWidth * ringWidth * 0.72));
-        float sharpRing = exp(-(delta * delta) / max(0.06, ringWidth * ringWidth * 0.16)) * 0.88;
-        float echoDelta = d - radius * 0.72;
-        float echo = exp(-(echoDelta * echoDelta) / max(0.25, ringWidth * ringWidth * 0.52)) * 0.50;
-
-        float signal = (wave + sharpRing + echo) * energy * horizonFade;
-        // Razor-crisp warped grid lines + vivid translucent energy sheet
-        float floorPresence = signal * (0.24 + gridMask * 1.48);
-
-        accumColor += uColors[i] * floorPresence * 2.4 * crestLiftBoost;
-        // White-hot neon crest along warped grid lines & intersections
-        accumColor += vec3(1.0) * sharpRing * (gridMask * 0.72 + nodeMask * 1.15) * energy * horizonFade;
-        accumAlpha += floorPresence * 1.42;
+    for (int i = 0; i < ${MAX_FLOOR_IMPULSES}; i++) {
+      if (uImpB[i].w > 0.5) {
+        float d = length(vWorld.xz - uImpA[i].xy);
+        float delta = d - uImpA[i].z;
+        float w = max(0.4, uImpB[i].x);
+        float kind = uImpB[i].y;
+        float prog = uImpB[i].z;
+        float energy = (1.0 - prog) * (kind > 1.5 ? 0.8 : 1.0);
+        float crest = exp(-(delta * delta) / (w * w * 0.6));
+        float lead = exp(-(delta * delta) / (w * w * 0.08));
+        float sheet = crest * (0.18 + lines * 1.6);
+        glow += uImpColor[i] * sheet * energy * 1.6;
+        glow += vec3(1.0) * lead * lines * energy * 0.9;
+        glowA += (sheet * 0.85 + lead * lines * 0.6) * energy;
+        if (kind > 0.5 && kind < 1.5) {
+          float crater = exp(-(d * d) / (w * w * 2.0)) * pow(1.0 - prog, 1.5);
+          glow += uImpColor[i] * crater * (0.25 + lines * 1.4);
+          glowA += crater * (0.2 + lines * 0.8);
+        }
       }
     }
 
-    // Electric golden-cyan floor pulse whenever OVERDRIVE_ACTIVE > 0
-    if (uOverdrive > 0.01) {
-      float waveZ = sin(vBaseFloorCoord.y * 0.65 - uTime * 7.5) * 0.5 + 0.5;
-      float radialPulse = sin(camDist * 0.85 - uTime * 9.0) * 0.5 + 0.5;
-      vec3 odCyan = vec3(0.0, 0.96, 1.0);
-      vec3 odGold = vec3(1.0, 0.84, 0.15);
-      vec3 odCol = mix(odCyan, odGold, radialPulse * 0.55);
-      float odSignal = uOverdrive * horizonFade * (0.28 + 0.48 * waveZ) * (0.14 + gridMask * 1.25);
-
-      accumColor += odCol * odSignal * 1.65;
-      accumColor += vec3(1.0) * nodeMask * uOverdrive * waveZ * horizonFade * 0.45;
-      accumAlpha += odSignal * 0.88;
+    // Gravity well: crimson-hot lines converging into the funnel + molten rim
+    if (uWell.z > 0.001) {
+      float wellGlow = vWell * vWell;
+      glow += uWellColor * lines * wellGlow * 1.5;
+      glowA += lines * wellGlow * 0.9;
+      float d = length(vWorld.xz - uWell.xy);
+      float rim = exp(-pow((d - uWell.w * 0.85) / (uWell.w * 0.18), 2.0));
+      float swirl = 0.6 + 0.4 * sin(atan(vWorld.z - uWell.y, vWorld.x - uWell.x) * 6.0 + uTime * 3.0);
+      glow += uWellColor * rim * swirl * (0.12 + lines * 0.9);
+      glowA += rim * swirl * (0.1 + lines * 0.5);
     }
 
-    if (accumAlpha < 0.004) discard;
-    gl_FragColor = vec4(accumColor, clamp(accumAlpha, 0.0, 0.96));
+    // Beam trenches: lethal red-orange scorch along the cut
+    if (vTrench > 0.01) {
+      float scorch = vTrench * (0.25 + lines * 1.3);
+      glow += uBeamColor * scorch * 1.4 + vec3(1.0, 0.85, 0.6) * pow(vTrench, 6.0) * lines;
+      glowA += scorch * 0.9;
+    }
+
+    // Overdrive: gold / cyan energy rolling across the grid
+    if (uOverdrive > 0.01) {
+      float waveZ = sin(coord.y * 0.65 - uTime * 7.5) * 0.5 + 0.5;
+      float radial = sin(camDist * 0.85 - uTime * 9.0) * 0.5 + 0.5;
+      vec3 odCol = mix(vec3(0.0, 0.96, 1.0), vec3(1.0, 0.84, 0.15), radial * 0.55);
+      float od = uOverdrive * (0.22 + 0.5 * waveZ) * (0.1 + lines * 1.2);
+      glow += odCol * od * 1.4;
+      glowA += od * 0.8;
+    }
+
+    // Straight-alpha output: blend the base line colour with the additive energy terms
+    float baseA = clamp(alpha, 0.0, 1.0);
+    float outA = clamp(baseA + glowA, 0.0, 1.0);
+    vec3 outCol = (col * baseA + glow) / max(outA, 1e-3);
+    outA *= fade;
+    if (outA < 0.004) discard;
+    gl_FragColor = vec4(min(outCol, vec3(1.0)), outA);
   }
 `;
+
+// Scratch (zero allocation per frame)
+const _ndc = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _out = { x: 0, z: 0, dist: 1, ok: false };
+// Grid colours are mixed in linear space (THREE.Color) and uploaded as display values: this raw
+// ShaderMaterial writes straight to the canvas (same brightness as drei's colour-managed <Grid>).
+const _sectionLin = new THREE.Color();
+const _cellLin = new THREE.Color();
+const _scale = { x: 0, z: 0, dist: 1, ok: false };
 
 export const WireframeFloor = () => {
-  const groupRef = useRef<THREE.Group>(null);
-  const gridRef = useRef<THREE.Mesh>(null);
-  const rippleMeshRef = useRef<THREE.Mesh>(null);
+  const camera = useThree((s) => s.camera);
+  const meshRef = useRef<THREE.Mesh>(null);
 
   const colors = useMemo(() => ({
     safe: { section: new THREE.Color('#00AA38'), cell: new THREE.Color('#0C6E28') },
@@ -171,267 +264,269 @@ export const WireframeFloor = () => {
 
   const currentSectionColor = useRef(new THREE.Color(colors.safe.section));
   const currentCellColor = useRef(new THREE.Color(colors.safe.cell));
-  const finalSectionColor = useRef(new THREE.Color(colors.safe.section));
-  const finalCellColor = useRef(new THREE.Color(colors.safe.cell));
-
-  // Global grid emissive pulse driven by shockwaves + Overdrive
-  const pulseEnergyRef = useRef(0);
   const overdriveLevelRef = useRef(0);
   const meltdownLevelRef = useRef(0);
-  const pulseColorRef = useRef(new THREE.Color('#00F0FF'));
-  const incomingColorRef = useRef(new THREE.Color('#00F0FF'));
-  const nextSlotRef = useRef(0);
+  const wellLevelRef = useRef(0);
+  const pulseRef = useRef(0);
+  const lastImpulseStartRef = useRef(-1);
 
-  const shockwavesRef = useRef<ShockwaveSlot[]>(
-    Array.from({ length: MAX_RIPPLES }, () => ({
-      active: false,
-      elapsed: 0,
-      duration: 0.9,
-      originX: 0,
-      originZ: -6,
-      maxRadius: 18,
-      intensity: 1,
-      color: new THREE.Color('#00F0FF'),
-    }))
-  );
-
-  const rippleMaterial = useMemo(() => {
-    const origins = Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, -6, 0, 0));
-    const params = Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(1.5, 0, 0, 0));
-    const colorUniforms = Array.from({ length: MAX_RIPPLES }, () => new THREE.Color('#00F0FF'));
+  const { geometry, material } = useMemo(() => {
+    const geo = new THREE.PlaneGeometry(FLOOR_W, FLOOR_D, FLOOR_SEG_X, FLOOR_SEG_Z);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, FLOOR_Y, FLOOR_CENTER_Z);
 
     const mat = new THREE.ShaderMaterial({
-      vertexShader: RIPPLE_VERTEX_SHADER,
-      fragmentShader: RIPPLE_FRAGMENT_SHADER,
+      vertexShader: FLOOR_VERTEX_SHADER,
+      fragmentShader: FLOOR_FRAGMENT_SHADER,
       transparent: true,
       depthWrite: false,
       toneMapped: false,
-      blending: THREE.AdditiveBlending,
+      fog: false,
       uniforms: {
-        uScrollZ: { value: 0 },
         uTime: { value: 0 },
+        uScrollZ: { value: 0 },
         uOverdrive: { value: 0 },
-        uOrigins: { value: origins },
-        uParams: { value: params },
-        uColors: { value: colorUniforms },
+        uSectionColor: { value: new THREE.Color('#00AA38') },
+        uCellColor: { value: new THREE.Color('#0C6E28') },
+        uSectionThickness: { value: 1.45 },
+        uCellThickness: { value: 1.2 },
+        uFadeDistance: { value: 46 },
+        uCameraPos: { value: new THREE.Vector3(0, 2, 10) },
+        uImpA: { value: Array.from({ length: MAX_FLOOR_IMPULSES }, () => new THREE.Vector4()) },
+        uImpB: { value: Array.from({ length: MAX_FLOOR_IMPULSES }, () => new THREE.Vector4()) },
+        uImpColor: { value: Array.from({ length: MAX_FLOOR_IMPULSES }, () => new THREE.Color()) },
+        uWell: { value: new THREE.Vector4() },
+        uWellColor: { value: new THREE.Color(1.0, 0.22, 0.08) },
+        uBeamSeg: { value: Array.from({ length: MAX_BEAM_KINKS }, () => new THREE.Vector4()) },
+        uBeamParam: { value: Array.from({ length: MAX_BEAM_KINKS }, () => new THREE.Vector4()) },
+        uBeamColor: { value: new THREE.Color(1.0, 0.353, 0.122) },
       },
     });
-    return mat;
+    return { geometry: geo, material: mat };
   }, []);
 
   useEffect(() => {
-    const unsub = GameEventBus.subscribe(GameEvents.SHOCKWAVE, (payload) => {
-      const intensity = THREE.MathUtils.clamp(payload.intensity ?? 1.0, 0.35, 1.65);
-      const radius = Math.max(8, payload.radius || 12);
-
-      // Parse shockwave color safely
-      try {
-        incomingColorRef.current.set(payload.color || '#00F0FF');
-      } catch {
-        incomingColorRef.current.set('#00F0FF');
-      }
-
-      // Trigger global floor pulse
-      pulseEnergyRef.current = Math.min(1.5, Math.max(pulseEnergyRef.current * 0.65, 0) + intensity * 0.9);
-      pulseColorRef.current.lerp(incomingColorRef.current, 0.82);
-
-      // Activate next pooled radial ripple slot
-      const slot = shockwavesRef.current[nextSlotRef.current];
-      nextSlotRef.current = (nextSlotRef.current + 1) % MAX_RIPPLES;
-
-      slot.active = true;
-      slot.elapsed = 0;
-      slot.duration = THREE.MathUtils.clamp(0.7 + radius * 0.028, 0.75, 1.35);
-      slot.originX = THREE.MathUtils.clamp((payload.x || 0) * 0.65, -14, 14);
-      slot.originZ = THREE.MathUtils.clamp(-(payload.y || 0) * 0.9 - 4, -20, 6);
-      slot.maxRadius = THREE.MathUtils.clamp(radius * 1.55, 12, 38);
-      slot.intensity = intensity;
-      slot.color.copy(incomingColorRef.current);
-    });
-
     return () => {
-      unsub();
-      rippleMaterial.dispose();
+      geometry.dispose();
+      material.dispose();
     };
-  }, [rippleMaterial]);
+  }, [geometry, material]);
+
+  /**
+   * Projects a game-world point (orthographic game canvas, world units) to the floor plane through
+   * this canvas' perspective camera. Writes into `out` (floor x/z + camera distance).
+   */
+  const projectToFloor = (gx: number, gy: number, out: typeof _out) => {
+    let halfW = ViewportHelper.viewport.width * 0.5;
+    let halfH = ViewportHelper.viewport.height * 0.5;
+    if (halfW <= 1 || halfH <= 1) {
+      halfW = (typeof window !== 'undefined' ? window.innerWidth : 1600) / CAMERA_CONFIG.BASE_ZOOM / 2;
+      halfH = (typeof window !== 'undefined' ? window.innerHeight : 900) / CAMERA_CONFIG.BASE_ZOOM / 2;
+    }
+    const nx = gx / halfW;
+    let ny = gy / halfH;
+    if (ny > 0) ny = NDC_Y_SOFT_MAX * (1 - Math.exp(-ny / NDC_Y_SOFT_MAX));
+    _ndc.set(nx, ny, 0.5).unproject(camera);
+    _dir.copy(_ndc).sub(camera.position);
+    if (_dir.y > -1e-4) {
+      out.ok = false;
+      return out;
+    }
+    const t = (FLOOR_Y - camera.position.y) / _dir.y;
+    out.x = camera.position.x + _dir.x * t;
+    out.z = camera.position.z + _dir.z * t;
+    out.dist = Math.hypot(out.x - camera.position.x, FLOOR_Y - camera.position.y, out.z - camera.position.z);
+    out.ok = true;
+    return out;
+  };
+
+  /** Floor units per game unit (horizontal) at a game position. */
+  const floorScaleAt = (gx: number, gy: number) => {
+    const a = projectToFloor(gx, gy, _out);
+    if (!a.ok) return 1;
+    const ax = a.x;
+    const b = projectToFloor(gx + 1, gy, _scale);
+    if (!b.ok) return 1;
+    // re-project the centre (projectToFloor reuses _out)
+    projectToFloor(gx, gy, _out);
+    return Math.abs(b.x - ax);
+  };
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.1);
     const elapsed = state.clock.elapsedTime;
+    const u = material.uniforms;
     const isOverdrive = GameStream.get('OVERDRIVE_ACTIVE') > 0;
-    overdriveLevelRef.current = THREE.MathUtils.lerp(
-      overdriveLevelRef.current,
-      isOverdrive ? 1.0 : 0.0,
-      Math.min(1, dt * 8.0)
-    );
+    overdriveLevelRef.current = THREE.MathUtils.lerp(overdriveLevelRef.current, isOverdrive ? 1.0 : 0.0, Math.min(1, dt * 8.0));
+    const odLevel = overdriveLevelRef.current;
 
     const speed = isOverdrive ? 1.15 : 0.55;
-    const scrollZ = (elapsed * speed) % 5;
+    u.uScrollZ.value = -((elapsed * speed) % GRID_SECTION);
+    u.uTime.value = elapsed;
+    u.uOverdrive.value = odLevel;
+    (u.uCameraPos.value as THREE.Vector3).copy(camera.position);
 
-    // 1. INDEPENDENT MOVEMENT
-    // Driven by real-time clock, ignores game pause/game over states
-    if (groupRef.current) {
-      groupRef.current.position.z = scrollZ;
-    }
-
-    // 2. STATE-BASED COLORING
+    // --- STATE-BASED GRID COLOURING ---
     const { systemIntegrity, isZenMode } = useGameStore.getState();
     const bootState = useStore.getState().bootState;
-
     if (isZenMode) {
-      // Prismatic Flow for Zen
       const time = elapsed * 0.1;
       currentSectionColor.current.setHSL(time % 1, 0.85, 0.28);
       currentCellColor.current.setHSL((time + 0.1) % 1, 0.9, 0.5);
     } else {
-      // Strict Priority: Sandbox -> Critical (Game Over) -> Warning -> Safe
       let target = colors.safe;
-
-      if (bootState === 'sandbox') {
-        target = colors.sandbox;
-      } else if (systemIntegrity <= 0) {
-        target = colors.critical; // Game Over / Purge Wait
-      } else if (systemIntegrity < 30) {
-        target = colors.critical;
-      } else if (systemIntegrity < 60) {
-        target = colors.warning;
-      }
-
-      // Smooth Lerp
+      if (bootState === 'sandbox') target = colors.sandbox;
+      else if (systemIntegrity < 30) target = colors.critical;
+      else if (systemIntegrity < 60) target = colors.warning;
       currentSectionColor.current.lerp(target.section, dt * 3.0);
       currentCellColor.current.lerp(target.cell, dt * 3.0);
     }
 
-    // 3. SHOCKWAVE PULSE DECAY & RADIAL RIPPLE UPDATE
-    if (pulseEnergyRef.current > 0.001) {
-      pulseEnergyRef.current *= Math.exp(-dt * 3.0);
-      if (pulseEnergyRef.current < 0.001) pulseEnergyRef.current = 0;
-    }
-
-    const pulseEnergy = pulseEnergyRef.current;
-    const odLevel = overdriveLevelRef.current;
-    finalSectionColor.current.copy(currentSectionColor.current);
-    finalCellColor.current.copy(currentCellColor.current);
+    const section = _sectionLin;
+    const cell = _cellLin;
+    section.copy(currentSectionColor.current);
+    cell.copy(currentCellColor.current);
 
     if (odLevel > 0.01) {
       const odPulse = 0.5 + 0.5 * Math.sin(elapsed * 8.5);
-      finalSectionColor.current.lerp(colors.overdriveSection, odLevel * (0.45 + 0.25 * odPulse));
-      finalCellColor.current.lerp(colors.overdriveCell, odLevel * (0.3 + 0.25 * (1 - odPulse)));
+      section.lerp(colors.overdriveSection, odLevel * (0.45 + 0.25 * odPulse));
+      cell.lerp(colors.overdriveCell, odLevel * (0.3 + 0.25 * (1 - odPulse)));
     }
 
     // Boss SYSTEM_MELTDOWN (phase 3): floor runs molten
-    const meltdown = !isZenMode && GameStream.get('BOSS_PHASE') >= 3 && GameStream.get('BOSS_HP') > 0;
+    const bossPhase = GameStream.get('BOSS_PHASE');
+    const bossAlive = GameStream.get('BOSS_HP') > 0;
+    const meltdown = !isZenMode && bossPhase >= 3 && bossAlive;
     meltdownLevelRef.current = THREE.MathUtils.lerp(meltdownLevelRef.current, meltdown ? 1 : 0, Math.min(1, dt * 3.0));
     if (meltdownLevelRef.current > 0.01) {
       const m = meltdownLevelRef.current;
       const heat = 0.5 + 0.5 * Math.sin(elapsed * 6.0);
-      finalSectionColor.current.lerp(colors.meltdownSection, m * (0.55 + 0.25 * heat));
-      finalCellColor.current.lerp(colors.meltdownCell, m * 0.5);
+      section.lerp(colors.meltdownSection, m * (0.55 + 0.25 * heat));
+      cell.lerp(colors.meltdownCell, m * 0.5);
     }
 
     // Low SYSTEM_INTEGRITY: alarm pulse that quickens as the OS approaches failure
     if (!isZenMode && bootState !== 'sandbox' && systemIntegrity > 0 && systemIntegrity < 45) {
       const danger = 1 - systemIntegrity / 45;
       const alarm = 0.5 + 0.5 * Math.sin(elapsed * Math.PI * (1.6 + danger * 3.2));
-      finalSectionColor.current.multiplyScalar(1 + alarm * danger * 0.9);
-      finalCellColor.current.multiplyScalar(1 + alarm * danger * 0.6);
+      section.multiplyScalar(1 + alarm * danger * 0.9);
+      cell.multiplyScalar(1 + alarm * danger * 0.6);
     }
 
-    if (pulseEnergy > 0.001) {
-      const sectionBlend = Math.min(0.9, pulseEnergy * 0.72);
-      const cellBlend = Math.min(0.95, pulseEnergy * 0.85);
-      finalSectionColor.current.lerp(pulseColorRef.current, sectionBlend);
-      finalCellColor.current.lerp(pulseColorRef.current, cellBlend);
-      // Emissive luminance boost
-      finalSectionColor.current.multiplyScalar(1 + pulseEnergy * 0.65);
-      finalCellColor.current.multiplyScalar(1 + pulseEnergy * 0.55);
-    }
-
-    if (gridRef.current && gridRef.current.material) {
-      const mat = gridRef.current.material as THREE.ShaderMaterial;
-      if (mat.uniforms?.sectionColor) mat.uniforms.sectionColor.value.copy(finalSectionColor.current);
-      if (mat.uniforms?.cellColor) mat.uniforms.cellColor.value.copy(finalCellColor.current);
-      if (mat.uniforms?.sectionThickness) mat.uniforms.sectionThickness.value = 1.45 + pulseEnergy * 1.05 + odLevel * 0.35;
-      if (mat.uniforms?.cellThickness) mat.uniforms.cellThickness.value = 1.2 + pulseEnergy * 0.55 + odLevel * 0.25;
-      if (mat.uniforms?.fadeDistance) mat.uniforms.fadeDistance.value = 42 + pulseEnergy * 12 + odLevel * 6;
-    }
-
-    // Update radial ripple shader uniforms (zero GC)
-    const origins = rippleMaterial.uniforms.uOrigins.value as THREE.Vector4[];
-    const params = rippleMaterial.uniforms.uParams.value as THREE.Vector4[];
-    const colorUniforms = rippleMaterial.uniforms.uColors.value as THREE.Color[];
-    let anyActive = false;
-
-    for (let i = 0; i < MAX_RIPPLES; i++) {
-      const slot = shockwavesRef.current[i];
-      if (!slot.active) {
-        params[i].z = 0;
+    // --- IMPULSES (engine render-time ages: frozen together with the particles they accompany) ---
+    const impA = u.uImpA.value as THREE.Vector4[];
+    const impB = u.uImpB.value as THREE.Vector4[];
+    const impC = u.uImpColor.value as THREE.Color[];
+    const now = WorldFX.simTime;
+    let newest = -1;
+    let newestEnergy = 0;
+    for (let i = 0; i < MAX_FLOOR_IMPULSES; i++) {
+      const age = now - WorldFX.impStart[i];
+      const dur = WorldFX.impDuration[i];
+      if (age < 0 || age >= dur) {
+        impB[i].w = 0;
         continue;
       }
-
-      slot.elapsed += dt;
-      const t = slot.elapsed / slot.duration;
-      if (t >= 1) {
-        slot.active = false;
-        params[i].z = 0;
+      const prog = age / dur;
+      const gx = WorldFX.impX[i];
+      const gy = WorldFX.impY[i];
+      const s = floorScaleAt(gx, gy);
+      const pt = _out;
+      if (!pt.ok) {
+        impB[i].w = 0;
         continue;
       }
-
-      anyActive = true;
-      // Fast ease-out radial expansion
-      const eased = 1 - Math.pow(1 - t, 2.3);
-      const currentRadius = eased * slot.maxRadius;
-      // Crisp fade-in then graceful tail fade-out
-      const fade = Math.sin(Math.min(1, t * 6.0) * (Math.PI * 0.5)) * Math.pow(1 - t, 1.35);
-      const ringWidth = 1.15 + eased * 2.1;
-
-      origins[i].set(slot.originX, slot.originZ, currentRadius, slot.intensity * fade * 1.35);
-      params[i].set(ringWidth, t, 1, 0);
-      colorUniforms[i].copy(slot.color);
+      const kind = WorldFX.impKind[i];
+      const strength = WorldFX.impStrength[i];
+      const eased = 1 - Math.pow(1 - prog, 2.2);
+      const radius = Math.max(0.6, eased * WorldFX.impRadius[i] * s);
+      const fadeIn = Math.min(1, prog * 8.0);
+      const tail = Math.pow(1 - prog, kind === IMPULSE_RESTORE ? 0.9 : 1.4);
+      // Amplitude scales with distance so a ring reads with similar screen size near and far
+      const amp = strength * fadeIn * tail * (kind === IMPULSE_SLAM ? 0.036 : kind === IMPULSE_RESTORE ? 0.014 : 0.021) * pt.dist * (1 + odLevel * 0.5);
+      const width = (0.9 + eased * 2.4) * Math.max(0.35, s) * (kind === IMPULSE_RESTORE ? 2.0 : 1.0);
+      impA[i].set(pt.x, pt.z, radius, amp);
+      impB[i].set(width, kind, prog, 1);
+      impC[i].setRGB(WorldFX.impR[i], WorldFX.impG[i], WorldFX.impB[i]);
+      if (WorldFX.impStart[i] > newest) {
+        newest = WorldFX.impStart[i];
+        newestEnergy = strength;
+      }
     }
 
-    rippleMaterial.uniforms.uScrollZ.value = scrollZ;
-    rippleMaterial.uniforms.uTime.value = elapsed;
-    rippleMaterial.uniforms.uOverdrive.value = odLevel;
-
-    if (rippleMeshRef.current) {
-      rippleMeshRef.current.visible = anyActive || odLevel > 0.01;
+    // Global floor flash for each new impulse (decays on the render clock)
+    if (newest > lastImpulseStartRef.current) {
+      lastImpulseStartRef.current = newest;
+      pulseRef.current = Math.min(1.2, pulseRef.current * 0.6 + newestEnergy * 0.35);
     }
+    pulseRef.current *= Math.exp(-dt * 3.0);
+    const pulse = pulseRef.current;
+    if (pulse > 0.01) {
+      section.multiplyScalar(1 + pulse * 0.6);
+      cell.multiplyScalar(1 + pulse * 0.5);
+    }
+    // x1.35 ~ matches the ACES-tone-mapped brightness of the previous drei <Grid>
+    (u.uSectionColor.value as THREE.Color).copyLinearToSRGB(section).multiplyScalar(1.35);
+    (u.uCellColor.value as THREE.Color).copyLinearToSRGB(cell).multiplyScalar(1.35);
+    u.uSectionThickness.value = 1.45 + pulse * 0.8 + odLevel * 0.35 + meltdownLevelRef.current * 0.3;
+    u.uCellThickness.value = 1.2 + pulse * 0.4 + odLevel * 0.25;
+    u.uFadeDistance.value = 46 + pulse * 8 + odLevel * 6;
+
+    // --- BOSS GRAVITY WELL (deepens every phase) ---
+    const well = u.uWell.value as THREE.Vector4;
+    const wantWell = WorldFX.bossActive === 1 && bossAlive && !isZenMode;
+    wellLevelRef.current = THREE.MathUtils.lerp(wellLevelRef.current, wantWell ? 1 : 0, Math.min(1, dt * 2.5));
+    if (wellLevelRef.current > 0.01 && WorldFX.bossActive === 1) {
+      const s = floorScaleAt(WorldFX.bossX, WorldFX.bossY);
+      const pt = _out;
+      if (pt.ok) {
+        const phaseMul = bossPhase >= 3 ? 1.55 : bossPhase >= 2 ? 1.2 : 0.9;
+        const throb = 1 + 0.08 * Math.sin(elapsed * (bossPhase >= 3 ? 9 : 4));
+        const depth = 0.05 * pt.dist * phaseMul * throb * wellLevelRef.current;
+        const radius = Math.max(3, WorldFX.bossRadius * 2.3 * s);
+        well.set(pt.x, pt.z, depth, radius);
+      } else {
+        well.z = 0;
+      }
+    } else {
+      well.z = 0;
+    }
+    (u.uWellColor.value as THREE.Color).setRGB(1.0, bossPhase >= 3 ? 0.34 : 0.16, 0.06);
+
+    // --- FIRING BEAMS: kinked trenches ---
+    const seg = u.uBeamSeg.value as THREE.Vector4[];
+    const bp = u.uBeamParam.value as THREE.Vector4[];
+    let k = 0;
+    const beams = TelegraphBuffer.beams;
+    for (let i = 0; i < beams.length && k < MAX_BEAM_KINKS; i++) {
+      const b = beams[i];
+      if (b.phase !== 'firing') continue;
+      const a = projectToFloor(b.x1, b.y1, _out);
+      if (!a.ok) continue;
+      const ax = a.x;
+      const az = a.z;
+      const ad = a.dist;
+      // clip the far end to a sane length on the floor
+      const ex = b.x1 + (b.x2 - b.x1) * 0.6;
+      const ey = b.y1 + (b.y2 - b.y1) * 0.6;
+      const e = projectToFloor(ex, ey, _scale);
+      if (!e.ok) continue;
+      seg[k].set(ax, az, e.x, e.z);
+      bp[k].set(0.017 * ad * (1 + odLevel * 0.3) * Math.min(1, b.opacity), 0.55 + 0.012 * ad, 1, 0);
+      k++;
+    }
+    for (; k < MAX_BEAM_KINKS; k++) bp[k].z = 0;
+
+    if (meshRef.current) meshRef.current.visible = true;
   });
 
   return (
-    <>
-      <group ref={groupRef} position={[0, -2, 0]}>
-        <group position={[0, 0, -10]}>
-          <Grid
-            ref={gridRef}
-            renderOrder={-1}
-            infiniteGrid
-            args={[72, 72]}
-            cellSize={1}
-            sectionSize={5}
-            fadeDistance={42}
-            fadeStrength={1.8}
-            sectionColor="#00AA38"
-            cellColor="#0C6E28"
-            sectionThickness={1.45}
-            cellThickness={1.2}
-          />
-        </group>
-      </group>
-
-      {/* Additive Shockwave Ripple & Overdrive Pulse Layer aligned to floor grid */}
-      <mesh
-        ref={rippleMeshRef}
-        visible={false}
-        position={[0, -1.98, -8]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        renderOrder={0}
-        material={rippleMaterial}
-        frustumCulled={false}
-      >
-        <planeGeometry args={[84, 62, 112, 84]} />
-      </mesh>
-    </>
+    <mesh
+      ref={meshRef}
+      geometry={geometry}
+      material={material}
+      renderOrder={-1}
+      frustumCulled={false}
+    />
   );
 };

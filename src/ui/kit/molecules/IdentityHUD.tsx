@@ -31,7 +31,7 @@ const PointCounter = ({ value, isActive }: { value: number, isActive: boolean })
     const colors = {
         none: isActive ? PALETTE.GREEN.PRIMARY : '#9CA3AF',
         up: '#7FF65F', 
-        down: PALETTE.RED.CRITICAL
+        down: '#FF3B30'
     };
 
     return (
@@ -40,7 +40,7 @@ const PointCounter = ({ value, isActive }: { value: number, isActive: boolean })
             animate={{ 
                 color: colors[flash],
                 scale: flash !== 'none' ? 1.1 : 1,
-                textShadow: flash === 'up' ? `0 0 10px rgba(127, 246, 95, 0.4)` : (flash === 'down' ? "0 0 15px #FF003C" : "0 0 0px transparent")
+                textShadow: flash === 'up' ? `0 0 10px rgba(127, 246, 95, 0.4)` : (flash === 'down' ? "0 0 15px #FF3B30" : "0 0 0px transparent")
             }}
             transition={{ type: "spring", stiffness: 400, damping: 20 }}
         >
@@ -97,7 +97,7 @@ export const IdentityHUD = () => {
                               initial={{ opacity: 0, x: 10 }}
                               animate={{ opacity: 1, x: 0 }}
                               exit={{ opacity: 0, x: 5 }}
-                              className="text-lg font-header font-black text-critical-red drop-shadow-[0_0_5px_#FF003C] absolute right-full mr-3"
+                              className="text-lg font-header font-black text-[#FF3B30] drop-shadow-[0_0_5px_#FF3B30] absolute right-full mr-3"
                           >
                               -{hoverCost}
                           </motion.span>

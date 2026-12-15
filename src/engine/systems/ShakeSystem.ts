@@ -47,7 +47,10 @@ export class ShakeSystem implements IGameSystem {
         const y = CFG.MAX_OFFSET_Y * shake * noise(this.time + 100);
         const r = CFG.MAX_ROTATION * shake * noise(this.time + 200);
         
-        this.currentOffset = { x, y, r };
+        // mutate in place (zero allocation per frame; CameraRig reads the same object)
+        this.currentOffset.x = x;
+        this.currentOffset.y = y;
+        this.currentOffset.r = r;
 
         const domX = -x * CFG.PIXELS_PER_UNIT;
         const domY = -y * CFG.PIXELS_PER_UNIT; 
@@ -68,7 +71,10 @@ export class ShakeSystem implements IGameSystem {
   }
 
   private resetDOM() {
-      this.currentOffset = { x: 0, y: 0, r: 0 };
+      this.currentOffset.x = 0;
+      this.currentOffset.y = 0;
+      this.currentOffset.r = 0;
+      if (typeof document === 'undefined') return;
       const root = document.documentElement;
       root.style.setProperty('--shake-x', '0px');
       root.style.setProperty('--shake-y', '0px');

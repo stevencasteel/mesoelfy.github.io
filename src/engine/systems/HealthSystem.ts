@@ -15,6 +15,14 @@ import { PlayerMovementSystem } from './PlayerMovementSystem';
  * Emitters should call HealthSystem.isPlayerShielded() first so that hits absorbed by
  * i-frames don't trigger hit reactions (combo reset, hitstop, screen flash).
  */
+/**
+ * After a hit lands on the living ship, hostiles give it room for this long (AIContext.mercy):
+ * chasers circle at stand-off range and ranged attackers don't start new attacks. Together with
+ * the i-frames this turns "a hit every ~1.1s on a parked ship" into an occasional hit, while the
+ * swarm still visibly circles and shots already in flight still threaten.
+ */
+const POST_HIT_MERCY_SECONDS = 2.6;
+
 export class HealthSystem implements IGameSystem {
   private static active: HealthSystem | null = null;
 
@@ -24,6 +32,8 @@ export class HealthSystem implements IGameSystem {
   public isGameOver: boolean = false;
   /** Seconds of post-hit invulnerability remaining. */
   public hitInvulnTimer: number = 0;
+  /** Seconds of post-hit AI mercy remaining (see POST_HIT_MERCY_SECONDS). */
+  public threatMercyTimer: number = 0;
 
   private unsubs: (() => void)[] = [];
   private godMode: boolean = false;
@@ -53,6 +63,11 @@ export class HealthSystem implements IGameSystem {
     return PlayerMovementSystem.isPlayerInvulnerable();
   }
 
+  /** Seconds left in the post-hit mercy window (0 when closed or no HealthSystem). */
+  public static getThreatMercy(): number {
+    return HealthSystem.active ? HealthSystem.active.threatMercyTimer : 0;
+  }
+
   public static isPlayerAlive(): boolean {
     const sys = HealthSystem.active;
     if (!sys) return true;
@@ -62,6 +77,9 @@ export class HealthSystem implements IGameSystem {
   update(delta: number, _time: number): void {
     if (this.hitInvulnTimer > 0) {
       this.hitInvulnTimer = Math.max(0, this.hitInvulnTimer - delta);
+    }
+    if (this.threatMercyTimer > 0) {
+      this.threatMercyTimer = Math.max(0, this.threatMercyTimer - delta);
     }
 
     if (this.isGameOver) return;
@@ -87,6 +105,7 @@ export class HealthSystem implements IGameSystem {
         if (this.playerHealth <= 0) {
             this.playerHealth = 0;
             this.hitInvulnTimer = 0;
+            this.threatMercyTimer = 0;
             this.playerRebootProgress = 0;
             this.audio.playSound('fx_player_death');
             const pos = this.getPlayerPosition();
@@ -94,6 +113,7 @@ export class HealthSystem implements IGameSystem {
         } else if (amount >= 1) {
             // Chip damage (e.g. a driller grazing the hull) doesn't grant i-frames
             this.hitInvulnTimer = PLAYER_CONFIG.hitInvulnSeconds;
+            this.threatMercyTimer = POST_HIT_MERCY_SECONDS;
         }
     } else {
         // Signal lost: hits while dead disrupt the IDENTITY_CORE reboot
@@ -126,11 +146,22 @@ export class HealthSystem implements IGameSystem {
       this.playerRebootProgress = Math.max(0, this.playerRebootProgress - amount);
   }
 
+  /**
+   * Sector climax: hull back to full. A downed ship is first rebooted through the normal revive
+   * path (PLAYER_REVIVED, revive grace) so the death/revive contract is never bypassed.
+   */
+  public restoreHull(): void {
+    if (this.isGameOver) return;
+    if (this.playerHealth <= 0) this.tickReboot(100);
+    this.playerHealth = this.maxPlayerHealth;
+  }
+
   /** Full restore: max HP, no reboot progress, no lingering i-frames, game not over. */
   public reset() {
       this.playerHealth = this.maxPlayerHealth;
       this.playerRebootProgress = 0;
       this.hitInvulnTimer = 0;
+      this.threatMercyTimer = 0;
       this.isGameOver = false;
   }
 

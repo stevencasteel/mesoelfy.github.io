@@ -4,6 +4,12 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { HeartPulse, Shield, Unplug } from 'lucide-react';
 import { GameStream } from '@/engine/state/GameStream';
+import { GameEventBus } from '@/engine/signals/GameEventBus';
+import { GameEvents } from '@/engine/signals/GameEvents';
+import { SimBeat, SimBeatTask, getSimTime } from '@/ui/hooks/useSimClock';
+
+/** Sector-climax "hull restored" glow (sim seconds). */
+const RESTORE_GLOW_S = 1.6;
 
 const SEGMENTS = 10;
 
@@ -12,7 +18,7 @@ type HullStatus = 'ok' | 'warn' | 'crit' | 'dead';
 const STATUS_STYLE: Record<Exclude<HullStatus, 'dead'>, { fill: string; glow: string; text: string; border: string }> = {
   ok: { fill: '#BFFBFF', glow: 'rgba(0,240,255,0.85)', text: 'text-[#CFFCFF]', border: 'border-[#00F0FF]/60' },
   warn: { fill: '#EAE747', glow: 'rgba(234,231,71,0.8)', text: 'text-alert-yellow', border: 'border-alert-yellow/70' },
-  crit: { fill: '#FF2D55', glow: 'rgba(255,0,60,0.9)', text: 'text-[#FF6B85]', border: 'border-critical-red' },
+  crit: { fill: '#FF3B30', glow: 'rgba(255,59,48,0.9)', text: 'text-[#FF7A6E]', border: 'border-critical-red' },
 };
 
 /**
@@ -25,7 +31,32 @@ export const HullChip = memo(() => {
   const valueRef = useRef<HTMLSpanElement>(null);
   const rebootRef = useRef<HTMLSpanElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const restoreRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<HullStatus>('ok');
+
+  // SECTOR CLIMAX: Core refills the hull before the boss — make the refill visible on the chip
+  useEffect(() => {
+    let t0 = -1;
+    const task: SimBeatTask = (now) => {
+      const el = restoreRef.current;
+      const t = now - t0;
+      if (!el || t0 < 0 || t < 0 || t >= RESTORE_GLOW_S) {
+        if (el) el.style.opacity = '0';
+        return false;
+      }
+      const k = 1 - t / RESTORE_GLOW_S;
+      el.style.opacity = (k * k).toFixed(3);
+      return true;
+    };
+    const unsub = GameEventBus.subscribe(GameEvents.SECTOR_CLIMAX, () => {
+      t0 = getSimTime();
+      SimBeat.start(task);
+    });
+    return () => {
+      unsub();
+      SimBeat.stop(task);
+    };
+  }, []);
   const [shielded, setShielded] = useState(false);
 
   useEffect(() => {
@@ -86,10 +117,16 @@ export const HullChip = memo(() => {
       aria-valuenow={100}
       className={clsx(
         'relative flex items-center gap-1.5 h-7 px-2 rounded-sm border bg-black/80 font-tech text-[11px] font-bold tracking-wider whitespace-nowrap shrink-0 transition-colors duration-150',
-        isDead ? 'border-critical-red bg-critical-red/20 shadow-[0_0_14px_rgba(255,0,60,0.6)]' : style.border,
-        status === 'crit' && 'shadow-[0_0_12px_rgba(255,0,60,0.55)]'
+        isDead ? 'border-critical-red bg-critical-red/20 shadow-[0_0_14px_rgba(255,59,48,0.6)]' : style.border,
+        status === 'crit' && 'shadow-[0_0_12px_rgba(255,59,48,0.55)]'
       )}
     >
+      <div
+        ref={restoreRef}
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none rounded-sm border border-primary-green-light"
+        style={{ opacity: 0, boxShadow: '0 0 16px rgba(120,246,84,0.85), inset 0 0 12px rgba(120,246,84,0.45)' }}
+      />
       {isDead ? (
         <Unplug size={13} className="text-critical-red shrink-0 meso-danger-pulse-fast" aria-hidden="true" />
       ) : shielded ? (

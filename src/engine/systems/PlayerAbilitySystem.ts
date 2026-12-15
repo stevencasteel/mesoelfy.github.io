@@ -377,7 +377,7 @@ export class PlayerAbilitySystem implements IGameSystem {
         x: t.x,
         y: t.y,
         radius: 8,
-        color: '#FF66CC',
+        color: '#00F0FF', // player-side ability: reserved cyan, never enemy-bullet pink
         intensity: 0.7,
       });
       this.events.emit(GameEvents.SPAWN_FX, {
@@ -456,7 +456,7 @@ export class PlayerAbilitySystem implements IGameSystem {
           x: t.x,
           y: t.y,
           radius: 16,
-          color: '#FF66CC',
+          color: '#E8FFFF',
           intensity: 0.95,
         });
         this.events.emit(GameEvents.SPAWN_FX, {

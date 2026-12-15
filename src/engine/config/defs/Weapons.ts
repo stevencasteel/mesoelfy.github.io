@@ -41,7 +41,8 @@ export const WEAPONS: Record<string, WeaponDef> = {
   [WeaponIDs.DAEMON_ORB]: {
     id: WeaponIDs.DAEMON_ORB,
     damage: 20, speed: 35, life: 2.0,
-    visual: { model: 'SPHERE', color: PALETTE.MAGENTA.LIGHT, scale: [0.54, 0.54, 0.54], material: 'PROJECTILE_PLAYER' },
+    // Friendly daemon shot: player cyan-white family (pink/magenta is reserved for enemy bullets)
+    visual: { model: 'SPHERE', color: '#BFFBFF', scale: [0.54, 0.54, 0.54], material: 'PROJECTILE_PLAYER' },
     behavior: { faceVelocity: false },
     tags: [Tag.PROJECTILE, Tag.PLAYER]
   },

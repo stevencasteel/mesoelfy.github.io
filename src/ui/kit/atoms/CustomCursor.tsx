@@ -8,6 +8,8 @@ import { clsx } from 'clsx';
 import { DOM_ATTR } from '@/ui/config/DOMConfig';
 import { PALETTE } from '@/engine/config/Palette';
 
+const HIT_RED = '#FF3B30';
+
 export const CustomCursor = () => {
   const [isCoarsePointer, setIsCoarsePointer] = useState(true);
   const [isHovering, setIsHovering] = useState(false);
@@ -94,10 +96,11 @@ export const CustomCursor = () => {
 
   if (isCoarsePointer) return null;
 
-  const cursorColor = isHit ? PALETTE.RED.CRITICAL : isHovering ? PALETTE.YELLOW.ALERT : PALETTE.GREEN.PRIMARY;
+  // Damage red (#FF3B30), never the crimson-pink: pink/magenta is reserved for enemy bullets.
+  const cursorColor = isHit ? HIT_RED : isHovering ? PALETTE.YELLOW.ALERT : PALETTE.GREEN.PRIMARY;
 
   const cursorShadow = isHit
-    ? `drop-shadow(0 0 15px ${PALETTE.RED.CRITICAL})`
+    ? `drop-shadow(0 0 15px ${HIT_RED})`
     : isHovering
       ? `drop-shadow(0 0 12px ${PALETTE.YELLOW.ALERT})`
       : `drop-shadow(0 0 8px ${PALETTE.GREEN.PRIMARY})`;

@@ -82,6 +82,9 @@ const LOGGED_EVENTS: GameEvents[] = [
   GameEvents.PANEL_OVERCLOCKED,
   GameEvents.OVERDRIVE_ACTIVATED,
   GameEvents.OVERDRIVE_ENDED,
+  GameEvents.SECTOR_CLIMAX,
+  GameEvents.THREAT_LEVEL_UP,
+  GameEvents.PLAYER_FIRED,
 ];
 
 /** Render-phase systems (camera shake) poke CSS variables on <html>; give them an inert target. */
@@ -106,6 +109,10 @@ export function createHeadlessEngine(): HeadlessEngine {
     GameEventBus.subscribe(GameEvents.CMD_HEAL_PANEL, (p) => useGameStore.getState().healPanel(p.id, p.amount, p.sourceX)),
     GameEventBus.subscribe(GameEvents.CMD_DECAY_PANEL, (p) => useGameStore.getState().decayPanel(p.id, p.amount)),
     GameEventBus.subscribe(GameEvents.CMD_DESTROY_ALL_PANELS, () => useGameStore.getState().destroyAllPanels()),
+    // Level-up => +1 upgrade point (same as useEngineStoreBridge)
+    GameEventBus.subscribe(GameEvents.THREAT_LEVEL_UP, () =>
+      useGameStore.setState((st) => ({ upgradePoints: st.upgradePoints + 1 }))
+    ),
   ];
 
   const log: HeadlessEngine['log'] = [];

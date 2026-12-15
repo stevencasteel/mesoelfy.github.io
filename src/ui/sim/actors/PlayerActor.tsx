@@ -24,6 +24,7 @@ import {
   RING_STYLE_NOVA,
 } from '@/engine/systems/ParticleSystem';
 import { GLOW_BLENDING } from '@/engine/graphics/GlowBlending';
+import { WorldFX } from '@/engine/graphics/WorldFX';
 import * as THREE from 'three';
 
 /**
@@ -31,6 +32,10 @@ import * as THREE from 'three';
  * identical in every state. States only ADD accents (reticle tint, aura, shield, ghosts);
  * they never replace the hull hue. A dark under-glow + dark outline keep the ship legible
  * over lit panels / portrait tiles. HP is drawn as segmented pips on the halo ring.
+ *
+ * Round 2 visibility contract: the hull stack is OPAQUE and drawn TOP-MOST (above particles,
+ * bullets, beams and every glow); i-frames flicker the hull brightness 100% <-> ~40% and it is
+ * never see-through or invisible. Shield / aura / overdrive halo render underneath the hull.
  */
 const GHOST_COUNT = 10;
 const DASH_GHOST_COUNT = 6;
@@ -39,6 +44,20 @@ const OD_GHOST_LIFETIME = 0.42;
 const SHIP_SCALE_BASE = 1.22;
 const HULL_SCALE = 0.84; // keeps the prow inside the halo ring
 const HP_SEGMENTS_MAX = 10;
+
+// Layering (transparent pass, depthTest off): particles 38-39, bullets 40-42.
+const RO_UNDERGLOW = 37;
+const RO_SHIELD = 44;
+const RO_OVERDRIVE_HALO = 45;
+const RO_SIGHTLINE = 86;
+const RO_RETICLE = 87;
+const RO_HALO = 88;
+const RO_THRUSTER = 89;
+const RO_OUTLINE = 90;
+const RO_HULL = 91;
+const RO_FORK = 96;
+const RO_MUZZLE = 98;
+const MUZZLE_FLASH_SECONDS = 0.11;
 
 const ID_CORE = '#E8FFFF';
 const ID_HALO = '#00F0FF';
@@ -313,11 +332,11 @@ const HaloRingShader = {
 
       vec3 cyan = vec3(0.0, 0.94, 1.0);
       vec3 coreCol = vec3(0.91, 1.0, 1.0);
-      vec3 red = vec3(1.0, 0.18, 0.33);
+      vec3 red = vec3(1.0, 0.23, 0.19);
 
       float blink = uCritical * step(0.5, fract(uTime * 3.5));
       vec3 litCol = mix(mix(cyan, coreCol, 0.35), red, blink);
-      vec3 emptyCol = mix(vec3(0.02, 0.30, 0.36), vec3(0.78, 0.08, 0.16), uDead);
+      vec3 emptyCol = mix(vec3(0.02, 0.30, 0.36), vec3(0.78, 0.12, 0.08), uDead);
       vec3 segCol = mix(emptyCol, litCol, lit);
       float segA = band * gap * mix(mix(0.5, 0.7, uDead), 1.0, lit);
 
@@ -361,7 +380,7 @@ const ShieldShader = {
       float rim = smoothstep(0.82, 0.97, r) * (1.0 - smoothstep(0.97, 1.0, r));
       float inside = 1.0 - smoothstep(0.95, 1.0, r);
       float wave = 0.5 + 0.5 * sin(r * 14.0 - uTime * 10.0);
-      float a2 = (rim * 0.9 + hexEdge * inside * 0.28 * wave + inside * 0.05) * uLevel;
+      float a2 = (rim * 0.9 + hexEdge * inside * smoothstep(0.45, 0.9, r) * 0.3 * wave + inside * 0.04) * uLevel;
       if (a2 < 0.01) discard;
       gl_FragColor = vec4(mix(vec3(0.0, 0.94, 1.0), vec3(0.91, 1.0, 1.0), rim), a2);
     }
@@ -393,6 +412,29 @@ const AuraShader = {
   `,
 };
 
+// Muzzle flash at the gun tip: white-hot core + long spike along the shot + short cross spike
+const MuzzleFlashShader = {
+  vertex: LOCAL_POS_VERT,
+  fragment: /* glsl */ `
+    uniform float uLevel;
+    uniform vec3 uColor;
+    varying vec2 vPos;
+    void main() {
+      vec2 d = vPos * 2.0;
+      float ax = abs(d.x);
+      float ay = abs(d.y);
+      float r2 = dot(d, d);
+      float core = exp(-r2 * 4.0);
+      float bloom = exp(-r2 * 1.6) * 0.45;
+      float spikeLong = exp(-ax * ax * 34.0) * pow(max(0.0, 1.0 - ay), 1.8);
+      float spikeShort = exp(-ay * ay * 46.0) * pow(max(0.0, 1.0 - ax * 1.6), 1.8);
+      float a = clamp(core * 1.5 + bloom + spikeLong + spikeShort * 0.8, 0.0, 1.0) * uLevel;
+      if (a < 0.01) discard;
+      gl_FragColor = vec4(mix(uColor, vec3(1.0), clamp(core * 1.6 + (spikeLong + spikeShort) * 0.35, 0.0, 1.0)), a);
+    }
+  `,
+};
+
 const fighterHullGeo = createFighterHullGeo();
 const fighterEdgeGeo = new THREE.EdgesGeometry(fighterHullGeo);
 const fighterSpineGeo = createFighterSpineGeo();
@@ -406,14 +448,15 @@ const overdriveOuterGeo = createOverdriveChevronRingGeo(6, 1.28, 1.38, 0.28, 0.1
 const overdriveTrackGeo = new THREE.RingGeometry(1.18, 1.22, 48);
 const haloRingGeo = new THREE.RingGeometry(0.9, 1.42, 96, 1);
 const unitDiscGeo = new THREE.CircleGeometry(1, 48);
+const muzzleGeo = new THREE.PlaneGeometry(1, 1);
 
 // --- ACCENT COLOURS (never applied to the hull) ---
 const COL_IDLE_RETICLE = new THREE.Color(ID_HALO);
-const COL_REPAIR_PANEL = new THREE.Color(PALETTE.PINK.PRIMARY);
+const COL_REPAIR_PANEL = new THREE.Color(PALETTE.GREEN.PRIMARY);
 const COL_HEAL_SELF = new THREE.Color(PALETTE.YELLOW.GOLD);
 const COL_REBOOT = new THREE.Color('#FFB000');
-const COL_PANEL_REBOOT = new THREE.Color(PALETTE.PURPLE.PRIMARY);
-const COL_DEAD = new THREE.Color(PALETTE.HOSTILE.RED);
+const COL_PANEL_REBOOT = new THREE.Color(PALETTE.GREEN.GLOW);
+const COL_DEAD = new THREE.Color(PALETTE.DAMAGE.RED);
 const COL_OVERDRIVE_CYAN = new THREE.Color(ID_HALO);
 const COL_OVERDRIVE_GOLD = new THREE.Color('#FFD700');
 const COL_THRUST_CYAN = new THREE.Color(ID_HALO);
@@ -422,6 +465,9 @@ const COL_THRUST_WHITE = new THREE.Color(ID_CORE);
 // Identity colours
 const COL_HULL = new THREE.Color(ID_CORE);
 const COL_HULL_DEAD = new THREE.Color('#5E8C92');
+// i-frame flicker low state: ~40% brightness, still opaque white-cyan family
+const COL_HULL_DIM = new THREE.Color('#5AAAB3');
+const COL_SPINE_DIM = new THREE.Color('#2C8C98');
 const COL_SPINE = new THREE.Color('#7DF9FF');
 const COL_EDGE = new THREE.Color(ID_HALO);
 const COL_WHITE = new THREE.Color('#FFFFFF');
@@ -461,6 +507,8 @@ export const PlayerActor = () => {
   const forkRef = useRef<THREE.Mesh>(null);
   const shieldRef = useRef<THREE.Mesh>(null);
   const auraRef = useRef<THREE.Mesh>(null);
+  const muzzleRef = useRef<THREE.Mesh>(null);
+  const lastFireSimRef = useRef(-100);
 
   const overdriveGroupRef = useRef<THREE.Group>(null);
   const overdriveInnerRef = useRef<THREE.Mesh>(null);
@@ -586,7 +634,16 @@ export const PlayerActor = () => {
       depthTest: false,
       ...GLOW_BLENDING,
     });
-    return { sniffer, sightline, underglow, halo, shield, aura };
+    const muzzle = new THREE.ShaderMaterial({
+      vertexShader: MuzzleFlashShader.vertex,
+      fragmentShader: MuzzleFlashShader.fragment,
+      uniforms: { uLevel: { value: 0 }, uColor: { value: new THREE.Color(ID_HALO) } },
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      ...GLOW_BLENDING,
+    });
+    return { sniffer, sightline, underglow, halo, shield, aura, muzzle };
   }, []);
 
   useEffect(() => {
@@ -598,6 +655,7 @@ export const PlayerActor = () => {
       materials.halo.dispose();
       materials.shield.dispose();
       materials.aura.dispose();
+      materials.muzzle.dispose();
     };
   }, [forkGeo, materials]);
 
@@ -618,7 +676,7 @@ export const PlayerActor = () => {
       for (let i = 0; i < 72; i++) {
         const a = Math.random() * Math.PI * 2;
         const s = 12 + Math.random() * 30;
-        const c = i % 4 === 0 ? '#FFFFFF' : i % 4 === 1 ? ID_HALO : i % 4 === 2 ? ID_CORE : PALETTE.HOSTILE.RED;
+        const c = i % 4 === 0 ? '#FFFFFF' : i % 4 === 1 ? ID_HALO : i % 4 === 2 ? ID_CORE : PALETTE.DAMAGE.RED;
         ps.spawn(x, y, c, Math.cos(a) * s, Math.sin(a) * s, 0.3 + Math.random() * 0.45, 0.8 + Math.random() * 0.7, 1);
       }
       // Cooling embers
@@ -632,7 +690,7 @@ export const PlayerActor = () => {
       for (let i = 0; i < 4; i++) ps.spawn(x, y, '#FFFFFF', 0, 0, 0.32, 6.0, 0);
       ps.spawnRing(x, y, '#FFFFFF', 3.2, 0.28, 0.12, RING_STYLE_FLASH);
       ps.spawnRing(x, y, ID_HALO, 9.5, 0.95, 0.07, RING_STYLE_NOVA);
-      ps.spawnRing(x, y, PALETTE.HOSTILE.RED, 6.0, 0.75, 0.09, RING_STYLE_SHOCK, 0.1);
+      ps.spawnRing(x, y, PALETTE.DAMAGE.RED, 6.0, 0.75, 0.09, RING_STYLE_SHOCK, 0.1);
     }
     events.emit(GameEvents.SHOCKWAVE, { x, y, radius: 18, color: ID_HALO, intensity: 1.4 });
     events.emit(GameEvents.TRAUMA_ADDED, { amount: 0.85 });
@@ -668,10 +726,10 @@ export const PlayerActor = () => {
     for (let i = 0; i < 12; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = 10 + Math.random() * 16;
-      ps.spawn(x, y, i % 3 === 0 ? '#FFFFFF' : PALETTE.HOSTILE.RED, Math.cos(a) * s, Math.sin(a) * s,
+      ps.spawn(x, y, i % 3 === 0 ? '#FFFFFF' : PALETTE.DAMAGE.RED, Math.cos(a) * s, Math.sin(a) * s,
         0.14 + Math.random() * 0.18, 0.7 + Math.random() * 0.4, 1);
     }
-    ps.spawnRing(x, y, PALETTE.HOSTILE.RED, 2.2, 0.3, 0.1, RING_STYLE_FLASH);
+    ps.spawnRing(x, y, PALETTE.DAMAGE.RED, 2.2, 0.3, 0.1, RING_STYLE_FLASH);
   };
 
   const currentPlayerPos = () => {
@@ -710,6 +768,8 @@ export const PlayerActor = () => {
     });
     const u2 = events.subscribe(GameEvents.PLAYER_FIRED, (p) => {
       lastFireTimeRef.current = clockTimeRef.current;
+      // Sim-paced: the flash belongs to the shot's simulation instant
+      lastFireSimRef.current = WorldFX.simTime;
       targetAimAngle.current = p.angle - Math.PI / 2;
     });
     const u3 = events.subscribe(GameEvents.PLAYER_DASH, (p) => {
@@ -1021,21 +1081,23 @@ export const PlayerActor = () => {
     }
 
     // --- HULL: fixed white-cyan identity; hit = brief white flash; dead = dim flickering wreck ---
-    const invulnBlink = isShielded ? (Math.sin(time * 38.0) > 0 ? 1.0 : 0.45) : 1.0;
+    // i-frames: brightness flicker 100% <-> ~40%. The hull stays OPAQUE (never see-through, never gone).
+    const invulnBlink = isShielded ? (Math.sin(time * 30.0) > 0 ? 1.0 : 0.0) : 1.0;
     const hullMat = hullMeshRef.current.material as THREE.MeshBasicMaterial;
     const edgeMat = hullEdgeRef.current?.material as THREE.LineBasicMaterial | undefined;
 
     if (isDeadVisual) {
       const flicker = (Math.sin(time * 23.0) * Math.sin(time * 7.7 + 1.3) > -0.1 ? 1 : 0.25) * (isReviving ? 1.4 : 1.0);
       const reboot = Math.min(1, GameStream.get('PLAYER_REBOOT') / 100);
-      hullColor.current.copy(COL_HULL_DEAD).lerp(COL_HULL, reboot * 0.6);
+      hullColor.current.copy(COL_HULL_DEAD).lerp(COL_HULL, reboot * 0.6).multiplyScalar(0.55 + 0.45 * Math.min(1, flicker));
       hullMat.color.copy(hullColor.current);
-      hullMat.opacity = (0.14 + 0.12 * reboot) * flicker;
+      // Dead wreck stays readable: never below ~40% opacity
+      hullMat.opacity = 0.42 + 0.3 * reboot;
       hullMat.wireframe = false;
       if (edgeMat) {
         edgeColor.current.copy(COL_EDGE).lerp(COL_HULL_DEAD, 0.35 - reboot * 0.35);
         edgeMat.color.copy(edgeColor.current);
-        edgeMat.opacity = (0.35 + 0.4 * reboot) * flicker;
+        edgeMat.opacity = Math.min(1, (0.5 + 0.4 * reboot) * flicker);
       }
       if (wreckEdgeRef.current) {
         wreckEdgeRef.current.visible = true;
@@ -1044,26 +1106,26 @@ export const PlayerActor = () => {
         (wreckEdgeRef.current.material as THREE.LineBasicMaterial).opacity = 0.55 * flicker * (deadAge < 0.4 ? 1 : 0.8);
       }
     } else {
-      hullColor.current.copy(COL_HULL).lerp(COL_WHITE, Math.min(1, hitFlash.current * 1.2));
+      hullColor.current.copy(COL_HULL).lerp(COL_HULL_DIM, 1 - invulnBlink).lerp(COL_WHITE, Math.min(1, hitFlash.current * 1.2));
       hullMat.color.copy(hullColor.current);
-      hullMat.opacity = invulnBlink;
+      hullMat.opacity = 1;
       hullMat.wireframe = false;
       if (edgeMat) {
         edgeColor.current.copy(COL_EDGE).lerp(COL_WHITE, hitFlash.current);
         edgeMat.color.copy(edgeColor.current);
-        edgeMat.opacity = isShielded ? 0.6 + 0.4 * invulnBlink : 1.0;
+        edgeMat.opacity = 1.0;
       }
       if (wreckEdgeRef.current) wreckEdgeRef.current.visible = false;
     }
 
     if (outlineMeshRef.current) {
-      (outlineMeshRef.current.material as THREE.MeshBasicMaterial).opacity = isDeadVisual ? 0.35 : 0.92 * (0.6 + 0.4 * invulnBlink);
+      (outlineMeshRef.current.material as THREE.MeshBasicMaterial).opacity = isDeadVisual ? 0.6 : 1.0;
     }
     if (spineMeshRef.current) {
       spineMeshRef.current.visible = !isDeadVisual;
       const spineMat = spineMeshRef.current.material as THREE.MeshBasicMaterial;
-      spineMat.color.copy(COL_SPINE).lerp(COL_WHITE, hitFlash.current);
-      spineMat.opacity = invulnBlink;
+      spineMat.color.copy(COL_SPINE).lerp(COL_SPINE_DIM, 1 - invulnBlink).lerp(COL_WHITE, hitFlash.current);
+      spineMat.opacity = 1;
     }
     if (cockpitMeshRef.current) {
       cockpitMeshRef.current.visible = !isDeadVisual;
@@ -1075,6 +1137,23 @@ export const PlayerActor = () => {
       materials.sightline.uniforms.uColor.value.copy(isOverdrive ? COL_OVERDRIVE_GOLD : COL_EDGE);
       materials.sightline.uniforms.uOpacity.value = isOverdrive ? 0.62 : tFire < 0.16 ? 0.58 : 0.46;
       materials.sightline.uniforms.uTime.value = time;
+    }
+
+    // --- MUZZLE FLASH (gun tip, along the ship heading) ---
+    if (muzzleRef.current) {
+      const fireAge = WorldFX.simTime - lastFireSimRef.current;
+      const level = !isDeadVisual && fireAge >= 0 && fireAge < MUZZLE_FLASH_SECONDS ? 1 - fireAge / MUZZLE_FLASH_SECONDS : 0;
+      muzzleRef.current.visible = level > 0.01;
+      if (level > 0.01) {
+        const heading = shipHeadingRef.current;
+        const tip = 1.12 * shipPulse;
+        muzzleRef.current.position.set(-Math.sin(heading) * tip, Math.cos(heading) * tip, 0.2);
+        muzzleRef.current.rotation.z = heading;
+        const grow = 0.75 + 0.35 * level;
+        muzzleRef.current.scale.set(1.35 * grow, 2.3 * grow, 1);
+        materials.muzzle.uniforms.uLevel.value = Math.min(1, level * 1.25);
+        (materials.muzzle.uniforms.uColor.value as THREE.Color).copy(isOverdrive ? COL_OVERDRIVE_GOLD : COL_EDGE);
+      }
     }
 
     // --- HALO + HP PIPS ---
@@ -1169,81 +1248,85 @@ export const PlayerActor = () => {
 
       <group ref={containerRef}>
         {/* Dark under-glow so the ship pops over lit panels & portraits */}
-        <mesh geometry={unitDiscGeo} scale={1.38} position={[0, 0, -0.3]} renderOrder={20} material={materials.underglow} />
+        <mesh geometry={unitDiscGeo} scale={1.38} position={[0, 0, -0.3]} renderOrder={RO_UNDERGLOW} material={materials.underglow} />
 
         {/* Overdrive aura bloom */}
         <mesh ref={auraRef} geometry={unitDiscGeo} scale={2.6} position={[0, 0, -0.25]} renderOrder={21} visible={false} material={materials.aura} />
 
         {/* Persistent #00F0FF halo ring + segmented HP pips */}
-        <mesh geometry={haloRingGeo} position={[0, 0, 0.05]} renderOrder={22} material={materials.halo} />
+        <mesh geometry={haloRingGeo} position={[0, 0, 0.05]} renderOrder={RO_HALO} material={materials.halo} />
 
         {/* Reticle (state accent) & sniffer sectors */}
-        <mesh ref={reticleRef} geometry={reticleGeo} rotation={[0, 0, Math.PI / 12]} renderOrder={23}>
+        <mesh ref={reticleRef} geometry={reticleGeo} rotation={[0, 0, Math.PI / 12]} renderOrder={RO_RETICLE}>
           <meshBasicMaterial color={ID_HALO} transparent opacity={0.32} depthTest={false} depthWrite={false} toneMapped={false} />
         </mesh>
-        <mesh ref={snifferRef} geometry={reticleGeo} rotation={[0, 0, Math.PI / 12]} renderOrder={24} material={materials.sniffer} />
+        <mesh ref={snifferRef} geometry={reticleGeo} rotation={[0, 0, Math.PI / 12]} renderOrder={RO_RETICLE} material={materials.sniffer} />
 
         <group ref={shipGroupRef}>
-          <mesh ref={sightlineRef} geometry={sightlineGeo} position={[0, 2.675, -0.01]} renderOrder={25} material={materials.sightline} />
+          <mesh ref={sightlineRef} geometry={sightlineGeo} position={[0, 2.675, -0.01]} renderOrder={RO_SIGHTLINE} material={materials.sightline} />
 
           {/* Thrusters */}
           <group ref={thrusterLeftRef} position={[-0.20, -0.45, -0.01]}>
-            <mesh ref={thrusterLeftOuterRef} geometry={thrusterFlameGeo} renderOrder={26}>
+            <mesh ref={thrusterLeftOuterRef} geometry={thrusterFlameGeo} renderOrder={RO_THRUSTER}>
               <meshBasicMaterial color={ID_HALO} transparent opacity={0.92} depthWrite={false} depthTest={false} toneMapped={false} {...GLOW_BLENDING} />
             </mesh>
-            <mesh geometry={thrusterCoreGeo} position={[0, 0, 0.005]} renderOrder={27}>
+            <mesh geometry={thrusterCoreGeo} position={[0, 0, 0.005]} renderOrder={RO_THRUSTER}>
               <meshBasicMaterial color={ID_CORE} transparent opacity={0.96} depthWrite={false} depthTest={false} toneMapped={false} {...GLOW_BLENDING} />
             </mesh>
           </group>
           <group ref={thrusterRightRef} position={[0.20, -0.45, -0.01]}>
-            <mesh ref={thrusterRightOuterRef} geometry={thrusterFlameGeo} renderOrder={26}>
+            <mesh ref={thrusterRightOuterRef} geometry={thrusterFlameGeo} renderOrder={RO_THRUSTER}>
               <meshBasicMaterial color={ID_HALO} transparent opacity={0.92} depthWrite={false} depthTest={false} toneMapped={false} {...GLOW_BLENDING} />
             </mesh>
-            <mesh geometry={thrusterCoreGeo} position={[0, 0, 0.005]} renderOrder={27}>
+            <mesh geometry={thrusterCoreGeo} position={[0, 0, 0.005]} renderOrder={RO_THRUSTER}>
               <meshBasicMaterial color={ID_CORE} transparent opacity={0.96} depthWrite={false} depthTest={false} toneMapped={false} {...GLOW_BLENDING} />
             </mesh>
           </group>
 
           {/* Dark outline silhouette */}
-          <mesh ref={outlineMeshRef} geometry={fighterHullGeo} scale={1.2} position={[0, -0.04, -0.02]} renderOrder={28}>
-            <meshBasicMaterial color="#00151A" transparent opacity={0.92} depthTest={false} depthWrite={false} toneMapped={false} />
+          {/* Crisp dark outline silhouette (opaque) — separates the ship from portraits / panel text */}
+          <mesh ref={outlineMeshRef} geometry={fighterHullGeo} scale={1.24} position={[0, -0.05, -0.02]} renderOrder={RO_OUTLINE}>
+            <meshBasicMaterial color="#00090C" transparent opacity={1} depthTest={false} depthWrite={false} toneMapped={false} />
           </mesh>
-          {/* White-cyan hull (#E8FFFF) */}
-          <mesh ref={hullMeshRef} geometry={fighterHullGeo} renderOrder={29}>
+          {/* White-cyan hull (#E8FFFF) — opaque, top-most */}
+          <mesh ref={hullMeshRef} geometry={fighterHullGeo} renderOrder={RO_HULL}>
             <meshBasicMaterial color={ID_CORE} transparent opacity={1} depthTest={false} depthWrite={false} toneMapped={false} />
           </mesh>
-          <mesh ref={spineMeshRef} geometry={fighterSpineGeo} position={[0, 0, 0.01]} renderOrder={30}>
+          <mesh ref={spineMeshRef} geometry={fighterSpineGeo} position={[0, 0, 0.01]} renderOrder={RO_HULL + 1}>
             <meshBasicMaterial color="#7DF9FF" transparent opacity={1} depthTest={false} depthWrite={false} toneMapped={false} />
           </mesh>
-          <mesh ref={cockpitMeshRef} geometry={cockpitCoreGeo} position={[0, 0, 0.02]} renderOrder={31}>
-            <meshBasicMaterial color="#007C8C" depthTest={false} depthWrite={false} toneMapped={false} />
+          <mesh ref={cockpitMeshRef} geometry={cockpitCoreGeo} position={[0, 0, 0.02]} renderOrder={RO_HULL + 2}>
+            <meshBasicMaterial color="#007C8C" transparent opacity={1} depthTest={false} depthWrite={false} toneMapped={false} />
           </mesh>
-          <lineSegments ref={hullEdgeRef} geometry={fighterEdgeGeo} position={[0, 0, 0.025]} renderOrder={32}>
+          <lineSegments ref={hullEdgeRef} geometry={fighterEdgeGeo} position={[0, 0, 0.025]} renderOrder={RO_HULL + 3}>
             <lineBasicMaterial color={ID_HALO} transparent opacity={1} depthTest={false} depthWrite={false} toneMapped={false} />
           </lineSegments>
           {/* Corrupted chromatic-split edge echo, only while the ship is a wreck */}
-          <lineSegments ref={wreckEdgeRef} geometry={fighterEdgeGeo} visible={false} renderOrder={33}>
-            <lineBasicMaterial color={PALETTE.HOSTILE.RED} transparent opacity={0.5} depthTest={false} depthWrite={false} toneMapped={false} />
+          <lineSegments ref={wreckEdgeRef} geometry={fighterEdgeGeo} visible={false} renderOrder={RO_HULL + 4}>
+            <lineBasicMaterial color={PALETTE.DAMAGE.RED} transparent opacity={0.5} depthTest={false} depthWrite={false} toneMapped={false} />
           </lineSegments>
         </group>
 
+        {/* Muzzle flash at the gun tip (above the hull) */}
+        <mesh ref={muzzleRef} geometry={muzzleGeo} scale={[0.9, 1.5, 1]} position={[0, 0, 0.2]} renderOrder={RO_MUZZLE} visible={false} material={materials.muzzle} />
+
         {/* Weapon aim chevron (outside the HP pips) */}
-        <mesh ref={forkRef} geometry={forkGeo} scale={1.22} renderOrder={34}>
+        <mesh ref={forkRef} geometry={forkGeo} scale={1.22} renderOrder={RO_FORK}>
           <meshBasicMaterial color={ID_CORE} transparent opacity={0.9} depthTest={false} depthWrite={false} toneMapped={false} />
         </mesh>
 
         {/* i-frame hex shield bubble */}
-        <mesh ref={shieldRef} geometry={unitDiscGeo} scale={1.5} position={[0, 0, 0.1]} renderOrder={35} visible={false} material={materials.shield} />
+        <mesh ref={shieldRef} geometry={unitDiscGeo} scale={1.5} position={[0, 0, 0.1]} renderOrder={RO_SHIELD} visible={false} material={materials.shield} />
 
         {/* Overdrive counter-rotating chevron halo (gold / cyan accent) */}
         <group ref={overdriveGroupRef} visible={false} scale={1.18}>
-          <mesh ref={overdriveInnerRef} geometry={overdriveInnerGeo} renderOrder={36}>
+          <mesh ref={overdriveInnerRef} geometry={overdriveInnerGeo} renderOrder={RO_OVERDRIVE_HALO}>
             <meshBasicMaterial color={ID_HALO} transparent opacity={0.92} depthWrite={false} depthTest={false} toneMapped={false} {...GLOW_BLENDING} />
           </mesh>
-          <mesh ref={overdriveTrackRef} geometry={overdriveTrackGeo} renderOrder={36}>
+          <mesh ref={overdriveTrackRef} geometry={overdriveTrackGeo} renderOrder={RO_OVERDRIVE_HALO}>
             <meshBasicMaterial color={ID_HALO} transparent opacity={0.78} depthWrite={false} depthTest={false} toneMapped={false} {...GLOW_BLENDING} />
           </mesh>
-          <mesh ref={overdriveOuterRef} geometry={overdriveOuterGeo} renderOrder={36}>
+          <mesh ref={overdriveOuterRef} geometry={overdriveOuterGeo} renderOrder={RO_OVERDRIVE_HALO}>
             <meshBasicMaterial color="#FFD700" transparent opacity={0.95} depthWrite={false} depthTest={false} toneMapped={false} {...GLOW_BLENDING} />
           </mesh>
         </group>

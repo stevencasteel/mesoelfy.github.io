@@ -29,7 +29,7 @@ export const HeaderLogo = ({ isZenMode, isCritical, heartbeatControls, slowTrans
                 idle: { scale: 1, filter: "drop-shadow(0 0 0px transparent)" },
                 heartbeat: { 
                     scale: [1, 1.05, 1], 
-                    filter: ["drop-shadow(0 0 0px #FF003C)", "drop-shadow(0 0 15px #FF003C)", "drop-shadow(0 0 0px #FF003C)"], 
+                    filter: ["drop-shadow(0 0 0px #FF3B30)", "drop-shadow(0 0 15px #FF3B30)", "drop-shadow(0 0 0px #FF3B30)"], 
                     transition: { duration: 0.8, times: [0, 0.04, 1], ease: "easeOut" } 
                 } 
             }} 

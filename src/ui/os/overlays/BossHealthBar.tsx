@@ -2,6 +2,7 @@
 
 import React, { memo, useEffect, useRef } from 'react';
 import { GameStream } from '@/engine/state/GameStream';
+import { floorPct } from '@/ui/config/HudColors';
 
 /**
  * Single source of truth for how the boss is named / phased in the HUD.
@@ -20,16 +21,16 @@ export const getBossPhaseLabel = (phase: number): string =>
   BOSS_PHASE_LABELS[Math.max(1, Math.min(3, Math.round(phase || 1)))] ?? BOSS_PHASE_LABELS[1];
 
 export const getBossPhaseColor = (phase: number): string =>
-  phase >= 3 ? '#FF003C' : phase === 2 ? '#FF8A00' : '#FFD700';
+  phase >= 3 ? '#FF3B30' : phase === 2 ? '#FF8A00' : '#FFD700';
 
 /** True while a boss is alive according to the engine stream. */
 export const isBossAlive = (hp: number, maxHp: number, phase: number): boolean =>
   maxHp > 0 && hp > 0 && phase > 0;
 
 const BAR_GRADIENTS: Record<number, string> = {
-  1: 'linear-gradient(90deg, #A3002B 0%, #FF003C 68%, #FFAD33 100%)',
-  2: 'linear-gradient(90deg, #CC0033 0%, #FF5500 62%, #FFD700 100%)',
-  3: 'linear-gradient(90deg, #FF003C 0%, #FF3B00 55%, #FFD700 100%)',
+  1: 'linear-gradient(90deg, #9E140C 0%, #FF3B30 68%, #FFAD33 100%)',
+  2: 'linear-gradient(90deg, #C21A0E 0%, #FF5500 62%, #FFD700 100%)',
+  3: 'linear-gradient(90deg, #FF3B30 0%, #FF5A1F 55%, #FFD700 100%)',
 };
 
 interface BossHealthBarProps {
@@ -53,13 +54,15 @@ export const BossHealthBar: React.FC<BossHealthBarProps> = memo(({ phase }) => {
 
     const paint = () => {
       const pct = maxHp > 0 ? Math.max(0, Math.min(100, (hp / maxHp) * 100)) : 0;
+      // Readouts floor (a 105/360 boss reads 29%, never 30%); HP keeps ceil so a live boss never reads 0
+      const shownPct = floorPct(hp, maxHp);
       if (fillRef.current) fillRef.current.style.width = `${pct}%`;
       if (hpTextRef.current) hpTextRef.current.textContent = String(Math.ceil(Math.max(0, hp)));
       if (maxTextRef.current) maxTextRef.current.textContent = String(Math.ceil(Math.max(0, maxHp)));
-      if (pctTextRef.current) pctTextRef.current.textContent = `${Math.ceil(pct)}%`;
+      if (pctTextRef.current) pctTextRef.current.textContent = `${shownPct}%`;
       if (rootRef.current) {
         rootRef.current.setAttribute('aria-label', `${BOSS_NAME} health ${Math.ceil(hp)} of ${Math.ceil(maxHp)}`);
-        rootRef.current.setAttribute('aria-valuenow', String(Math.round(pct)));
+        rootRef.current.setAttribute('aria-valuenow', String(shownPct));
       }
     };
 
@@ -94,8 +97,8 @@ export const BossHealthBar: React.FC<BossHealthBarProps> = memo(({ phase }) => {
       <div
         className="relative h-[11px] w-[180px] lg:w-[240px] xl:w-[320px] shrink bg-black border overflow-hidden"
         style={{
-          borderColor: isPhase3 ? 'rgba(255,215,0,0.75)' : 'rgba(255,0,60,0.6)',
-          boxShadow: isPhase3 ? '0 0 12px rgba(255,0,60,0.6)' : '0 0 8px rgba(255,0,60,0.35)',
+          borderColor: isPhase3 ? 'rgba(255,215,0,0.75)' : 'rgba(255,59,48,0.6)',
+          boxShadow: isPhase3 ? '0 0 12px rgba(255,59,48,0.6)' : '0 0 8px rgba(255,59,48,0.35)',
         }}
       >
         <div
@@ -104,7 +107,7 @@ export const BossHealthBar: React.FC<BossHealthBarProps> = memo(({ phase }) => {
           style={{
             width: '100%',
             background: BAR_GRADIENTS[activePhase],
-            boxShadow: '0 0 12px rgba(255, 0, 60, 0.8)',
+            boxShadow: '0 0 12px rgba(255, 59, 48, 0.8)',
           }}
         >
           <div className="absolute inset-x-0 top-0 h-[40%] bg-gradient-to-b from-white/35 to-transparent" />
@@ -123,7 +126,7 @@ export const BossHealthBar: React.FC<BossHealthBarProps> = memo(({ phase }) => {
       </div>
 
       <span className="flex items-baseline gap-1 px-1.5 py-[1px] bg-black border border-critical-red/60 text-[12px] font-bold leading-none whitespace-nowrap shrink-0">
-        <span ref={hpTextRef} className="text-[#FF4D6D]">0</span>
+        <span ref={hpTextRef} className="text-[#FF6A5E]">0</span>
         <span className="text-white/45">/</span>
         <span ref={maxTextRef} className="text-[#FFD700]">0</span>
         <span className="text-[10px] text-white/70 ml-0.5">HP</span>

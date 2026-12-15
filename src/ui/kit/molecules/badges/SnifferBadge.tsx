@@ -11,7 +11,7 @@ interface SnifferBadgeProps {
   onHoverCost: (cost: number | null) => void;
 }
 
-const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, onHoverCost, color = "bg-latent-purple", text = "text-latent-purple-light" }: any) => (
+const StatRow = ({ label, icon: Icon, level, max, path, canAfford, onUpgrade, onHoverCost, color = "bg-[#5B8CFF]", text = "text-[#8FB0FF]" }: any) => (
     <div className="flex h-10 w-full bg-black/40 border border-white/5 relative group overflow-hidden">
         <UpgradeButton 
             path={path}
@@ -65,11 +65,11 @@ export const SnifferBadge = memo(({ isPanelDead, onHoverCost }: SnifferBadgeProp
     <div className={clsx("flex flex-col gap-3 transition-all duration-500", isPanelDead ? "opacity-30 grayscale pointer-events-none" : "opacity-100")}>
         
         {/* Header */}
-        <div className="flex items-center justify-between pl-1 border-l-2 border-latent-purple">
-            <h3 className="text-[15px] font-header font-black text-latent-purple-light tracking-widest uppercase ml-2">
+        <div className="flex items-center justify-between pl-1 border-l-2 border-[#5B8CFF]">
+            <h3 className="text-[15px] font-header font-black text-[#8FB0FF] tracking-widest uppercase ml-2">
                 SNIFFER
             </h3>
-            <Radar size={14} className="text-latent-purple-light opacity-70" />
+            <Radar size={14} className="text-[#8FB0FF] opacity-70" />
         </div>
 
         {/* Capacity Row */}
@@ -88,8 +88,8 @@ export const SnifferBadge = memo(({ isPanelDead, onHoverCost }: SnifferBadgeProp
             </div>
             
             {/* Radar Visual */}
-            <div className="w-10 h-10 border border-latent-purple/30 bg-black/40 relative rounded-sm flex items-center justify-center shrink-0">
-                <div className="absolute inset-0 opacity-20 bg-latent-purple/10" />
+            <div className="w-10 h-10 border border-[#5B8CFF]/30 bg-black/40 relative rounded-sm flex items-center justify-center shrink-0">
+                <div className="absolute inset-0 opacity-20 bg-[#5B8CFF]/10" />
                 <div className="relative w-6 h-6">
                     {slotMapping.map((mappedIndex, visualIndex) => {
                         const isActive = mappedIndex < sniffer.capacityLevel;
@@ -100,7 +100,7 @@ export const SnifferBadge = memo(({ isPanelDead, onHoverCost }: SnifferBadgeProp
                         if (visualIndex === 3) posClass = "bottom-0 left-0"; 
                         
                         return (
-                            <div key={mappedIndex} className={clsx("absolute w-2 h-2 rounded-full transition-all duration-300", posClass, isActive ? "bg-latent-purple shadow-[0_0_5px_currentColor]" : "bg-white/10")} />
+                            <div key={mappedIndex} className={clsx("absolute w-2 h-2 rounded-full transition-all duration-300", posClass, isActive ? "bg-[#5B8CFF] shadow-[0_0_5px_#5B8CFF]" : "bg-white/10")} />
                         );
                     })}
                     <div className="absolute inset-0 m-auto w-1 h-1 bg-white/20 rounded-full" />

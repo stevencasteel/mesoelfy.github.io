@@ -1,23 +1,26 @@
-/** Static content for the boot title screen (diagnostics, threat scan, hex dump, scroller). */
+/** Static content for the boot title screen (diagnostics, threat scan, hex dump, footer ticker). */
 
 export interface DiagnosticRow {
   label: string;
   detail: string;
-  /** Final bar fill, 0..1 */
+  /** Bar fill once the check has passed, 0..1 (a capacity/load gauge; the check itself reads OK). */
   fill: number;
-  /** Seconds after mount before the bar starts charging. */
-  delay: number;
+  /** The check passes once this many boot lines have fully typed (keeps the POST in step with the log). */
+  passAt: number;
 }
 
 export const DIAGNOSTIC_ROWS: DiagnosticRow[] = [
-  { label: 'CPU_CORE', detail: 'x86-QX // 16T', fill: 1, delay: 0.05 },
-  { label: 'NEURAL_LACE', detail: 'v2.1 // 4096ch', fill: 1, delay: 0.2 },
-  { label: 'LATENT_MEM', detail: '64TB // ECC', fill: 0.78, delay: 0.35 },
-  { label: 'GPU_PIPELINE', detail: 'WEBGL2 // INST', fill: 1, delay: 0.5 },
-  { label: 'AUDIO_DSP', detail: '48kHz // 32ch', fill: 1, delay: 0.65 },
-  { label: 'PANEL_MATRIX', detail: '5/5 NODES', fill: 1, delay: 0.8 },
-  { label: 'ARENA_RENDER', detail: 'ECS // 60Hz', fill: 0.86, delay: 0.95 },
+  { label: 'CPU_CORE', detail: 'x86-QX // 16T', fill: 1, passAt: 0 },
+  { label: 'NEURAL_LACE', detail: 'v2.1 // 4096ch', fill: 1, passAt: 1 },
+  { label: 'LATENT_MEM', detail: '64TB // ECC', fill: 0.78, passAt: 2 },
+  { label: 'GPU_PIPELINE', detail: 'WEBGL2 // INST', fill: 1, passAt: 2 },
+  { label: 'AUDIO_DSP', detail: '48kHz // 32ch', fill: 1, passAt: 3 },
+  { label: 'PANEL_MATRIX', detail: '5/5 NODES', fill: 1, passAt: 3 },
+  { label: 'ARENA_RENDER', detail: 'ECS // 60Hz', fill: 0.86, passAt: 3 },
 ];
+
+/** Total POST checks shown in SYS_DIAGNOSTICS (the rows above + the SENTINEL_FW row). */
+export const DIAGNOSTIC_CHECK_COUNT = DIAGNOSTIC_ROWS.length + 1;
 
 export type ThreatPhase = 'scan' | 'hostile' | 'bypass' | 'clear';
 
@@ -36,18 +39,23 @@ export const THREAT_NODES: ThreatNode[] = [
   { id: 'TRACE_DAEMON', addr: '0xA0E2', x: 38, y: 28 },
 ];
 
-export const threatPhaseForStep = (step: number): ThreatPhase => {
-  if (step >= 5) return 'clear';
-  if (step === 4) return 'bypass';
+/**
+ * Threat narrative phase. `step` is the line currently on screen, `completed` how many lines have
+ * fully typed: the nodes only read NEUTRALIZED once the DECRYPTED line (and its "4/4 ICE nodes
+ * neutralized" detail) has actually printed.
+ */
+export const threatPhaseForStep = (step: number, completed: number): ThreatPhase => {
+  if (completed >= 6) return 'clear';
+  if (step >= 4) return 'bypass';
   if (step === 3) return 'hostile';
   return 'scan';
 };
 
-export const SCROLLER_TEXT =
-  '   ★ MESOELFY_OS ★ NEURAL INTERFACE ONLINE ★ PRESS [ENTER] TO JACK IN ★ ' +
-  'DEFEND THE PANELS · PURGE THE SWARM · DASH ON [SPACE] · OVERDRIVE ON [Q] · HOVER THE CORE TO REBOOT ★ ' +
-  'GREETZ TO THE DEMOSCENE, THE KEYGEN MUSICIANS & EVERY NETRUNNER STILL BELIEVING IN THE WIRED ★ ' +
-  'ART · CODE · SIGNAL — BUILT BY ELFY ★   ';
+export const TICKER_TEXT =
+  'MESOELFY_OS // NEURAL INTERFACE ONLINE // PRESS [ENTER] TO JACK IN // ' +
+  'DEFEND THE PANELS · PURGE THE SWARM · DASH ON [SPACE] · OVERDRIVE ON [Q] · HOVER THE CORE TO REBOOT // ' +
+  'GREETZ TO THE DEMOSCENE, THE KEYGEN MUSICIANS & EVERY NETRUNNER STILL BELIEVING IN THE WIRED // ' +
+  'ART · CODE · SIGNAL — BUILT BY ELFY //';
 
 const HEX = '0123456789ABCDEF';
 const SIGNATURE = 'MESOELFY_OS//NEURAL_LACE//LATENT_SPACE//SENTINEL//0xDEADC0DE//';

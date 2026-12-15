@@ -12,13 +12,27 @@ import { BreachOverlay } from '@/ui/kit/molecules/panel/BreachOverlay';
 import { SafePanelContent } from './SafePanelContent';
 import { DotGridBackground } from './DotGridBackground';
 import { PanelId } from '@/engine/config/PanelConfig';
-import { PALETTE } from '@/engine/config/Palette';
 import { useGameStream } from '@/ui/hooks/useGameStream';
 import { StreamKey } from '@/engine/state/GameStream';
 import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
+import { PanelCracks } from '@/ui/kit/molecules/panel/PanelCracks';
+import { HUD_COLORS, getPanelHealthTier } from '@/ui/config/HudColors';
+import { SimBeat, SimBeatTask, getSimTime, prefersReducedMotion } from '@/ui/hooks/useSimClock';
 
 const DEFAULT_MAX_HEALTH = 100;
+
+/** Hit reaction timings (simulation seconds). */
+const JOLT_S = 0.2;
+const JOLT_RETRIGGER_S = 0.12;
+const HIT_FLASH_S = 0.42;
+
+const seedFromTitle = (title?: string): number => {
+  let h = 7;
+  const t = title || 'PANEL';
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+  return h % 9973;
+};
 
 const panelVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -71,6 +85,8 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   const isDestroyed = panelState ? panelState.isDestroyed : false;
   const healthPercent = Math.max(0, Math.min(100, (health / maxHealth) * 100));
   const isDamaged = !isDestroyed && health < maxHealth;
+  // Status semantics: >=70% SECURE, 35-70% DAMAGED, <35% CRITICAL
+  const healthTier = getPanelHealthTier(health, maxHealth);
 
   const [isHijacked, setIsHijacked] = useReactState(false);
   const [isOverclocked, setIsOverclocked] = useReactState(false);
@@ -108,6 +124,86 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
           shakeControls.start("visible");
       }
   }, [isGameOver, shakeControls]);
+
+  // HIT REACTION: short jolt (2-4px) + red border flash on every PANEL_DAMAGED hit. Timed in game
+  // seconds via the shared SimBeat loop and written straight to the DOM (no React renders). The
+  // jolt uses the independent CSS `translate` property so it never fights framer-motion's transform.
+  const hitFlashRef = useReactRef<HTMLDivElement>(null);
+  useReactEffect(() => {
+    if (!gameId) return;
+    let joltT0 = -1;
+    let joltAmp = 0;
+    let flashT0 = -1;
+    let flashPeak = 0;
+    const reduced = prefersReducedMotion();
+
+    const flashLevel = (now: number) => {
+      if (flashT0 < 0) return 0;
+      const t = now - flashT0;
+      if (t < 0 || t >= HIT_FLASH_S) return 0;
+      const k = 1 - t / HIT_FLASH_S;
+      return flashPeak * k * k;
+    };
+
+    const task: SimBeatTask = (now) => {
+      let alive = false;
+      const el = visualRef.current;
+      if (el) {
+        const tj = now - joltT0;
+        if (!reduced && joltT0 >= 0 && tj >= 0 && tj < JOLT_S) {
+          const k = 1 - tj / JOLT_S;
+          const d = joltAmp * k * k;
+          const ph = tj * Math.PI * 2 * 26;
+          el.style.translate = `${(Math.sin(ph) * d).toFixed(2)}px ${(Math.cos(ph * 1.3) * d * 0.45).toFixed(2)}px`;
+          alive = true;
+        } else if (el.style.translate) {
+          el.style.translate = '';
+        }
+      }
+      const f = flashLevel(now);
+      if (hitFlashRef.current) hitFlashRef.current.style.opacity = f > 0.001 ? f.toFixed(3) : '0';
+      if (f > 0.001) alive = true;
+      return alive;
+    };
+
+    const unsub = GameEventBus.subscribe(GameEvents.PANEL_DAMAGED, (p) => {
+      if (p.id !== gameId) return;
+      const now = getSimTime();
+      const amount = Math.max(0, p.amount || 0);
+      if (joltT0 < 0 || now < joltT0 || now - joltT0 > JOLT_RETRIGGER_S) {
+        joltT0 = now;
+        joltAmp = Math.min(4, 2 + amount / 6);
+      }
+      flashPeak = Math.min(1, flashLevel(now) + 0.5 + amount / 25);
+      flashT0 = now;
+      SimBeat.start(task);
+    });
+
+    const node = visualRef.current;
+    return () => {
+      unsub();
+      SimBeat.stop(task);
+      if (node) node.style.translate = '';
+    };
+  }, [gameId, visualRef]);
+
+  // SECTOR CLIMAX (boss stage start): Core restores every panel; each one flashes its green
+  // circuit-lock so the restore reads on the panels themselves, not only in the band/log.
+  useReactEffect(() => {
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = GameEventBus.subscribe(GameEvents.SECTOR_CLIMAX, () => {
+      setShowCircuitLock(true);
+      if (hideTimer !== null) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        setShowCircuitLock(false);
+        hideTimer = null;
+      }, 1200);
+    });
+    return () => {
+      unsub();
+      if (hideTimer !== null) clearTimeout(hideTimer);
+    };
+  }, []);
 
   // "SYSTEM RESTORED" only after a genuine destroyed -> rebooted transition. The engine emits
   // PANEL_RESTORED exactly when PANEL_DEAD flips 1 -> 0 through repair; arena resets / new games
@@ -151,10 +247,11 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   let shadowStyle: MotionStyle = {};
 
   if (isHijacked && !isGameOver) {
+      // Hijack = AMBER everywhere (matches the leech drain tether)
       borderWidth = "border-2";
-      borderColor = "border-[#FF003C]";
+      borderColor = "border-[#FFB000]";
       shadowStyle = {
-          boxShadow: "0 0 22px rgba(255, 0, 60, 0.8), 0 0 40px rgba(255, 0, 60, 0.35), inset 0 0 22px rgba(255, 0, 60, 0.32)"
+          boxShadow: "0 0 22px rgba(255, 176, 0, 0.75), 0 0 40px rgba(255, 176, 0, 0.3), inset 0 0 22px rgba(255, 176, 0, 0.28)"
       };
   }
   else if (isOverclocked && !isDestroyed && !isGameOver) {
@@ -169,18 +266,22 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   }
   else if (isDestroyed) {
       borderColor = isInteracting 
-        ? "border-latent-purple" 
+        ? "border-[#00F0FF]" 
         : "border-critical-red animate-pulse";
       
       if (isInteracting) {
-          shadowStyle = { boxShadow: `0 0 10px ${PALETTE.PURPLE.PRIMARY}` };
+          shadowStyle = { boxShadow: `0 0 12px ${HUD_COLORS.REPAIR}` };
       }
   }
   else if (isInteracting && isDamaged) {
-      borderColor = "border-service-pink";
-      shadowStyle = { boxShadow: `0 0 10px ${PALETTE.PINK.PRIMARY}` };
+      borderColor = "border-[#00F0FF]/80";
+      shadowStyle = { boxShadow: `0 0 10px ${HUD_COLORS.REPAIR}` };
   }
-  else if (isDamaged) {
+  else if (healthTier === 'critical') {
+      borderColor = "border-critical-red/80";
+      shadowStyle = { boxShadow: "0 0 14px rgba(255, 59, 48, 0.45), inset 0 0 18px rgba(255, 59, 48, 0.18)" };
+  }
+  else if (healthTier === 'damaged') {
       borderColor = "border-alert-yellow/50";
   }
 
@@ -189,11 +290,11 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
   else if (isDestroyed) bgClass = "bg-black/20";
 
   return (
-    <div ref={gameId ? registryRef : undefined} data-panel-id={gameId} className={clsx("relative", className)}>
+    <div ref={gameId ? registryRef : undefined} data-panel-id={gameId} data-health-tier={healthTier} className={clsx("relative", className)}>
       <motion.div 
         ref={visualRef} variants={panelVariants} initial="hidden" animate={shakeControls} custom={randSeed}
         className={clsx(
-          "w-full h-full relative overflow-hidden flex flex-col group",
+          "meso-panel w-full h-full relative overflow-hidden flex flex-col group",
           bgClass,
           borderWidth, borderColor, "rounded-sm",
           isCircuitLockActive && !isHijacked && !isOverclocked ? "animate-restore-flash" : "transition-colors duration-300"
@@ -205,14 +306,14 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
 
         {isHijacked && !isGameOver && (
             <>
-              <div className="absolute inset-0 pointer-events-none z-40 border-2 border-[#FF003C]/90 animate-pulse shadow-[inset_0_0_30px_rgba(255,0,60,0.38)]" />
-              {/* Diagonal crimson hazard stripes along top & bottom rim */}
+              <div className="absolute inset-0 pointer-events-none z-40 border-2 border-[#FFB000]/90 animate-pulse shadow-[inset_0_0_30px_rgba(255,176,0,0.32)]" />
+              {/* Amber/black hazard stripes along top & bottom rim */}
               <div
                 aria-hidden="true"
                 className="absolute top-0 left-0 right-0 h-[5px] pointer-events-none z-50 opacity-90"
                 style={{
                   backgroundImage:
-                    'repeating-linear-gradient(-45deg, rgba(255,0,60,0.65) 0px, rgba(255,0,60,0.65) 6px, rgba(18,0,6,0.92) 6px, rgba(18,0,6,0.92) 12px)',
+                    'repeating-linear-gradient(-45deg, rgba(255,176,0,0.85) 0px, rgba(255,176,0,0.85) 6px, rgba(16,10,0,0.92) 6px, rgba(16,10,0,0.92) 12px)',
                 }}
               />
               <div
@@ -220,7 +321,7 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
                 className="absolute bottom-0 left-0 right-0 h-[5px] pointer-events-none z-50 opacity-90"
                 style={{
                   backgroundImage:
-                    'repeating-linear-gradient(-45deg, rgba(255,0,60,0.65) 0px, rgba(255,0,60,0.65) 6px, rgba(18,0,6,0.92) 6px, rgba(18,0,6,0.92) 12px)',
+                    'repeating-linear-gradient(-45deg, rgba(255,176,0,0.85) 0px, rgba(255,176,0,0.85) 6px, rgba(16,10,0,0.92) 6px, rgba(16,10,0,0.92) 12px)',
                 }}
               />
             </>
@@ -247,23 +348,42 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
         
         {isCriticalGlobal && (
             <motion.div 
-              className="absolute inset-0 pointer-events-none z-50 border-2 border-critical-red/60 shadow-[inset_0_0_30px_#FF003C]"
+              className="absolute inset-0 pointer-events-none z-50 border-2 border-critical-red/60 shadow-[inset_0_0_30px_#FF3B30]"
               animate={heartbeatControls} variants={pulseVariants} initial={{ opacity: 0 }}
             />
         )}
+
+        {/* Hit flash: red border + inner glow, opacity driven per hit in game time */}
+        <div
+          ref={hitFlashRef}
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none z-[48] border-2 border-[#FF3B30]"
+          style={{ opacity: 0, boxShadow: 'inset 0 0 26px rgba(255,59,48,0.55), 0 0 18px rgba(255,59,48,0.6)' }}
+        />
+
+        {/* Border fractures + glitch at low health */}
+        {!isDestroyed && !isGameOver && !isHijacked && (
+          <PanelCracks level={healthTier === 'critical' ? 2 : healthTier === 'damaged' ? 1 : 0} seed={seedFromTitle(title)} headerOffset={title ? 41 : 0} />
+        )}
+
         {title && (
             <IntelligentHeader 
               title={title} health={health} maxHealth={maxHealth} 
               isDestroyed={isDestroyed} isGameOver={isGameOver} gameId={gameId}
             />
         )}
-        <div className="relative z-10 p-4 flex-1 min-h-0 flex flex-col">
+        <div className="meso-panel-content relative z-10 p-4 flex-1 min-h-0 flex flex-col">
           {(isDestroyed || isGameOver) && (
               <SafePanelContent fallbackId={`sparks-${gameId}`}>
                   <PanelSparks intensity={isGameOver ? 'extreme' : 'normal'} />
               </SafePanelContent>
           )}
-          <div className={clsx("flex-1 min-h-0 flex flex-col relative z-20", isGameOver ? "invisible" : "visible")}>
+          {/* COMBAT GROUND LAYER: while combat is live this body is dimmed/desaturated (CSS keyed off
+              html[data-meso-combat]) so entities pop over portraits and text. Title bar stays lit. */}
+          <div
+            className={clsx("meso-panel-body flex-1 min-h-0 flex flex-col relative z-20", isGameOver ? "invisible" : "visible")}
+            data-dim={!isDestroyed && !isGameOver ? '1' : '0'}
+          >
               {children}
               {isDestroyed && !isGameOver && (
                   <SafePanelContent fallbackId={`breach-${gameId}`}>
@@ -280,7 +400,7 @@ export const GlassPanel = ({ children, className, title, gameId, maxHealth = DEF
           </AnimatePresence>
           {isGameOver && (
               <div className="absolute inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-transparent pointer-events-none">
-                  <Skull className="text-critical-red animate-pulse w-20 h-20 drop-shadow-[0_0_15px_rgba(255,0,60,0.8)]" />
+                  <Skull className="text-critical-red animate-pulse w-20 h-20 drop-shadow-[0_0_15px_rgba(255,59,48,0.8)]" />
                   <span className="text-critical-red font-header font-black text-2xl tracking-widest drop-shadow-lg">SYSTEM FAILURE</span>
               </div>
           )}

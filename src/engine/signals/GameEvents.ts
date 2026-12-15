@@ -54,6 +54,8 @@ export enum GameEvents {
   BOSS_SPAWNED = 'BOSS_SPAWNED',
   BOSS_PHASE_CHANGED = 'BOSS_PHASE_CHANGED',
   BOSS_DEFEATED = 'BOSS_DEFEATED',
+  /** Boss stage start: hull & panels restored before the Overlord fight (once per boss stage). */
+  SECTOR_CLIMAX = 'SECTOR_CLIMAX',
   PANEL_HIJACKED = 'PANEL_HIJACKED',
   PANEL_PURGED = 'PANEL_PURGED',
   PANEL_OVERCLOCKED = 'PANEL_OVERCLOCKED',
@@ -120,6 +122,12 @@ export interface GameEventPayloads {
   [GameEvents.BOSS_SPAWNED]: { id: number; maxHp: number; sector: number; name: string };
   [GameEvents.BOSS_PHASE_CHANGED]: { phase: number; label: string; x: number; y: number };
   [GameEvents.BOSS_DEFEATED]: { sector: number; x: number; y: number };
+  /**
+   * Emitted once when the BOSS_OVERLORD stage begins (natural hand-over or scenario jump), after the
+   * climax protocol restored the hull to full and every panel to 100% (hijacks severed).
+   * `label` is the canonical log line: '[SYS] SECTOR CLIMAX // HULL & PANELS RESTORED'.
+   */
+  [GameEvents.SECTOR_CLIMAX]: { sector: number; label: string };
   [GameEvents.PANEL_HIJACKED]: { id: PanelId; leechId: number };
   [GameEvents.PANEL_PURGED]: { id: PanelId };
   [GameEvents.PANEL_OVERCLOCKED]: { id: PanelId; duration: number; buffLabel: string };

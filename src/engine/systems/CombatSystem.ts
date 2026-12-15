@@ -54,6 +54,19 @@ const AEGIS_EMP_BASE_RADIUS = 3.8;
 const AEGIS_EMP_SHOCK_DAMAGE = 2;
 const AEGIS_EMP_STUN_SECONDS = 1.0;
 
+/**
+ * HULL REPULSE: every hit that lands on the living ship releases a short-range pulse that throws
+ * nearby hostiles off and stuns them, and vaporises enemy bullets hugging the hull. Without it,
+ * chasers park around a ship that stops moving and cash in the instant its i-frames end (a hit
+ * every ~1.1s). The Overlord is immune.
+ */
+const REPULSE_RADIUS = 4.6;
+const REPULSE_SPEED = 26.0;
+const REPULSE_STUN_SECONDS = 1.1;
+const REPULSE_BULLET_CLEAR_RADIUS = 2.6;
+const REPULSE_COLOR = '#00F0FF';
+const MAX_REPULSE_CLEARS = 64;
+
 const MITOSIS_SHARD_COUNT = 3;
 const MITOSIS_SHARD_OFFSET = 0.65;
 const MITOSIS_SHARD_BURST_SPEED = 6.5;
@@ -66,6 +79,8 @@ const toHexChannel = (c: number) =>
 export class CombatSystem implements IGameSystem {
   private combatContext: CombatContext;
   private killTimestamps: number[] = [];
+  private repulseDoomed = new Int32Array(MAX_REPULSE_CLEARS);
+  private unsubs: (() => void)[] = [];
 
   constructor(
     private registry: IEntityRegistry,
@@ -114,6 +129,82 @@ export class CombatSystem implements IGameSystem {
       addTrauma: (amount) => this.fastBus.camShake(amount),
       flashEntity: (id) => this.fastBus.flashEntity(id),
     };
+
+    // HealthSystem subscribed first, so the hit is already applied when this runs: fresh i-frames
+    // on a living ship == a real hit landed (chip damage and god mode grant none => no pulse)
+    this.unsubs.push(
+      this.events.subscribe(GameEvents.PLAYER_HIT, (p) => {
+        if (p.damage >= 1 && HealthSystem.isPlayerAlive() && HealthSystem.getThreatMercy() > 0) {
+          this.hullRepulse();
+        }
+      })
+    );
+  }
+
+  private hullRepulse(): void {
+    if (!HealthSystem.isPlayerAlive()) return;
+    let px = 0;
+    let py = 0;
+    let found = false;
+    for (const p of this.registry.getByTag(Tag.PLAYER)) {
+      if (!p.active) continue;
+      if (p.getComponent<IdentityData>(ComponentType.Identity)?.variant !== 'PLAYER') continue;
+      const t = p.getComponent<TransformData>(ComponentType.Transform);
+      if (!t) continue;
+      px = t.x;
+      py = t.y;
+      found = true;
+      break;
+    }
+    if (!found) return;
+
+    const radiusSq = REPULSE_RADIUS * REPULSE_RADIUS;
+    const clearSq = REPULSE_BULLET_CLEAR_RADIUS * REPULSE_BULLET_CLEAR_RADIUS;
+    let doomed = 0;
+
+    for (const e of this.registry.getByTag(Tag.ENEMY)) {
+      if (!e.active) continue;
+      const t = e.getComponent<TransformData>(ComponentType.Transform);
+      if (!t) continue;
+      let dx = t.x - px;
+      let dy = t.y - py;
+      const distSq = dx * dx + dy * dy;
+
+      if (e.hasTag(Tag.PROJECTILE)) {
+        if (distSq <= clearSq && doomed < MAX_REPULSE_CLEARS) this.repulseDoomed[doomed++] = e.id as number;
+        continue;
+      }
+      if (distSq > radiusSq) continue;
+      if (e.getComponent<IdentityData>(ComponentType.Identity)?.variant === EnemyTypes.BOSS_OVERLORD) continue;
+
+      let dist = Math.sqrt(distSq);
+      if (dist < 0.001) {
+        dx = 0;
+        dy = 1;
+        dist = 1;
+      }
+      const motion = e.getComponent<MotionData>(ComponentType.Motion);
+      if (motion) {
+        motion.vx = (dx / dist) * REPULSE_SPEED;
+        motion.vy = (dy / dist) * REPULSE_SPEED;
+      }
+      const ai = e.getComponent<AIStateData>(ComponentType.State);
+      if (ai) ai.data.stunTimer = Math.max(ai.data.stunTimer ?? 0, REPULSE_STUN_SECONDS);
+      this.fastBus.flashEntity(e.id as number);
+    }
+
+    for (let i = 0; i < doomed; i++) {
+      const bullet = this.registry.getEntity(this.repulseDoomed[i]);
+      if (bullet && bullet.active) this.destroyEntity(bullet, 'IMPACT_WHITE');
+    }
+
+    this.events.emit(GameEvents.SHOCKWAVE, {
+      x: px,
+      y: py,
+      radius: REPULSE_RADIUS,
+      color: REPULSE_COLOR,
+      intensity: 0.7,
+    });
   }
 
   update(_delta: number, _time: number): void {}
@@ -365,6 +456,8 @@ export class CombatSystem implements IGameSystem {
   }
 
   teardown(): void {
+    this.unsubs.forEach((u) => u());
+    this.unsubs = [];
     this.killTimestamps.length = 0;
     clearAllProjectileMeta();
   }

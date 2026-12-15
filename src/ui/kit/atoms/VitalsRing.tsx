@@ -3,7 +3,8 @@ import { Power } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useGameStream } from '@/ui/hooks/useGameStream';
 import { memo, useId, useRef, useState } from 'react';
-import { UI_METRICS, UI_COLORS } from '@/engine/config/constants/UIConstants';
+import { UI_METRICS } from '@/engine/config/constants/UIConstants';
+import { hpBand, VITALS_COLORS } from './vitalsBands';
 import { useInteractionZone } from '@/ui/sim/hooks/useInteractionZone';
 import { motion } from 'framer-motion';
 
@@ -26,17 +27,8 @@ const segmentsFor = (maxHp: number) => {
   return 20;
 };
 
-const hpColor = (ratio: number): string => {
-  if (ratio < UI_METRICS.VITALS.THRESHOLD_CRITICAL) return UI_COLORS.HP_CRIT;
-  if (ratio < UI_METRICS.VITALS.THRESHOLD_WARNING) return UI_COLORS.HP_WARN;
-  return UI_COLORS.HP_SAFE;
-};
-
-const hpStatus = (ratio: number): string => {
-  if (ratio < UI_METRICS.VITALS.THRESHOLD_CRITICAL) return 'CRITICAL';
-  if (ratio < UI_METRICS.VITALS.THRESHOLD_WARNING) return 'DAMAGED';
-  return 'STABLE';
-};
+const hpColor = (ratio: number): string => VITALS_COLORS[hpBand(ratio)];
+const hpStatus = (ratio: number): string => hpBand(ratio);
 
 /**
  * IDENTITY_CORE vitals: segmented HP ring + XP ring around the live crystal. High-frequency
@@ -133,7 +125,7 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false,
       {/* Reboot read-out (always mounted so the text node can be driven by ref) */}
       <div className={clsx('absolute inset-0 flex items-center justify-center pointer-events-none z-20', deadState ? 'visible' : 'invisible')}>
         <div className="flex flex-col items-center gap-0.5 px-1.5 py-1 bg-black/45 rounded-sm">
-          <Power className="w-5 h-5 text-[#FF4D6D] drop-shadow-[0_0_6px_rgba(255,0,60,0.9)]" strokeWidth={3} />
+          <Power className="w-5 h-5 text-[#FF3B30] drop-shadow-[0_0_6px_rgba(255,59,48,0.9)]" strokeWidth={3} />
           <span ref={rebootTextRef} className="font-header font-black text-[22px] leading-none text-alert-yellow tabular-nums drop-shadow-[0_0_8px_rgba(234,231,71,0.6)]">0%</span>
           <span className="font-tech font-bold text-[10px] tracking-[0.18em] text-alert-yellow leading-none">REBOOT</span>
         </div>
@@ -161,7 +153,7 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false,
         {/* HP track (all segments, dim) */}
         <circle
           cx={center} cy={center} r={radiusHp}
-          stroke={deadState ? '#4a0014' : '#1f2a1f'} strokeWidth={stroke + 1} fill="transparent"
+          stroke={deadState ? '#4a0d08' : '#1f2a1f'} strokeWidth={stroke + 1} fill="transparent"
           strokeDasharray={segDash}
           transform={`rotate(-90 ${center} ${center})`}
           className={deadState ? 'animate-pulse' : undefined}
@@ -185,7 +177,7 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false,
 
         <circle
           cx={center} cy={center} r={radiusXp}
-          stroke={UI_COLORS.XP_BAR} strokeWidth={stroke} fill="transparent"
+          stroke={VITALS_COLORS.XP} strokeOpacity={0.85} strokeWidth={stroke} fill="transparent"
           strokeDasharray={circXp}
           strokeLinecap="round"
           transform={`rotate(-90 ${center} ${center})`}
@@ -195,7 +187,7 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false,
           }}
         />
 
-        <text fontSize="11" fontWeight="bold" letterSpacing="2.5" fill="#D9A6DD" style={{ fontFamily: 'var(--font-jetbrains), monospace', filter: `drop-shadow(0 0 2px ${UI_COLORS.XP_BAR})` }}>
+        <text fontSize="11" fontWeight="bold" letterSpacing="2.5" fill={VITALS_COLORS.XP_TEXT} style={{ fontFamily: 'var(--font-jetbrains), monospace', filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.9))' }}>
           <textPath href={`#${maskId}-lvl`} startOffset="50%" textAnchor="middle">
             <tspan ref={levelRef}>LVL_{level.toString().padStart(2, '0')}</tspan>
           </textPath>
@@ -244,7 +236,7 @@ export const VitalsReadout = memo(() => {
   });
 
   return (
-    <div ref={rootRef} className="relative w-full h-8" style={{ '--hp-color': UI_COLORS.HP_SAFE } as React.CSSProperties} role="status" aria-live="polite">
+    <div ref={rootRef} className="relative w-full h-8" style={{ '--hp-color': VITALS_COLORS.STABLE } as React.CSSProperties} role="status" aria-live="polite">
       <div className={clsx('absolute inset-0 flex items-center justify-between gap-3 px-3 border border-white/15 bg-black/70', isDead ? 'invisible' : 'visible')}>
         <span className="font-tech font-bold text-[12px] tracking-[0.18em] text-gray-300">PLAYER_HP</span>
         <span className="font-header font-black text-[18px] leading-none tabular-nums" style={{ color: 'var(--hp-color)' }}>
@@ -257,11 +249,11 @@ export const VitalsReadout = memo(() => {
         </span>
       </div>
       <motion.div
-        className={clsx('absolute inset-0 flex items-center justify-center gap-2.5 px-1.5 overflow-hidden border-2 border-critical-red bg-[#24000c]', isDead ? 'visible' : 'invisible')}
-        animate={isDead ? { boxShadow: ['0 0 6px rgba(255,0,60,0.45)', '0 0 22px rgba(255,0,60,0.95)', '0 0 6px rgba(255,0,60,0.45)'] } : { boxShadow: '0 0 0px rgba(255,0,60,0)' }}
+        className={clsx('absolute inset-0 flex items-center justify-center gap-2.5 px-1.5 overflow-hidden border-2 border-[#FF3B30] bg-[#240805]', isDead ? 'visible' : 'invisible')}
+        animate={isDead ? { boxShadow: ['0 0 6px rgba(255,59,48,0.45)', '0 0 22px rgba(255,59,48,0.95)', '0 0 6px rgba(255,59,48,0.45)'] } : { boxShadow: '0 0 0px rgba(255,59,48,0)' }}
         transition={isDead ? { duration: 1.1, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.2 }}
       >
-        <span className="relative font-tech font-black text-[13px] leading-none tracking-[0.1em] text-black bg-critical-red px-1.5 py-1 whitespace-nowrap">SIGNAL_LOST</span>
+        <span className="relative font-tech font-black text-[13px] leading-none tracking-[0.1em] text-black bg-[#FF3B30] px-1.5 py-1 whitespace-nowrap">SIGNAL_LOST</span>
         <span className="relative font-tech font-bold text-[12px] tracking-[0.1em] text-white whitespace-nowrap">HOVER CORE TO REBOOT</span>
         {/* PLAYER_REBOOT progress */}
         <div ref={rebootBarRef} aria-hidden="true" className="absolute left-0 bottom-0 h-[3px] w-full origin-left bg-alert-yellow shadow-[0_0_6px_#eae747]" style={{ transform: 'scaleX(0)' }} />

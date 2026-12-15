@@ -1,5 +1,5 @@
 import { Entity } from '@/engine/ecs/Entity';
-import { EnemyLogic, AIContext } from './types';
+import { EnemyLogic, AIContext, THREAT_STANDOFF_RADIUS } from './types';
 import { SpawnPhase } from '@/engine/ai/nodes/logic';
 import { NodeState } from '@/engine/ai/behavior/types';
 import { ComponentType } from '@/engine/ecs/ComponentType';
@@ -51,10 +51,21 @@ export const MitosisLogic: EnemyLogic = {
     const dist = Math.hypot(dx, dy);
 
     if (dist > 0.001) {
-      const fx = dx / dist;
-      const fy = dy / dist;
+      let fx = dx / dist;
+      let fy = dy / dist;
       const perpX = -fy;
       const perpY = fx;
+
+      // Mercy window after a hit lands: circle the ship at stand-off range instead of ramming it
+      if (ctx.mercy > 0 && player && dist < THREAT_STANDOFF_RADIUS + 1.0) {
+        const dir = ((entity.id as number) & 1) === 0 ? 1 : -1;
+        const out = dist < THREAT_STANDOFF_RADIUS ? 0.8 : 0.0;
+        const ox = perpX * dir - fx * out;
+        const oy = perpY * dir - fy * out;
+        const len = Math.sqrt(ox * ox + oy * oy) || 1;
+        fx = ox / len;
+        fy = oy / len;
+      }
 
       // Mitosis shards lunge aggressively straight at close range
       const weaveDamp = isShard && dist < 3.2 ? Math.max(0.15, dist / 3.2) : 1.0;

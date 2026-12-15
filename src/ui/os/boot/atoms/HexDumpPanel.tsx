@@ -9,7 +9,7 @@ const HexLines = memo(() => (
   <>
     {HEX_ROWS.map((row, i) => (
       <div key={i} className="flex gap-2 whitespace-pre h-[16px] leading-[16px]">
-        <span className="text-latent-purple-light">{row.addr}</span>
+        <span className="text-gray-500">{row.addr}</span>
         <span className="text-primary-green/90">{row.bytes}</span>
         <span className="text-gray-300">{row.ascii}</span>
       </div>

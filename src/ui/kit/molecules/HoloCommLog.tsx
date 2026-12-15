@@ -321,8 +321,8 @@ const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boole
 
   if (isDead) {
     return (
-      <div className={clsx('relative w-full min-h-[120px] md:min-h-0 border border-critical-red/40 bg-[#040807]', SLOT_ASPECT)}>
-        <StaticOverlay label="SIGNAL_LOST" icon={WifiOff} color="text-[#FF4D6D]" animate />
+      <div className={clsx('relative w-full min-h-[120px] md:min-h-0 border border-[#FF3B30]/40 bg-[#040807]', SLOT_ASPECT)}>
+        <StaticOverlay label="SIGNAL_LOST" icon={WifiOff} color="text-[#FF5A4F]" animate />
       </div>
     );
   }

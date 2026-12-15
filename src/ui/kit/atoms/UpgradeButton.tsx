@@ -1,25 +1,23 @@
 import { clsx } from 'clsx';
-import { ChevronUp, Lock, Check } from 'lucide-react';
+import { ChevronUp, Check } from 'lucide-react';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { memo } from 'react';
 import { motion } from 'framer-motion';
 
+// Literal class strings (Tailwind JIT). No pink/violet entries: that hue family is reserved for
+// enemy bullets in-game. 'bg-[#5B8CFF]' is the SNIFFER module blue.
 const HOVER_BG_CLASSES: Record<string, string> = {
   'bg-primary-green': 'hover:bg-primary-green',
-  'bg-latent-purple': 'hover:bg-latent-purple',
+  'bg-[#5B8CFF]': 'hover:bg-[#5B8CFF]',
   'bg-alert-yellow': 'hover:bg-alert-yellow',
-  'bg-critical-red': 'hover:bg-critical-red',
   'bg-service-cyan': 'hover:bg-service-cyan',
-  'bg-service-pink': 'hover:bg-service-pink',
 };
 
 const TEXT_CLASSES: Record<string, string> = {
   'bg-primary-green': 'text-primary-green',
-  'bg-latent-purple': 'text-latent-purple-light',
+  'bg-[#5B8CFF]': 'text-[#8FB0FF]',
   'bg-alert-yellow': 'text-alert-yellow',
-  'bg-critical-red': 'text-critical-red',
   'bg-service-cyan': 'text-service-cyan',
-  'bg-service-pink': 'text-service-pink',
 };
 
 interface Props {
@@ -48,7 +46,8 @@ export const UpgradeButton = memo(({
   return (
     <button
       type="button"
-      aria-label={disabled ? `${readablePath} maxed out` : `Upgrade ${readablePath}`}
+      aria-label={disabled ? `${readablePath} maxed out` : canAfford ? `Upgrade ${readablePath} (1 point)` : `Upgrade ${readablePath}: needs 1 point`}
+      title={disabled ? 'MAXED' : canAfford ? 'UPGRADE (1 PT)' : 'NEEDS 1 PT'}
       onClick={(e) => {
         if (!disabled && canAfford) onUpgrade(path, e);
         else if (!canAfford && !disabled) AudioSystem.playSound('ui_error');
@@ -68,7 +67,7 @@ export const UpgradeButton = memo(({
           ? "border-white/5 cursor-default bg-white/5"
           : canAfford
             ? clsx("cursor-pointer border-white/10 hover:text-black", hoverBgClass)
-            : "cursor-not-allowed border-critical-red/30 bg-critical-red/5 text-critical-red/60"
+            : "cursor-not-allowed border-white/10 bg-black/30 text-gray-500"
       )}
     >
       {/* Background Slide Effect */}
@@ -86,7 +85,8 @@ export const UpgradeButton = memo(({
         {disabled ? (
           <Check size={14} className={textClass} />
         ) : !canAfford ? (
-          <Lock size={12} />
+          /* Unlocked, just unaffordable right now: a dim injector (no padlock — nothing is "locked") */
+          <ChevronUp size={16} strokeWidth={2.5} className="opacity-60" />
         ) : (
           <motion.div
             whileHover={{ y: -2 }}

@@ -57,9 +57,9 @@ export const ZenBomb = () => {
           onClick={handleClick} 
           className="fixed top-24 left-1/2 -translate-x-1/2 z-bomb flex flex-col items-center group cursor-none outline-none pointer-events-auto"
         >
-          <motion.div initial={{ height: 0 }} animate={{ height: 160 }} transition={{ delay: 1.0, duration: 0.8, ease: "easeOut" }} className="w-[2px] bg-critical-red/80 absolute -top-64 left-1/2 -translate-x-1/2 shadow-[0_0_8px_#FF003C]" />
-          <div className="relative p-1 border border-critical-red bg-black/90 backdrop-blur-md shadow-[0_0_20px_#FF003C] overflow-hidden group-hover:shadow-[0_0_40px_#FF003C] transition-shadow duration-300 z-10">
-             <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: 'repeating-linear-gradient(45deg, #FF003C 0, #FF003C 5px, transparent 5px, transparent 10px)' }} />
+          <motion.div initial={{ height: 0 }} animate={{ height: 160 }} transition={{ delay: 1.0, duration: 0.8, ease: "easeOut" }} className="w-[2px] bg-critical-red/80 absolute -top-64 left-1/2 -translate-x-1/2 shadow-[0_0_8px_#FF3B30]" />
+          <div className="relative p-1 border border-critical-red bg-black/90 backdrop-blur-md shadow-[0_0_20px_#FF3B30] overflow-hidden group-hover:shadow-[0_0_40px_#FF3B30] transition-shadow duration-300 z-10">
+             <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: 'repeating-linear-gradient(45deg, #FF3B30 0, #FF3B30 5px, transparent 5px, transparent 10px)' }} />
              <div className="relative w-16 h-16 border border-critical-red/50 flex items-center justify-center bg-black hover:bg-critical-red transition-colors duration-300 group-hover:text-black text-critical-red">
                  <motion.div animate={{ rotate: [0, -10, 10, 0] }} transition={{ repeat: Infinity, duration: 0.3, repeatDelay: 2 }} ><Bomb size={32} strokeWidth={2} /></motion.div>
              </div>

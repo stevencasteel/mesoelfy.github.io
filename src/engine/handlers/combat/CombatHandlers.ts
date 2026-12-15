@@ -16,6 +16,7 @@ import { PanelId } from '@/engine/config/PanelConfig';
 import { Tag } from '@/engine/ecs/types';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { HealthSystem } from '@/engine/systems/HealthSystem';
+import { ProgressionSystem } from '@/engine/systems/ProgressionSystem';
 
 export interface ProjectileCombatMeta {
   entity: Entity;
@@ -76,6 +77,11 @@ const BOSS_STUN_MASS_THRESHOLD = 10.0;
 const BOSS_CONTACT_DAMAGE = 4;
 /** Armor: caps any single hit on the Overlord (daemon orbs, purge/nova shots) so it can't be melted. */
 const BOSS_MAX_DAMAGE_PER_HIT = 4;
+/** Hostiles touching the i-frame shield are shoved off (no more queueing on the hull)... */
+const SHIELD_REPEL_SPEED = 16.0;
+const SHIELD_REPEL_STUN = 0.3;
+/** ...and suicide fodder detonates on it harmlessly. */
+const SHIELD_DETONATES = new Set<string>([EnemyTypes.KAMIKAZE, EnemyTypes.MITOSIS_SHARD]);
 
 const isBoss = (e: Entity): boolean =>
   e.getComponent<IdentityData>(ComponentType.Identity)?.variant === EnemyTypes.BOSS_OVERLORD;
@@ -164,10 +170,16 @@ export const handlePlayerCrash = (player: Entity, enemy: Entity, ctx: CombatCont
 
   // SIGNAL_LOST: a dead ship is a ghost cursor — enemies pass straight through it
   if (!HealthSystem.isPlayerAlive()) return;
-  if (isPlayerInvulnerable(player)) return;
 
   const pos = getPos(enemy);
   const pPos = getPos(player);
+
+  if (isPlayerInvulnerable(player)) {
+    // i-frames are a shield, not a ghost: contacts can't pile up on the hull and cash in the
+    // instant the window closes (that used to land a hit every ~1.05s on a parked ship)
+    if (!isBoss(enemy)) deflectOffShield(enemy, pos, pPos, ctx);
+    return;
+  }
 
   // The Overlord rams the player but is never destroyed (or "defeated") by body contact
   if (isBoss(enemy)) {
@@ -188,6 +200,40 @@ export const handlePlayerCrash = (player: Entity, enemy: Entity, ctx: CombatCont
   ctx.destroyEntity(enemy, undefined, sprayAngle);
   ctx.playSpatialAudio(damage >= 3 ? 'fx_impact_heavy' : 'fx_impact_light', pos ? pos.x : 0);
 };
+
+function deflectOffShield(
+  enemy: Entity,
+  pos: TransformData | undefined,
+  pPos: TransformData | undefined,
+  ctx: CombatContext
+) {
+  const variant = getId(enemy)?.variant;
+  if (variant && SHIELD_DETONATES.has(variant)) {
+    const angle = pos && pPos ? Math.atan2(pos.y - pPos.y, pos.x - pPos.x) : 0;
+    ctx.destroyEntity(enemy, undefined, angle);
+    ctx.playSpatialAudio('fx_impact_light', pos ? pos.x : 0);
+    return;
+  }
+
+  const ai = getAI(enemy);
+  if (ai && (ai.data.stunTimer ?? 0) > 0) return; // already bouncing off
+  const motion = getMotion(enemy);
+  if (!motion || !pos || !pPos) return;
+  let dx = pos.x - pPos.x;
+  let dy = pos.y - pPos.y;
+  let dist = Math.sqrt(dx * dx + dy * dy);
+  if (dist < 0.001) {
+    dx = 0;
+    dy = 1;
+    dist = 1;
+  }
+  motion.vx = (dx / dist) * SHIELD_REPEL_SPEED;
+  motion.vy = (dy / dist) * SHIELD_REPEL_SPEED;
+  // Hard stun (BehaviorSystem): AI paused, velocity damped, the unit tumbles away
+  if (ai) ai.data.stunTimer = SHIELD_REPEL_STUN;
+  const effect = getEffect(enemy);
+  if (effect) effect.shudder = 1.0;
+}
 
 export const handlePlayerHit = (player: Entity, bullet: Entity, ctx: CombatContext) => {
   const pId = getId(player);
@@ -267,8 +313,14 @@ export const handleEnemyHit = (enemy: Entity, bullet: Entity, ctx: CombatContext
   }
 
   if (hpEnemy) {
+    const before = hpEnemy.current;
     hpEnemy.current = Math.max(0, hpEnemy.current - dmgToEnemy);
     if (hpEnemy.current > 0) ctx.flashEntity(enemyEntityId);
+    // Climax reward: every HP chipped off the Overlord pays score and feeds the combo
+    // (not while its phase-transition shield is up - that damage is refunded by the boss logic)
+    if (enemyId?.variant === EnemyTypes.BOSS_OVERLORD && (hpEnemy.invincibilityTime ?? 0) <= 0) {
+      ProgressionSystem.onBossDamaged(before - hpEnemy.current);
+    }
   }
 
   const sprayAngle = bPos ? bPos.rotation + Math.PI : 0;

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, useCallback, memo } from 'react';
+import { useEffect, useRef, useState, useCallback, memo } from 'react';
 import { clsx } from 'clsx';
 import { motion } from 'framer-motion';
 import { Zap, Wind, Flame } from 'lucide-react';
@@ -20,10 +20,11 @@ interface HeaderCombatHUDProps {
 const OVERDRIVE_DURATION = 5.5;
 
 const getComboStyle = (combo: number) => {
+  // 10+: white-hot orange (pink/magenta is reserved for enemy bullets)
   if (combo >= 10) {
     return {
-      container: 'border-[#FF00AA]/80 bg-[#FF00AA]/15 text-[#FF66CC] shadow-[0_0_12px_rgba(255,0,170,0.45)]',
-      accent: 'text-[#FF00AA]',
+      container: 'border-[#FF8C00]/90 bg-[#FF8C00]/20 text-[#FFE2B8] shadow-[0_0_14px_rgba(255,140,0,0.55)]',
+      accent: 'text-[#FFB347]',
     };
   }
   if (combo >= 6) {
@@ -54,7 +55,6 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
   const dashStatusRef = useRef<HTMLSpanElement>(null);
   const dashPeakRef = useRef<number>(1);
   const overdriveBarRef = useRef<HTMLDivElement>(null);
-  const overdriveTimeRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const unsubCombo = GameStream.subscribe('COMBO', (val) => {
@@ -66,9 +66,6 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
       const clamped = Math.max(0, Math.min(100, val || 0));
       if (overdriveBarRef.current) {
         overdriveBarRef.current.style.width = `${clamped}%`;
-      }
-      if (overdriveTimeRef.current && GameStream.get('OVERDRIVE_ACTIVE') > 0) {
-        overdriveTimeRef.current.textContent = `${((clamped / 100) * OVERDRIVE_DURATION).toFixed(1)}s`;
       }
       const rounded = Math.floor(clamped);
       setOverdrivePct((prev) => (prev === rounded ? prev : rounded));
@@ -116,13 +113,6 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
       unsubDash();
     };
   }, []);
-
-  // Paint the live countdown as soon as the timer span mounts (stream ticks keep it exact after).
-  useLayoutEffect(() => {
-    if (!overdriveActive || !overdriveTimeRef.current) return;
-    const pct = Math.max(0, Math.min(100, GameStream.get('OVERDRIVE') || 0));
-    overdriveTimeRef.current.textContent = `${((pct / 100) * OVERDRIVE_DURATION).toFixed(1)}s`;
-  }, [overdriveActive]);
 
   const handleActivateOverdrive = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
     const charge = GameStream.get('OVERDRIVE');
@@ -298,9 +288,8 @@ export const HeaderCombatHUD = memo(({ isZenMode = false, borderColor = 'border-
                 : 'border-white/10 bg-black/60 text-gray-300'
           )}
         >
-          {overdriveActive ? (
-            <span ref={overdriveTimeRef} className="inline-block min-w-[30px] text-right text-white" />
-          ) : isOverdriveReady ? '[Q]' : `${overdrivePct}%`}
+          {/* The live countdown lives in ONE place: the stage band chip the overdrive title flies into */}
+          {overdriveActive ? 'LIVE' : isOverdriveReady ? '[Q]' : `${overdrivePct}%`}
         </span>
       </motion.button>
     </div>

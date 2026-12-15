@@ -11,9 +11,11 @@ export class RenderEffect extends Component {
     public spawnVelocity: number = 0.0, 
     public elasticity: number = 0.1,
     public pulseSpeed: number = 0,
-    public flashR: number = 4.0,
-    public flashG: number = 0.0,
-    public flashB: number = 0.2,
+    // Hit flash is WHITE-hot (a red flash lerped over blue / green bodies passed through magenta,
+    // which is reserved for enemy bullets)
+    public flashR: number = 3.2,
+    public flashG: number = 3.2,
+    public flashB: number = 3.2,
     public squashFactor: number = 0.0 // NEW: 0.0 (Normal) -> 1.0 (Fully Squashed)
   ) {
     super();
@@ -26,9 +28,9 @@ export class RenderEffect extends Component {
     this.spawnVelocity = 0.0;
     this.elasticity = data.elasticity ?? 0.1;
     this.pulseSpeed = data.pulseSpeed ?? 0;
-    this.flashR = data.flashR ?? 4.0;
-    this.flashG = data.flashG ?? 0.0;
-    this.flashB = data.flashB ?? 0.2;
+    this.flashR = data.flashR ?? 3.2;
+    this.flashG = data.flashG ?? 3.2;
+    this.flashB = data.flashB ?? 3.2;
     this.squashFactor = 0.0;
     return this;
   }

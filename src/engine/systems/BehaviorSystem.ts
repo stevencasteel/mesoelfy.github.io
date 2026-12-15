@@ -41,6 +41,7 @@ export class BehaviorSystem implements IGameSystem {
     this.aiContext = {
       delta: 0,
       time: 0,
+      mercy: 0,
       spawnProjectile: (x, y, vx, vy, damage, configId, ownerId) => {
         const finalConfig = (configId as ArchetypeID) || (damage ? WeaponIDs.DAEMON_ORB : WeaponIDs.ENEMY_HUNTER);
         const weaponDef = WEAPONS[finalConfig];
@@ -150,6 +151,7 @@ export class BehaviorSystem implements IGameSystem {
 
     this.aiContext.delta = delta;
     this.aiContext.time = time;
+    this.aiContext.mercy = HealthSystem.getThreatMercy();
     this.refreshCaches();
 
     const entities = this.registry.query(this.behaviorQuery);

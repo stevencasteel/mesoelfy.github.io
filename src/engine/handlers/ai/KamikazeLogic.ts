@@ -3,7 +3,8 @@ import { EnemyLogic, AIContext } from './types';
 import { Sequence, Parallel } from '@/engine/ai/behavior/composites';
 import { Succeeder } from '@/engine/ai/behavior/decorators';
 import { SpawnPhase } from '@/engine/ai/nodes/logic';
-import { SpinVisual, MoveToTarget } from '@/engine/ai/nodes/actions';
+import { SpinVisual } from '@/engine/ai/nodes/actions';
+import { BankingCharge } from '@/engine/ai/nodes/kamikazeNodes';
 
 const KAMIKAZE_TREE = new Sequence([
   new SpawnPhase(),
@@ -11,7 +12,8 @@ const KAMIKAZE_TREE = new Sequence([
     new Succeeder(
       new SpinVisual()
     ),
-    new MoveToTarget('moveSpeed')
+    // Turn-rate-limited homing: relentless, but a late sidestep makes it overshoot
+    new BankingCharge('moveSpeed', 'turnRate')
   ])
 ]);
 

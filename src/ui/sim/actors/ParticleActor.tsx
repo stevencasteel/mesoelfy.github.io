@@ -8,6 +8,7 @@ import {
   MAX_FLASH_RINGS,
   PARTICLE_SHAPE_SHARD,
   PARTICLE_SHAPE_EMBER,
+  PARTICLE_SHAPE_FLARE,
 } from '@/engine/systems/ParticleSystem';
 import { ParticleShape } from '@/engine/ecs/types';
 import { GLOW_BLENDING } from '@/engine/graphics/GlowBlending';
@@ -72,7 +73,8 @@ const RING_FRAG = /* glsl */ `
     } else if (style < 1.5) {
       // SHOCK: thick band with trailing inner gradient + white leading edge
       float inside = step(r, R);
-      float trail = smoothstep(R - band * 3.5, R, r) * inside * 0.5;
+      // keep it a ring: a light inner trail only (no full-screen colour wash)
+      float trail = smoothstep(R - band * 3.0, R, r) * inside * 0.28;
       alpha = (ring * 0.8 + trail + lead * 0.5) * fade;
       col = mix(vColor, vec3(1.0), clamp(lead * 0.75, 0.0, 1.0));
     } else {
@@ -80,7 +82,7 @@ const RING_FRAG = /* glsl */ `
       float R2 = R * 0.74;
       float ring2 = 1.0 - smoothstep(0.0, band * 0.7, abs(r - R2));
       float insideR = 1.0 - smoothstep(R * 0.92, R, r);
-      float flash = insideR * (1.0 - smoothstep(0.0, 0.32, p)) * 0.7;
+      float flash = insideR * (1.0 - smoothstep(0.0, 0.26, p)) * 0.5;
       float ang = atan(q.y, q.x);
       float spokes = pow(abs(cos(ang * 6.0 + p * 1.5)), 28.0) * insideR * smoothstep(R * 0.2, R * 0.9, r) * 0.55 * fade;
       alpha = (ring + ring2 * 0.6 + lead * 0.6) * fade + flash + spokes;
@@ -223,6 +225,15 @@ export const ParticleActor = () => {
         } else if (shape === PARTICLE_SHAPE_EMBER) {
             scaleX = baseSize * (0.3 + 0.7 * Math.sqrt(lifeScale));
             scaleY = scaleX;
+        } else if (shape === PARTICLE_SHAPE_FLARE) {
+            // Muzzle flare: oriented along its (tiny) velocity, pops big then shrinks fast
+            if (speedSq > 1e-6) {
+                const speed = Math.sqrt(speedSq);
+                cos = vx / speed;
+                sin = vy / speed;
+            }
+            scaleX = baseSize * (0.45 + 0.75 * lifeScale) * 1.6;
+            scaleY = baseSize * (0.45 + 0.75 * lifeScale);
         } else if (speedSq > 0.64) {
             // Velocity-aligned sparks: short neon streaks (deliberately shorter than player bolts)
             const speed = Math.sqrt(speedSq);

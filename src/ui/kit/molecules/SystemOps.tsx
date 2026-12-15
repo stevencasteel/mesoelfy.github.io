@@ -32,23 +32,23 @@ const OpButton = ({ isPanelDead, type, onHoverCost }: { isPanelDead: boolean, ty
   const Icon = isPurge ? Bomb : Wrench;
   
   const borderColor = canAfford 
-    ? (isPurge ? 'border-critical-red' : 'border-alert-yellow') 
+    ? (isPurge ? 'border-[#FF3B30]' : 'border-alert-yellow') 
     : 'border-white/10';
   
   const shadowClass = canAfford 
-    ? (isPurge ? "shadow-[0_0_20px_#FF003C] hover:shadow-[0_0_40px_#FF003C]" : "shadow-[0_0_20px_#eae747] hover:shadow-[0_0_40px_#eae747]")
+    ? (isPurge ? "shadow-[0_0_20px_#FF3B30] hover:shadow-[0_0_40px_#FF3B30]" : "shadow-[0_0_20px_#eae747] hover:shadow-[0_0_40px_#eae747]")
     : "shadow-none";
     
   const textInner = canAfford 
-    ? (isPurge ? 'text-critical-red' : 'text-alert-yellow')
+    ? (isPurge ? 'text-[#FF3B30]' : 'text-alert-yellow')
     : 'text-gray-300';
   
   const groupHoverBg = canAfford 
-    ? (isPurge ? 'group-hover/opbtn:bg-critical-red' : 'group-hover/opbtn:bg-alert-yellow') 
+    ? (isPurge ? 'group-hover/opbtn:bg-[#FF3B30]' : 'group-hover/opbtn:bg-alert-yellow') 
     : '';
     
   const groupHoverText = canAfford ? 'group-hover/opbtn:text-black' : '';
-  const stripeColor = canAfford ? (isPurge ? '#FF003C' : '#eae747') : 'transparent';
+  const stripeColor = canAfford ? (isPurge ? '#FF3B30' : '#eae747') : 'transparent';
 
   return (
     <button
@@ -82,7 +82,7 @@ const OpButton = ({ isPanelDead, type, onHoverCost }: { isPanelDead: boolean, ty
         
         <div className={clsx(
             "relative w-full h-full border flex flex-col items-center justify-center gap-1 bg-black transition-colors duration-300",
-            canAfford ? (isPurge ? "border-critical-red/50" : "border-alert-yellow/50") : "border-white/5",
+            canAfford ? (isPurge ? "border-[#FF3B30]/50" : "border-alert-yellow/50") : "border-white/5",
             textInner,
             groupHoverBg,
             groupHoverText

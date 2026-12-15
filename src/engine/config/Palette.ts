@@ -63,7 +63,7 @@ export const PALETTE = {
   // Aegis bulwark identity (replaces enemy cyan)
   COBALT: {
     PRIMARY: '#3D6BFF',
-    LIGHT: '#8FA8FF',
+    LIGHT: '#6E9BFF',
     DIM: '#1E3399'
   },
   // Hostile projectile language: hot white core + red / magenta rim
@@ -76,6 +76,33 @@ export const PALETTE = {
     PRIMARY: '#9DFF3D',
     LIGHT: '#D9FFB0'
   },
+  // ROUND 2 COLOR GRAMMAR — enemy archetype body hues. NONE of these sit in the
+  // pink / magenta / violet range (hue ~270-345 deg): that range belongs to enemy bullets only.
+  ENEMY: {
+    DRILLER: '#4F6BFF',   // electric blue-indigo
+    KAMIKAZE: '#FF3B30',  // red
+    HUNTER: '#FF8C00',    // orange
+    MITOSIS: '#FFE81A',   // toxic yellow
+    AEGIS: '#3D6BFF',     // cobalt
+    LEECH: '#FFB000',     // ember-amber (the hijacker wears the hijack colour)
+    SPLICER: '#00FF8C',   // spring green (lance silhouette, never a lime pickup ring)
+    BOSS: '#FF2B1F',      // crimson shell tint (obsidian armour + molten core in the shader)
+  },
+  // Telegraph / warning language, enforced by the beam renderer per phase
+  WARNING: {
+    DASH: '#FFE45C',      // 'locking'  thin dashed warning yellow-white
+    SOLID: '#FFF3A6',     // 'locked'   thin solid bright yellow-white
+    LETHAL: '#FF5A1F',    // 'firing'   red-orange falloff around a narrow white core
+    CORE: '#FFFFFF',
+  },
+  // Enemy bullets are the ONLY pink/magenta things on screen
+  BULLET: {
+    RIM: '#FF2D8A',
+    RIM_HOT: '#FF3BD4',
+  },
+  HIJACK: { AMBER: '#FFB000' },
+  OVERCLOCK: { GOLD: '#FFD700' },
+  DAMAGE: { RED: '#FF3B30' },
   MONO: {
     BLACK: '#050505',
     WHITE: '#FFFFFF',
@@ -102,5 +129,12 @@ export const COLOR_SETS = {
   RED:    [PALETTE.RED.CRITICAL, PALETTE.RED.LIGHT, PALETTE.RED.DIM],
   CYAN:   [PALETTE.CYAN.PRIMARY, PALETTE.CYAN.DIM, PALETTE.MONO.WHITE],
   COBALT: [PALETTE.COBALT.PRIMARY, PALETTE.COBALT.LIGHT, '#5C84FF', '#C9D5FF'],
-  WHITE:  [PALETTE.MONO.WHITE]
+  WHITE:  [PALETTE.MONO.WHITE],
+  // Round 2 archetype VFX sets (no pink / magenta / violet)
+  DRILLER: [PALETTE.ENEMY.DRILLER, '#7F95FF', '#2E46E0', '#C4CEFF'],
+  KAMIKAZE: [PALETTE.ENEMY.KAMIKAZE, '#FF6A3D', '#C81E12', '#FFC2A8'],
+  LEECH: [PALETTE.ENEMY.LEECH, '#FFD166', '#FF7A00', '#FFF1C2'],
+  SPLICER: [PALETTE.ENEMY.SPLICER, '#7DFFD0', '#00C27A', '#E0FFF4'],
+  BOSS: ['#FF2B1F', '#FF6A00', '#FFB347', '#FFF1C2', '#8A0A0A'],
+  WARNING: [PALETTE.WARNING.DASH, PALETTE.WARNING.SOLID, '#FFFFFF']
 };

@@ -11,7 +11,7 @@ export const VISUAL_CONFIG = {
   RENDER: {
     FLASH_DECAY: 6.0,
     SHUDDER_DECAY: 15.0,
-    FLASH_COLOR: { r: 4.0, g: 0.0, b: 0.2 }
+    FLASH_COLOR: { r: 3.2, g: 3.2, b: 3.2 }
   },
   DEFORMATION: {
     STRETCH_FACTOR: 0.005,

@@ -5,19 +5,21 @@ import { Float, MeshDistortMaterial } from '@react-three/drei';
 import { useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useGameStore } from '@/engine/state/game/useGameStore';
 import { useStore } from '@/engine/state/global/useStore';
 import { PALETTE } from '@/engine/config/Palette';
 import { useGameStream } from '@/ui/hooks/useGameStream';
 import { useDocumentHidden } from '@/ui/sim/hooks/useDocumentHidden';
+import { hpBand, HpBand, VITALS_COLORS } from '@/ui/kit/atoms/vitalsBands';
 
+// Crystal colour follows the same PLAYER_HP bands as the vitals ring + readout around it
+// (STABLE green / DAMAGED yellow / CRITICAL red), so the whole IDENTITY_CORE widget agrees.
 const COLORS = {
-  SAFE: new THREE.Color(PALETTE.GREEN.PRIMARY),
-  WARN: new THREE.Color(PALETTE.YELLOW.SOFT),
-  CRIT: new THREE.Color(PALETTE.RED.LIGHT), 
+  SAFE: new THREE.Color(VITALS_COLORS.STABLE),
+  WARN: new THREE.Color(VITALS_COLORS.DAMAGED),
+  CRIT: new THREE.Color(VITALS_COLORS.CRITICAL),
   EMISSIVE_SAFE: new THREE.Color(PALETTE.GREEN.DARK),
   EMISSIVE_WARN: new THREE.Color(PALETTE.YELLOW.DIM),
-  EMISSIVE_CRIT: new THREE.Color(PALETTE.RED.DIM), 
+  EMISSIVE_CRIT: new THREE.Color('#5a0f08'),
   // Healing Colors
   HEAL_BASE: new THREE.Color(PALETTE.YELLOW.GOLD),
   HEAL_EMISSIVE: new THREE.Color(PALETTE.YELLOW.ALERT),
@@ -25,8 +27,8 @@ const COLORS = {
   REVIVE_BASE: new THREE.Color('#8A7000'),
   REVIVE_EMISSIVE: new THREE.Color('#665200'),
   // Player down (SIGNAL_LOST): hot red so the reboot target reads at a glance
-  DEAD_BASE: new THREE.Color(PALETTE.RED.CRITICAL),
-  DEAD_EMISSIVE: new THREE.Color('#5a0014'),
+  DEAD_BASE: new THREE.Color(VITALS_COLORS.CRITICAL),
+  DEAD_EMISSIVE: new THREE.Color('#5a0f08'),
 };
 
 /** Instance type of drei's <MeshDistortMaterial> (the class itself is not exported). */
@@ -36,13 +38,26 @@ const SpinningGem = () => {
   const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<DistortMaterial | null>(null);
   
-  const integrity = useGameStore(state => state.systemIntegrity);
   const [interactionState, setInteractionState] = useState(0);
   const [isDead, setIsDead] = useState(false);
+  const hpRef = useRef(1);
+  const maxHpRef = useRef(1);
+  const bandRef = useRef<HpBand>('STABLE');
 
-  // Sync high-frequency state
+  const syncBand = () => {
+    const max = maxHpRef.current;
+    bandRef.current = hpBand(max > 0 ? Math.max(0, hpRef.current) / max : 1);
+  };
+
+  // Sync high-frequency state (HP band lives in a ref: no React re-render per tick)
   useGameStream('PLAYER_INTERACTION_STATE', setInteractionState);
+  useGameStream('PLAYER_MAX_HEALTH', (max) => {
+    maxHpRef.current = max;
+    syncBand();
+  });
   useGameStream('PLAYER_HEALTH', (hp) => {
+    hpRef.current = hp;
+    syncBand();
     const dead = hp <= 0;
     setIsDead((prev) => (prev === dead ? prev : dead));
   });
@@ -89,14 +104,15 @@ const SpinningGem = () => {
         distort = 0.55;
         shake = 0.04;
     } else {
-        // IDLE Logic
-        if (integrity < 30) {
+        // IDLE Logic: PLAYER_HP band
+        const band = bandRef.current;
+        if (band === 'CRITICAL') {
             targetColor = COLORS.CRIT;
             targetEmissive = COLORS.EMISSIVE_CRIT;
             speed = 0.08; 
             distort = 0.8;
             shake = 0.1;
-        } else if (integrity < 60) {
+        } else if (band === 'DAMAGED') {
             targetColor = COLORS.WARN;
             targetEmissive = COLORS.EMISSIVE_WARN;
             speed = 0.04;
@@ -166,7 +182,7 @@ export const MiniCrystalCanvas = () => {
       >
         <ambientLight intensity={0.5} />
         <pointLight position={[10, 10, 10]} intensity={1} color={PALETTE.GREEN.GLOW} />
-        <pointLight position={[-10, -10, -10]} intensity={0.5} color={PALETTE.PURPLE.PRIMARY} />
+        <pointLight position={[-10, -10, -10]} intensity={0.5} color={PALETTE.GREEN.DIM} />
         <SpinningGem />
       </Canvas>
     </div>

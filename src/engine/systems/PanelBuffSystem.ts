@@ -48,7 +48,7 @@ export const PANEL_BUFF_META: Record<PanelId, PanelBuffMeta> = {
     id: PanelId.ART,
     passiveTag: 'SPITTER+20%',
     overclockLabel: 'PIERCING 6S',
-    accentColor: '#FF66CC',
+    accentColor: '#FF9F45',
   },
   [PanelId.VIDEO]: {
     id: PanelId.VIDEO,
@@ -67,7 +67,11 @@ const ALL_PANELS: PanelId[] = [
 ];
 
 const OVERCLOCK_DURATION = 6.0;
-const OVERCLOCK_COOLDOWN = 8.0;
+/**
+ * Per-panel re-arm time, measured from activation (6s surge + 8s recharge). Long enough that one
+ * panel can't chain surges back to back, so each overclock reads as a distinct event in the feed.
+ */
+const OVERCLOCK_COOLDOWN = 14.0;
 const FULL_HEALTH_THRESHOLD = 96.0;
 
 const healthKey = (id: PanelId): StreamKey =>
@@ -218,13 +222,26 @@ export class PanelBuffSystem implements IGameSystem {
     this.activateOverclock(id);
   }
 
-  public reset(): void {
+  /**
+   * Ends every active overclock and forgets damage history. `keepCooldowns` preserves each panel's
+   * re-arm timer (arena restores repair panels; they don't recharge the overclock reactors).
+   */
+  public reset(keepCooldowns = false): void {
     this.overclockTimers.clear();
-    this.cooldownTimers.clear();
+    if (!keepCooldowns) this.cooldownTimers.clear();
     this.damagedPanels.clear();
     for (const id of ALL_PANELS) {
       GameStream.set(overclockKey(id), 0);
     }
+  }
+
+  /**
+   * Sector climax: sever every hijack (leeches fried, PANEL_PURGED per hijacked panel) and clear
+   * the damage history so the silent full repair that follows can't chain-trigger overclocks.
+   */
+  public purgeAllHijacks(): void {
+    for (const id of ALL_PANELS) this.purgeHijack(id);
+    this.damagedPanels.clear();
   }
 
   public teardown(): void {

@@ -58,11 +58,11 @@ const ArtCell = memo(({ item, isDestroyed, onClick }: { item: ArtItem | undefine
                         className={clsx(
                             "absolute inset-0 w-full h-full group/tile border flex items-center justify-center transition-colors bg-[#030706]",
                             isDestroyed
-                                ? "border-critical-red/20 cursor-default"
+                                ? "border-[#FF3B30]/20 cursor-default"
                                 : "border-primary-green-dim/30 hover:border-alert-yellow hover:shadow-[0_0_15px_rgba(234,231,71,0.28)] cursor-pointer"
                         )}
                     >
-                        <div className={clsx("absolute inset-0 transition-colors z-0", isDestroyed ? "bg-critical-red/5" : "bg-[#040B08] group-hover/tile:bg-primary-green/10")} />
+                        <div className={clsx("absolute inset-0 transition-colors z-0", isDestroyed ? "bg-[#FF3B30]/5" : "bg-[#040B08] group-hover/tile:bg-primary-green/10")} />
                         {/* The thumbnail stays mounted (just hidden) while the panel is breached, so it is
                             already fetched + decoded and reappears instantly on SYSTEM RESTORED. */}
                         <img
@@ -76,8 +76,13 @@ const ArtCell = memo(({ item, isDestroyed, onClick }: { item: ArtItem | undefine
                             /* Light cyber-glass scrim (clears on hover) */
                             <div className="absolute inset-0 z-[15] pointer-events-none bg-gradient-to-b from-[#020A07]/20 via-transparent to-[#020A07]/30 group-hover/tile:opacity-0 transition-opacity duration-300" />
                         )}
+                        {!isDestroyed && (
+                            /* Per-tile dark inner frame + vignette: bright portraits sit back behind the
+                               arena layer while the face/centre stays recognizable (eases off on hover). */
+                            <div aria-hidden="true" className="absolute inset-0 z-[16] pointer-events-none shadow-[inset_0_0_0_1px_rgba(0,0,0,0.9),inset_0_0_20px_6px_rgba(1,6,4,0.62)] group-hover/tile:opacity-30 transition-opacity duration-300" />
+                        )}
                         <div className="absolute top-0 left-0 z-20">
-                            <div className={clsx("text-[11px] font-tech font-bold leading-none px-1.5 py-1 border-b border-r border-transparent transition-colors", isDestroyed ? "bg-critical-red/25 text-[#FF4D6D] animate-pulse" : "bg-black/80 text-primary-green-light group-hover/tile:text-alert-yellow")}>
+                            <div className={clsx("text-[11px] font-tech font-bold leading-none px-1.5 py-1 border-b border-r border-transparent transition-colors", isDestroyed ? "bg-[#FF3B30]/25 text-[#FF5A4F] animate-pulse" : "bg-black/80 text-primary-green-light group-hover/tile:text-alert-yellow")}>
                                 {isDestroyed ? "ERR" : item.id}
                             </div>
                         </div>

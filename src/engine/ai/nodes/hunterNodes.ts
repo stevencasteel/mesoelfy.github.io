@@ -18,6 +18,9 @@ import * as THREE from 'three';
 const IDLE_SPIN_TARGET = -2.5;  // CW
 const CHARGE_SPIN_TARGET = 22.0; // CCW
 
+/** Max release error (rad) on a hunter's charged shot (~8 degrees). */
+const HUNTER_AIM_ERROR = 0.14;
+
 export class RoamPanelZone extends BTNode {
   tick(entity: Entity, context: AIContext): NodeState {
     const transform = entity.getComponent<TransformData>(ComponentType.Transform);
@@ -100,6 +103,17 @@ export class AimAndFire extends BTNode {
     const params = context.config.enemies[identity.variant as EnemyType]?.params || {};
     const totalDuration = params.aimDuration ?? 1.2;
     const projectileSpeed = params.projectileSpeed ?? 40.0;
+
+    // Mercy window after a hit lands: hold position, don't start a new charge (a charge already
+    // under way still completes and fires)
+    if (state.timers[AITimerID.AIM] === undefined && context.mercy > 0) {
+        visual.rotation += IDLE_SPIN_TARGET * context.delta;
+        if (motion) {
+            motion.vx *= 0.9;
+            motion.vy *= 0.9;
+        }
+        return NodeState.RUNNING;
+    }
 
     // PHASES:
     // 1. SQUISH (0.0 -> 0.4s) - Hunter contracts, no ball.
@@ -212,7 +226,10 @@ export class AimAndFire extends BTNode {
     
     if (state.timers[AITimerID.AIM]! <= 0) {
         state.timers[AITimerID.AIM] = undefined; 
-        
+
+        // Imperfect release: up to +/-HUNTER_AIM_ERROR rad off the lock, so a parked ship is
+        // grazed or missed some of the time instead of being sniped by every charged shot
+        transform.rotation += (Math.random() * 2 - 1) * HUNTER_AIM_ERROR;
         const dirX = Math.cos(transform.rotation);
         const dirY = Math.sin(transform.rotation);
         

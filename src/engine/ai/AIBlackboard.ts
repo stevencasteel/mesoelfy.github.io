@@ -31,4 +31,6 @@ export interface AIBlackboard {
   preventSplit?: boolean;
   stunTimer?: number;
   weavePhase?: number;
+  /** Current flight heading (rad) for turn-rate-limited pursuers (kamikaze). */
+  heading?: number;
 }

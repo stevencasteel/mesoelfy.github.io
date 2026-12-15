@@ -78,6 +78,17 @@ const P3_RING_SPEED = 4.8;
 const P3_ARM_INTERVAL = 0.32;
 const P3_ARM_SPEED = 6.2;
 
+// --- Entrance salvo: three concentric rings the moment the core goes live ---
+const ENTRANCE_RINGS = 3;
+const ENTRANCE_RING_GAP = 0.35;
+const ENTRANCE_RING_COUNT = 16;
+const ENTRANCE_SPEEDS = [6.4, 4.8, 3.4] as const;
+
+// Beam colors follow the shared warning language (renderer also enforces it by phase):
+// locking/locked = warning yellow-white, firing = red-orange falloff around a white core.
+const BEAM_WARN = '#FFE45C';
+const BEAM_FIRE = '#FF5A1F';
+
 // Damage (post-hit i-frames gate repeats; see HealthSystem)
 const ORB_DAMAGE = 2;
 const SOLID_ORB_DAMAGE = 3;
@@ -276,6 +287,11 @@ export const BossOverlordLogic: EnemyLogic = {
 
     if (prevApplied !== phase) {
       const isNaturalPhaseAdvance = (prevApplied === 1 && phase === 2) || (prevApplied === 2 && phase === 3);
+      if (prevApplied === undefined || prevApplied < 0) {
+        // First announcement == materialization: arm the entrance salvo
+        ts.entranceRings = ENTRANCE_RINGS;
+        ts.entranceTimer = 0;
+      }
       ts.appliedBossPhase = phase;
       state.data.bossPhase = phase;
       state.data.beamHitDone = false;
@@ -359,6 +375,23 @@ export const BossOverlordLogic: EnemyLogic = {
     const py = player ? player.y : 0;
 
     if (visual) visual.rotation += spinSpeed * tempo * ctx.delta;
+
+    // Entrance salvo (any phase): fast outer ring, then two slower, half-step offset rings so the
+    // arena fills with nested expanding circles right after the materialization shockwave.
+    const entranceLeft = ts.entranceRings ?? 0;
+    if (entranceLeft > 0) {
+      const et = (ts.entranceTimer ?? 0) - ctx.delta;
+      if (et <= 0) {
+        const k = ENTRANCE_RINGS - entranceLeft;
+        fireRing(entity, transform, ctx, ENTRANCE_RING_COUNT, k * (Math.PI / ENTRANCE_RING_COUNT), ENTRANCE_SPEEDS[k]);
+        ts.entranceRings = entranceLeft - 1;
+        ts.entranceTimer = ENTRANCE_RING_GAP;
+        ctx.emitEvent(GameEvents.TRAUMA_ADDED, { amount: 0.3 });
+        if (effect) effect.flash = 1.0;
+      } else {
+        ts.entranceTimer = et;
+      }
+    }
 
     // =========================================================================
     // PHASE I — slow rotating rings + aimed 5-shot fans
@@ -497,8 +530,8 @@ export const BossOverlordLogic: EnemyLogic = {
           const timer = (state.timers[AITimerID.LOCK] ?? P2_TWIN_LOCKING) - ctx.delta;
           state.timers[AITimerID.LOCK] = timer;
           const flicker = 0.55 + 0.35 * Math.abs(Math.sin(ctx.time * 38));
-          pushBeam(transform.x, transform.y, curA - P2_TWIN_SPREAD, 0.3, PALETTE.MAGENTA.PRIMARY, flicker, 'locking');
-          pushBeam(transform.x, transform.y, curA + P2_TWIN_SPREAD, 0.3, PALETTE.MAGENTA.PRIMARY, flicker, 'locking');
+          pushBeam(transform.x, transform.y, curA - P2_TWIN_SPREAD, 0.3, BEAM_WARN, flicker, 'locking');
+          pushBeam(transform.x, transform.y, curA + P2_TWIN_SPREAD, 0.3, BEAM_WARN, flicker, 'locking');
           if (timer <= 0) {
             state.current = AI_STATE.LOCKED;
             state.timers[AITimerID.LOCK] = P2_TWIN_LOCKED;
@@ -510,8 +543,8 @@ export const BossOverlordLogic: EnemyLogic = {
         if (state.current === AI_STATE.LOCKED) {
           const timer = (state.timers[AITimerID.LOCK] ?? P2_TWIN_LOCKED) - ctx.delta;
           state.timers[AITimerID.LOCK] = timer;
-          pushBeam(transform.x, transform.y, baseAngle - P2_TWIN_SPREAD, 0.45, PALETTE.MAGENTA.LIGHT, 0.96, 'locked');
-          pushBeam(transform.x, transform.y, baseAngle + P2_TWIN_SPREAD, 0.45, PALETTE.MAGENTA.LIGHT, 0.96, 'locked');
+          pushBeam(transform.x, transform.y, baseAngle - P2_TWIN_SPREAD, 0.45, BEAM_WARN, 0.96, 'locked');
+          pushBeam(transform.x, transform.y, baseAngle + P2_TWIN_SPREAD, 0.45, BEAM_WARN, 0.96, 'locked');
           if (timer <= 0) {
             state.current = AI_STATE.FIRE_BEAM;
             state.timers[AITimerID.BEAM] = P2_TWIN_FIRE;
@@ -533,8 +566,8 @@ export const BossOverlordLogic: EnemyLogic = {
         const timer = (state.timers[AITimerID.BEAM] ?? P2_TWIN_FIRE) - ctx.delta;
         state.timers[AITimerID.BEAM] = timer;
         const w = 1.35 * (0.65 + Math.max(0.4, timer / P2_TWIN_FIRE) * 0.35);
-        pushBeam(transform.x, transform.y, baseAngle - P2_TWIN_SPREAD, w, PALETTE.MAGENTA.PRIMARY, 1.0, 'firing');
-        pushBeam(transform.x, transform.y, baseAngle + P2_TWIN_SPREAD, w, PALETTE.MAGENTA.PRIMARY, 1.0, 'firing');
+        pushBeam(transform.x, transform.y, baseAngle - P2_TWIN_SPREAD, w, BEAM_FIRE, 1.0, 'firing');
+        pushBeam(transform.x, transform.y, baseAngle + P2_TWIN_SPREAD, w, BEAM_FIRE, 1.0, 'firing');
         if (timer <= 0) {
           state.current = AI_STATE.ACTIVE;
           state.timers[AITimerID.BOSS_ATTACK] = 1.0;
@@ -645,13 +678,11 @@ export const BossOverlordLogic: EnemyLogic = {
     if (stage === P3_STAGE_LOCKING) {
       const flicker = 0.45 + 0.4 * Math.abs(Math.sin(ctx.time * 42));
       for (let k = 0; k < 4; k++) {
-        pushBeam(transform.x, transform.y, crossAngle + k * HALF_PI, 0.28,
-          k % 2 === 0 ? PALETTE.MAGENTA.LIGHT : PALETTE.RED.LIGHT, flicker, 'locking');
+        pushBeam(transform.x, transform.y, crossAngle + k * HALF_PI, 0.28, BEAM_WARN, flicker, 'locking');
       }
     } else if (stage === P3_STAGE_LOCKED) {
       for (let k = 0; k < 4; k++) {
-        pushBeam(transform.x, transform.y, crossAngle + k * HALF_PI, 0.45,
-          k % 2 === 0 ? PALETTE.MAGENTA.LIGHT : PALETTE.RED.LIGHT, 0.96, 'locked');
+        pushBeam(transform.x, transform.y, crossAngle + k * HALF_PI, 0.45, BEAM_WARN, 0.96, 'locked');
       }
     } else if (stage === P3_STAGE_FIRING) {
       const firstTick = (ts.p3Hit ?? 0) === 0;
@@ -666,8 +697,7 @@ export const BossOverlordLogic: EnemyLogic = {
         const ang = crossAngle + k * HALF_PI;
         applyBeamDamage(transform.x, transform.y, ang, P3_BEAM_HALF_WIDTH, BEAM_PLAYER_DAMAGE,
           firstTick ? BEAM_PANEL_DAMAGE : 0, ctx);
-        pushBeam(transform.x, transform.y, ang, w,
-          k % 2 === 0 ? PALETTE.RED.CRITICAL : PALETTE.MAGENTA.PRIMARY, 1.0, 'firing');
+        pushBeam(transform.x, transform.y, ang, w, BEAM_FIRE, 1.0, 'firing');
       }
     }
   },

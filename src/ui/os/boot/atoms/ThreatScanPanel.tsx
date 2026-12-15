@@ -4,24 +4,28 @@ import { BootPanelFrame } from './BootPanelFrame';
 
 const PHASE_STYLE: Record<ThreatPhase, { label: string; text: string; dot: string; hex: string }> = {
   scan: { label: 'SCANNING', text: 'text-alert-yellow', dot: 'bg-alert-yellow', hex: '#eae747' },
-  hostile: { label: 'HOSTILE', text: 'text-critical-red', dot: 'bg-critical-red', hex: '#FF003C' },
-  bypass: { label: 'SPOOFED', text: 'text-latent-purple-light', dot: 'bg-latent-purple-light', hex: '#BC86BA' },
+  hostile: { label: 'HOSTILE', text: 'text-[#FF3B30]', dot: 'bg-[#FF3B30]', hex: '#FF3B30' },
+  bypass: { label: 'SPOOFED', text: 'text-[#FFB000]', dot: 'bg-[#FFB000]', hex: '#FFB000' },
   clear: { label: 'NEUTRALIZED', text: 'text-primary-green-light', dot: 'bg-primary-green-light', hex: '#78F654' },
 };
 
 const TRACE_BY_PHASE: Record<ThreatPhase, number> = { scan: 0.34, hostile: 0.88, bypass: 0.52, clear: 0.06 };
 
-export const ThreatScanPanel = ({ step, accent }: { step: number; accent: string }) => {
-  const phase = threatPhaseForStep(step);
+export const ThreatScanPanel = ({ step, completed, accent }: { step: number; completed: number; accent: string }) => {
+  const phase = threatPhaseForStep(step, completed);
   const style = PHASE_STYLE[phase];
   const trace = TRACE_BY_PHASE[phase];
-  const hostileCount = phase === 'clear' ? 0 : THREAT_NODES.length;
+  const total = THREAT_NODES.length;
 
   return (
     <BootPanelFrame
       title="THREAT_SCAN"
       accent={accent}
-      right={<span className={style.text}>{hostileCount} {phase === 'clear' ? 'ACTIVE' : 'CONTACTS'}</span>}
+      right={
+        <span className={style.text}>
+          {phase === 'clear' ? `0 ACTIVE // ${total}/${total} CLEARED` : `${total} CONTACTS`}
+        </span>
+      }
       className="h-[262px]"
       bodyClassName="flex gap-4 px-3.5 py-3"
       delay={0.12}

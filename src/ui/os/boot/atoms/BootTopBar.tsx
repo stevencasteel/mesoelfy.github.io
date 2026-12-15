@@ -21,12 +21,15 @@ const BootClock = () => {
 
 interface BootTopBarProps {
   step: number;
+  /** Lines fully typed — the phase counter only advances once a phase has actually printed. */
+  completed: number;
+  total: number;
   accent: string;
   compact?: boolean;
   onSkip: () => void;
 }
 
-export const BootTopBar = ({ step, accent, compact = false, onSkip }: BootTopBarProps) => (
+export const BootTopBar = ({ step, completed, total, accent, compact = false, onSkip }: BootTopBarProps) => (
   <div className="absolute top-0 left-0 right-0 h-[52px] flex items-center justify-between px-10 border-b" style={{ borderColor: `${accent}33`, background: 'linear-gradient(to bottom, rgba(0,0,0,0.92), rgba(0,0,0,0.55))', transition: 'border-color 0.4s ease' }}>
     <div className="flex items-center gap-3.5">
       <span
@@ -51,9 +54,11 @@ export const BootTopBar = ({ step, accent, compact = false, onSkip }: BootTopBar
     {!compact && (
       <div className="flex items-center gap-2.5 font-tech text-[12px] tracking-[0.2em] text-gray-300">
         <span className="w-2 h-2 rotate-45" style={{ background: accent, boxShadow: `0 0 8px ${accent}`, transition: 'background-color 0.4s ease' }} />
-        <span>BOOT_PHASE {step + 1}/7</span>
+        <span className="tabular-nums">BOOT_PHASE {Math.min(completed, total)}/{total}</span>
         <span className="text-gray-600">//</span>
-        <span className="font-bold" style={{ color: accent, transition: 'color 0.4s ease' }}>{PHASE_LABELS[step] ?? 'READY'}</span>
+        <span className="font-bold" style={{ color: accent, transition: 'color 0.4s ease' }}>
+          {completed >= total ? 'READY' : PHASE_LABELS[step] ?? 'BOOTING'}
+        </span>
       </div>
     )}
 

@@ -108,7 +108,8 @@ export class InteractionSystem implements IInteractionSystem {
                             this.audio.playSound('loop_reboot', pan);
                         }
                         
-                        const color = panelState.isDestroyed ? PALETTE.PURPLE.PRIMARY : PALETTE.PINK.PRIMARY;
+                        // Repair language: green heal / white-cyan reboot (pink belongs to enemy bullets)
+                        const color = panelState.isDestroyed ? '#E8FFFF' : '#78F654';
                         this.spawnRepairParticles(cursor, color);
                     }
                 }

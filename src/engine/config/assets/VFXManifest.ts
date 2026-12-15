@@ -24,6 +24,13 @@ export interface VFXRecipe {
   embers?: [number, number]; // slow, long-lived flickering debris dots (GW density)
   glow?: number; // big soft additive glow dots at the origin (brief bloom)
   ring?: VFXRingSpec; // brief expanding flash ring
+  flare?: VFXFlareSpec; // one bright 4-point star flare aligned with the recipe direction (muzzle flash)
+}
+
+export interface VFXFlareSpec {
+  size: number;
+  life: number;
+  color: string;
 }
 
 /**
@@ -61,30 +68,30 @@ const PRISMATIC_COLORS = [
     '#FFFF00', '#BFFF00', '#80FF00', '#40FF00', // Yellow -> Green
     '#00FF00', '#00FF40', '#00FF80', '#00FFBF', // Green -> Cyan
     '#00FFFF', '#00BFFF', '#0080FF', '#0040FF', // Cyan -> Blue
-    '#0000FF', '#4000FF', '#8000FF', '#BF00FF', // Blue -> Purple
-    '#FF00FF', '#FF00BF', '#FF0080', '#FF0040', // Magenta -> Red
-    '#FFFFFF' // Sparkle
+    '#0000FF', '#2040FF', // Blue (violet / magenta are reserved for enemy bullets)
+    '#FFFFFF', '#FFFFFF' // Sparkle
 ];
 
 // Reserved player identity accents (white-cyan core + #00F0FF halo)
 const PLAYER_FX = ['#E8FFFF', '#00F0FF', '#7DF9FF'];
 
 export const VFX_MANIFEST: Record<string, VFXRecipe> = {
-  // Driller (Electric Violet)
-  'EXPLOSION_PURPLE':     createExplosion(COLOR_SETS.PURPLE, false, [44, 60], [10, 30]),
-  'EXPLOSION_PURPLE_DIR': createExplosion(COLOR_SETS.PURPLE, true,  [44, 60], [10, 30]),
+  // Driller (electric blue-indigo; key name kept for the fast-bus FX codes)
+  'EXPLOSION_PURPLE':     createExplosion(COLOR_SETS.DRILLER, false, [44, 60], [10, 30]),
+  'EXPLOSION_PURPLE_DIR': createExplosion(COLOR_SETS.DRILLER, true,  [44, 60], [10, 30]),
 
   // Hunter (Scorching Amber-Orange)
   'EXPLOSION_YELLOW':     createExplosion(COLOR_SETS.ORANGE, false, [48, 64], [12, 32]),
   'EXPLOSION_YELLOW_DIR': createExplosion(COLOR_SETS.ORANGE, true,  [48, 64], [12, 32]),
 
-  // Kamikaze / Leech / Boss (Crimson)
-  'EXPLOSION_RED':        createExplosion(COLOR_SETS.RED, false, [52, 70], [14, 36], 3.0),
-  'EXPLOSION_RED_DIR':    createExplosion(COLOR_SETS.RED, true,  [52, 70], [14, 36], 3.0),
+  // Kamikaze / Boss (red / crimson, no pink tints)
+  'EXPLOSION_RED':        createExplosion(COLOR_SETS.KAMIKAZE, false, [52, 70], [14, 36], 3.0),
+  'EXPLOSION_RED_DIR':    createExplosion(COLOR_SETS.KAMIKAZE, true,  [52, 70], [14, 36], 3.0),
 
   // Gauntlet Elites (Aegis is cobalt — cyan is reserved for the player)
   'EXPLOSION_CYAN':       createExplosion(COLOR_SETS.COBALT, false, [60, 78], [13, 34], 3.6),
-  'EXPLOSION_MAGENTA':    createExplosion(COLOR_SETS.MAGENTA, false, [56, 72], [13, 34], 3.4),
+  // Splicer (spring green; key name kept for the fast-bus FX codes)
+  'EXPLOSION_MAGENTA':    createExplosion(COLOR_SETS.SPLICER, false, [56, 72], [13, 34], 3.4),
   'EXPLOSION_CHARTREUSE': createExplosion(COLOR_SETS.CHARTREUSE, false, [46, 62], [11, 30], 3.0),
 
   // White-hot central flash paired with every kill (neutral white, no player cyan)
@@ -102,12 +109,14 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
   'MUZZLE_FLASH': {
       pattern: 'DIRECTIONAL',
       colors: PLAYER_FX,
-      count: [5, 8],
-      speed: [14, 28],
-      life: [0.06, 0.14],
+      count: [6, 9],
+      speed: [14, 30],
+      life: [0.07, 0.16],
       spread: 0.9,
-      size: [0.55, 1.1],
-      shape: 1
+      size: [0.6, 1.2],
+      shape: 1,
+      flare: { size: 1.35, life: 0.1, color: '#E8FFFF' },
+      ring: { radius: 0.75, life: 0.12, thickness: 0.24, style: 0, color: '#00F0FF' }
   },
   'MUZZLE_FLASH_OVERDRIVE': {
       pattern: 'DIRECTIONAL',
@@ -117,7 +126,9 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
       life: [0.08, 0.17],
       spread: 1.05,
       size: [0.65, 1.3],
-      shape: 1
+      shape: 1,
+      flare: { size: 1.7, life: 0.11, color: '#FFF6C8' },
+      ring: { radius: 0.95, life: 0.13, thickness: 0.24, style: 0, color: '#FFD700' }
   },
 
   // Phase Dash directional cyan neon streak burst (player identity)
@@ -133,14 +144,14 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
   },
 
   // Bullet impacts: tiny, short-lived chips (clearly not player bolts)
-  'IMPACT_WHITE': { pattern: 'RADIAL', colors: ['#FFFFFF', '#FFE9F2'], count: [4, 7], speed: [6, 14], life: [0.08, 0.16], size: [0.4, 0.7], shape: 3 },
-  'IMPACT_RED':   { pattern: 'RADIAL', colors: [...COLOR_SETS.RED, '#FFD0DA'], count: [10, 16], speed: [10, 22], life: [0.18, 0.36], size: [0.6, 1.1], shape: 1, ring: { radius: 1.4, life: 0.2, thickness: 0.14, color: '#FF2D55' } },
+  'IMPACT_WHITE': { pattern: 'RADIAL', colors: ['#FFFFFF', '#FFF4E0'], count: [4, 7], speed: [6, 14], life: [0.08, 0.16], size: [0.4, 0.7], shape: 3 },
+  'IMPACT_RED':   { pattern: 'RADIAL', colors: [...COLOR_SETS.KAMIKAZE], count: [10, 16], speed: [10, 22], life: [0.18, 0.36], size: [0.6, 1.1], shape: 1, ring: { radius: 1.4, life: 0.2, thickness: 0.14, color: '#FF3B30' } },
   'CLASH_YELLOW': { pattern: 'RADIAL', colors: [...COLOR_SETS.ORANGE, '#FFF1C2'], count: [10, 16], speed: [10, 24], life: [0.16, 0.32], size: [0.6, 1.1], shape: 1, ring: { radius: 1.2, life: 0.18, thickness: 0.14, color: '#FFB000' } },
 
   // Boss armour hit: hot sparks spraying off the rim towards the shooter + tiny flash ring
   'BOSS_HIT_SPARKS': {
       pattern: 'DIRECTIONAL',
-      colors: ['#FFFFFF', '#FF6AD5', '#FF2D55', '#FFB347'],
+      colors: ['#FFFFFF', '#FFD166', '#FF5A1F', '#FFB347'],
       count: [12, 18],
       speed: [14, 32],
       life: [0.16, 0.36],
@@ -153,7 +164,7 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
 
   'DRILL_SPARKS':  {
       pattern: 'DIRECTIONAL',
-      colors: [...COLOR_SETS.PURPLE],
+      colors: [...COLOR_SETS.DRILLER],
       count: [5, 9],
       speed: [12, 18],
       life: [0.12, 0.24],
@@ -175,7 +186,7 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
     shape: 1
   },
 
-  'REBOOT_HEAL': { pattern: 'RADIAL', colors: [...COLOR_SETS.PINK, PALETTE.MONO.WHITE], count: [14, 22], speed: [5, 14], life: [0.4, 0.85], size: [0.8, 1.4], shape: 1 },
+  'REBOOT_HEAL': { pattern: 'RADIAL', colors: [PALETTE.GREEN.PRIMARY, PALETTE.GREEN.GLOW, PALETTE.PICKUP.PRIMARY, PALETTE.MONO.WHITE], count: [14, 22], speed: [5, 14], life: [0.4, 0.85], size: [0.8, 1.4], shape: 1 },
 
   'DASH_BURST': {
       pattern: 'RADIAL',

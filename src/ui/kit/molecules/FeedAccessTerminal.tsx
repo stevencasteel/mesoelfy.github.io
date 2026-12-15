@@ -7,7 +7,8 @@ import { PanelId } from '@/engine/config/PanelConfig';
 import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
 
-type LogTone = 'green' | 'cyan' | 'amber' | 'crimson';
+/** gold = overclock/overdrive/boss phase, hijack = amber #FFB000 (same as hijacked panels), crimson = red. */
+type LogTone = 'green' | 'cyan' | 'amber' | 'hijack' | 'crimson';
 
 interface TacticalLogEntry {
   id: number;
@@ -34,9 +35,13 @@ const TONE_CLASSES: Record<LogTone, { tag: string; msg: string }> = {
     tag: 'text-[#FFD700]',
     msg: 'text-[#FFF3C4]',
   },
+  hijack: {
+    tag: 'text-[#FFB000]',
+    msg: 'text-[#FFE7B8]',
+  },
   crimson: {
-    tag: 'text-[#FF4D6D]',
-    msg: 'text-[#FFDCE4]',
+    tag: 'text-[#FF5A4F]',
+    msg: 'text-[#FFE0DC]',
   },
 };
 
@@ -59,15 +64,26 @@ const INITIAL_LOGS: TacticalLogEntry[] = [
 ];
 
 /**
- * Pure reducer for the rolling feed. Identical lines are never shown twice: a repeat of the
- * latest line bumps its ×N counter, and a repeat of an older visible line is pulled down to
- * the bottom (with its counter bumped) instead of being printed again.
+ * Tags whose lines are rapid-fire, countable actions (a ×N burst counter is meaningful).
+ * Everything else is a state announcement (stage entered, panel hijacked/overclocked, boss phase):
+ * re-announcing the same state is not a second event, so it refreshes the line instead of
+ * printing a misleading "×2".
+ */
+const COUNTED_TAGS = new Set(['[THR]']);
+
+/**
+ * Pure reducer for the rolling feed. Identical lines are never shown twice: a repeat is pulled
+ * down to the bottom with a fresh timestamp; only countable actions bump a ×N counter.
  */
 const appendLogEntry = (prev: TacticalLogEntry[], entry: TacticalLogEntry, maxLines = MAX_LOG_LINES): TacticalLogEntry[] => {
   const idx = prev.findIndex((e) => e.tag === entry.tag && e.message === entry.message);
   if (idx === -1) return [...prev.slice(-(maxLines - 1)), entry];
   const existing = prev[idx];
-  const merged: TacticalLogEntry = { ...existing, time: entry.time, count: existing.count + 1 };
+  const merged: TacticalLogEntry = {
+    ...existing,
+    time: entry.time,
+    count: COUNTED_TAGS.has(entry.tag) ? existing.count + 1 : existing.count,
+  };
   if (idx === prev.length - 1) return [...prev.slice(0, -1), merged];
   return [...prev.slice(0, idx), ...prev.slice(idx + 1), merged];
 };
@@ -120,13 +136,16 @@ export const FeedAccessTerminal = () => {
         pushEntry('[BOS]', phaseLabel, 'amber');
       }),
       GameEventBus.subscribe(GameEvents.PANEL_HIJACKED, (p) => {
-        pushEntry('[WRN]', `${p.id.toUpperCase()} HIJACKED // DRAIN`, 'crimson');
+        pushEntry('[WRN]', `${p.id.toUpperCase()} HIJACKED // DRAIN`, 'hijack');
       }),
       GameEventBus.subscribe(GameEvents.PANEL_OVERCLOCKED, (p) => {
         pushEntry('[OVC]', `${p.id.toUpperCase()} // ${p.buffLabel}`, 'amber');
       }),
-      GameEventBus.subscribe(GameEvents.OVERDRIVE_ACTIVATED, (p) => {
-        pushEntry('[OVR]', `OVERDRIVE ENGAGED // ${p.duration}S`, 'amber');
+      GameEventBus.subscribe(GameEvents.SECTOR_CLIMAX, (p) => {
+        pushEntry('[SYS]', (p.label || 'SECTOR CLIMAX // HULL & PANELS RESTORED').toUpperCase(), 'green');
+      }),
+      GameEventBus.subscribe(GameEvents.OVERDRIVE_ACTIVATED, () => {
+        pushEntry('[OVR]', 'OVERDRIVE ENGAGED // HYPER-CYCLE', 'amber');
       }),
       GameEventBus.subscribe(GameEvents.PLAYER_DASH, (p) => {
         const suffix = p.clearedBullets > 0 ? `+${p.clearedBullets} CLR` : 'PHASE_SHIFT';

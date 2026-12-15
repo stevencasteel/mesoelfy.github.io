@@ -3,21 +3,34 @@
 import React, { useEffect, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { GameStream } from '@/engine/state/GameStream';
+import {
+  OD_TARGET_ATTR,
+  OD_TITLE_HOLD_END,
+  OD_TITLE_LAND,
+  OD_TITLE_SLAM_IN,
+  overdriveElapsed,
+  overdriveRemaining,
+} from '@/ui/config/OverdriveTimeline';
 
-/** Mirrors PlayerAbilitySystem: while active, OVERDRIVE % == remaining / 5.5s. */
-const OVERDRIVE_DURATION_S = 5.5;
 const HEADER_TOTAL_H = 78; // header row + docked stage band
 const FOOTER_H = 32;
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeOutQuad = (t: number) => 1 - (1 - t) * (1 - t);
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 /**
- * OVERDRIVE spectacle. Every transient (shockwave rings, bloom flash, wordmark) is driven by
- * *simulation* time derived from the engine's draining OVERDRIVE meter, so it is pause-aware,
- * frame-rate independent and always in sync with the gameplay surge. All writes go straight to
- * the DOM from the GameStream subscription (no React re-renders per tick).
+ * OVERDRIVE spectacle.
+ *
+ * - The OVERDRIVE title slams over the arena for ~300ms, then shrinks and flies into the stage
+ *   band's countdown chip (the single overdrive readout), so the arena centre is clear again.
+ * - The sustained energy tint lives on the screen EDGES only (vignette, rails, brackets); the
+ *   arena centre is never colour-graded, so the player ship always reads as itself.
+ *
+ * Every transient is driven by *simulation* time derived from the engine's draining OVERDRIVE
+ * meter (pause-aware, frame-rate independent). All writes go straight to the DOM from the
+ * GameStream subscription — no React re-renders per tick.
  */
 export const OverdriveOverlay: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
@@ -25,11 +38,12 @@ export const OverdriveOverlay: React.FC = () => {
 
   const rootRef = useRef<HTMLDivElement>(null);
   const tintRef = useRef<HTMLDivElement>(null);
-  const flashRef = useRef<HTMLDivElement>(null);
-  const glowRef = useRef<HTMLDivElement>(null);
+  const edgeFlashRef = useRef<HTMLDivElement>(null);
   const ring1Ref = useRef<HTMLDivElement>(null);
   const ring2Ref = useRef<HTMLDivElement>(null);
+  const titleLayerRef = useRef<HTMLDivElement>(null);
   const wordRef = useRef<HTMLDivElement>(null);
+  const subRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     reducedRef.current = !!prefersReducedMotion;
@@ -37,6 +51,8 @@ export const OverdriveOverlay: React.FC = () => {
 
   useEffect(() => {
     let active = false;
+    // Flight target, measured once per activation (layout read only when the flight starts)
+    let flight: { dx: number; dy: number; scale: number } | null = null;
 
     const sizeRings = () => {
       const w = window.innerWidth;
@@ -51,59 +67,119 @@ export const OverdriveOverlay: React.FC = () => {
       }
     };
 
+    /** Returns the flight; only caches it once the band chip is actually laid out. */
+    const measureFlight = (): { dx: number; dy: number; scale: number } => {
+      const word = wordRef.current;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const wordW = word ? Math.max(1, word.offsetWidth) : 800;
+      const target = document.querySelector<HTMLElement>(`[${OD_TARGET_ATTR}]`);
+      const rect = target ? target.getBoundingClientRect() : null;
+      if (rect && rect.width > 0 && rect.height > 0) {
+        flight = {
+          dx: rect.left + rect.width / 2 - w / 2,
+          dy: rect.top + rect.height / 2 - h / 2,
+          scale: Math.max(0.06, Math.min(0.4, (rect.width * 0.9) / wordW)),
+        };
+        return flight;
+      }
+      // Chip not laid out yet: aim at its usual spot (right end of the stage band), retry next tick
+      return { dx: w / 2 - 90, dy: HEADER_TOTAL_H - 15 - h / 2, scale: Math.max(0.06, 120 / wordW) };
+    };
+
     const paint = (pct: number) => {
       const root = rootRef.current;
-      if (!root) return;
+      const titleLayer = titleLayerRef.current;
+      if (!root || !titleLayer) return;
       if (!active) {
         root.style.display = 'none';
+        titleLayer.style.display = 'none';
+        flight = null;
         return;
       }
       root.style.display = 'block';
 
-      const remaining = (clamp01((pct || 0) / 100)) * OVERDRIVE_DURATION_S;
-      const e = Math.max(0, OVERDRIVE_DURATION_S - remaining); // sim seconds since activation
+      const remaining = overdriveRemaining(pct);
+      const e = overdriveElapsed(pct); // sim seconds since activation
       const reduced = reducedRef.current;
 
-      // Sustained arena tint ramps in over 0.25s and fades in the last 0.4s
+      // Sustained EDGE tint ramps in over 0.25s and fades in the last 0.4s
       const tintIn = clamp01(e / 0.25);
       const tintOut = clamp01(remaining / 0.4);
       if (tintRef.current) tintRef.current.style.opacity = String(tintIn * tintOut);
 
-      // Bright bloom flash (0 -> 0.5s) + warm afterglow (0 -> 2.2s)
-      if (flashRef.current) flashRef.current.style.opacity = String((reduced ? 0.35 : 0.95) * (1 - clamp01(e / 0.5)));
-      if (glowRef.current) glowRef.current.style.opacity = String(0.75 * (1 - clamp01(e / 2.2)));
+      // Activation slam: bright edge flash (centre stays clear), gone by 0.45s
+      if (edgeFlashRef.current) {
+        const k = 1 - clamp01(e / 0.45);
+        edgeFlashRef.current.style.opacity = String((reduced ? 0.35 : 0.9) * k * k);
+      }
 
       // Shockwave ring 1: white-gold, 0 -> 1.6s
       if (ring1Ref.current) {
         const t = clamp01(e / 1.6);
         const s = 0.03 + 0.97 * easeOutCubic(t);
         ring1Ref.current.style.transform = `scale(${s.toFixed(4)})`;
-        ring1Ref.current.style.opacity = reduced || t >= 1 ? '0' : String(Math.pow(1 - t, 0.85));
+        ring1Ref.current.style.opacity = reduced || t >= 1 ? '0' : String(0.9 * Math.pow(1 - t, 0.85));
       }
       // Shockwave ring 2: cyan, trails by 0.25s, 2.3s long
       if (ring2Ref.current) {
         const t = clamp01((e - 0.25) / 2.3);
         const s = 0.03 + 0.97 * easeOutQuad(t);
         ring2Ref.current.style.transform = `scale(${s.toFixed(4)})`;
-        ring2Ref.current.style.opacity = reduced || t <= 0 || t >= 1 ? '0' : String(0.9 * (1 - t));
+        ring2Ref.current.style.opacity = reduced || t <= 0 || t >= 1 ? '0' : String(0.75 * (1 - t));
       }
 
-      // Wordmark: punch in (0 -> 0.2s), hold, fade 0.9s -> 2.0s
-      if (wordRef.current) {
-        const fadeIn = clamp01(e / 0.2);
-        const fadeOut = 1 - clamp01((e - 0.9) / 1.1);
-        const scale = reduced ? 1 : 0.82 + 0.26 * easeOutCubic(clamp01(e / 2.0));
-        wordRef.current.style.opacity = String(fadeIn * fadeOut);
-        wordRef.current.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(4)})`;
+      // Title: slam (0 -> 0.1s), hold (-> 0.3s), shrink + fly into the band chip (-> 0.62s)
+      const word = wordRef.current;
+      if (!word) return;
+      if (e >= OD_TITLE_LAND) {
+        titleLayer.style.display = 'none';
+        return;
+      }
+      titleLayer.style.display = 'block';
+
+      if (subRef.current) {
+        subRef.current.style.opacity = String(1 - clamp01((e - OD_TITLE_HOLD_END + 0.06) / 0.08));
+      }
+
+      if (reduced) {
+        const fadeIn = clamp01(e / OD_TITLE_SLAM_IN);
+        const fadeOut = 1 - clamp01((e - OD_TITLE_HOLD_END) / (OD_TITLE_LAND - OD_TITLE_HOLD_END));
+        word.style.opacity = String(fadeIn * fadeOut);
+        word.style.transform = 'translate(-50%, -50%)';
+        return;
+      }
+
+      if (e < OD_TITLE_SLAM_IN) {
+        const k = clamp01(e / OD_TITLE_SLAM_IN);
+        const s = 1.55 - 0.55 * easeOutCubic(k);
+        word.style.opacity = String(Math.min(1, k * 1.6));
+        word.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
+      } else if (e < OD_TITLE_HOLD_END) {
+        const k = clamp01((e - OD_TITLE_SLAM_IN) / (OD_TITLE_HOLD_END - OD_TITLE_SLAM_IN));
+        word.style.opacity = '1';
+        word.style.transform = `translate(-50%, -50%) scale(${(1 - 0.04 * k).toFixed(4)})`;
+      } else {
+        const f = flight ?? measureFlight();
+        const t = clamp01((e - OD_TITLE_HOLD_END) / (OD_TITLE_LAND - OD_TITLE_HOLD_END));
+        const p = easeInOutCubic(t);
+        const s = 0.96 + (f.scale - 0.96) * p;
+        word.style.opacity = String(1 - clamp01((t - 0.72) / 0.28));
+        word.style.transform = `translate(calc(-50% + ${(f.dx * p).toFixed(1)}px), calc(-50% + ${(f.dy * p).toFixed(1)}px)) scale(${s.toFixed(4)})`;
       }
     };
 
     sizeRings();
-    const onResize = () => sizeRings();
+    const onResize = () => {
+      sizeRings();
+      flight = null;
+    };
     window.addEventListener('resize', onResize);
 
     const u1 = GameStream.subscribe('OVERDRIVE_ACTIVE', (v) => {
-      active = v > 0;
+      const next = v > 0;
+      if (next !== active) flight = null;
+      active = next;
       paint(GameStream.get('OVERDRIVE'));
     });
     const u2 = GameStream.subscribe('OVERDRIVE', (v) => {
@@ -118,146 +194,145 @@ export const OverdriveOverlay: React.FC = () => {
   }, []);
 
   return (
-    <div
-      ref={rootRef}
-      className="fixed inset-0 z-[65] pointer-events-none select-none overflow-hidden"
-      style={{ display: 'none' }}
-      aria-hidden="true"
-      data-testid="overdrive-overlay"
-    >
-      {/* Sustained energy tint: gold/cyan vignette with pulsing edges */}
-      <div ref={tintRef} className="absolute inset-0" style={{ opacity: 0 }}>
+    <>
+      <div
+        ref={rootRef}
+        className="fixed inset-0 z-[65] pointer-events-none select-none overflow-hidden"
+        style={{ display: 'none' }}
+        aria-hidden="true"
+        data-testid="overdrive-overlay"
+      >
+        {/* Sustained energy tint — EDGES ONLY. The arena centre is left un-graded. */}
+        <div ref={tintRef} className="absolute inset-0" style={{ opacity: 0 }}>
+          <div
+            className="absolute inset-0 meso-overdrive-edge"
+            style={{
+              background:
+                'radial-gradient(ellipse 88% 84% at 50% 52%, transparent 0%, transparent 62%, rgba(0,240,255,0.07) 80%, rgba(255,215,0,0.3) 100%)',
+              boxShadow:
+                'inset 0 0 56px rgba(255,215,0,0.4), inset 0 0 120px rgba(0,240,255,0.14), inset 0 0 6px rgba(255,240,170,0.95)',
+            }}
+          />
+          {/* Energy rails along the arena edges */}
+          <div className="absolute inset-0 meso-overdrive-edge">
+            <div
+              className="absolute inset-x-0 h-[3px]"
+              style={{
+                top: HEADER_TOTAL_H,
+                background:
+                  'linear-gradient(90deg, rgba(255,215,0,0.95) 0%, rgba(0,240,255,0.9) 30%, #FFF6C2 50%, rgba(0,240,255,0.9) 70%, rgba(255,215,0,0.95) 100%)',
+                boxShadow: '0 0 14px rgba(0,240,255,0.8), 0 0 26px rgba(255,215,0,0.5)',
+              }}
+            />
+            <div
+              className="absolute inset-x-0 h-[3px]"
+              style={{
+                bottom: FOOTER_H,
+                background: 'linear-gradient(90deg, rgba(0,240,255,0.95) 0%, #FFF6C2 50%, rgba(0,240,255,0.95) 100%)',
+                boxShadow: '0 0 14px rgba(255,215,0,0.75), 0 0 26px rgba(0,240,255,0.5)',
+              }}
+            />
+            <div
+              className="absolute left-0 w-[5px]"
+              style={{
+                top: HEADER_TOTAL_H,
+                bottom: FOOTER_H,
+                background: 'linear-gradient(180deg, #FFD700 0%, #00F0FF 35%, #FFF6C2 50%, #00F0FF 65%, #FFD700 100%)',
+                boxShadow: '0 0 20px rgba(0,240,255,0.85), 0 0 34px rgba(255,215,0,0.45)',
+              }}
+            />
+            <div
+              className="absolute right-0 w-[5px]"
+              style={{
+                top: HEADER_TOTAL_H,
+                bottom: FOOTER_H,
+                background: 'linear-gradient(180deg, #FFD700 0%, #00F0FF 35%, #FFF6C2 50%, #00F0FF 65%, #FFD700 100%)',
+                boxShadow: '0 0 20px rgba(0,240,255,0.85), 0 0 34px rgba(255,215,0,0.45)',
+              }}
+            />
+          </div>
+          {/* Corner brackets */}
+          {(
+            [
+              { pos: { top: HEADER_TOTAL_H + 10, left: 12 }, cls: 'border-t-[3px] border-l-[3px]' },
+              { pos: { top: HEADER_TOTAL_H + 10, right: 12 }, cls: 'border-t-[3px] border-r-[3px]' },
+              { pos: { bottom: FOOTER_H + 10, left: 12 }, cls: 'border-b-[3px] border-l-[3px]' },
+              { pos: { bottom: FOOTER_H + 10, right: 12 }, cls: 'border-b-[3px] border-r-[3px]' },
+            ] as const
+          ).map(({ pos, cls }, i) => (
+            <div
+              key={`odc-${i}`}
+              className={`absolute w-10 h-10 border-[#FFD700] ${cls}`}
+              style={{ ...pos, filter: 'drop-shadow(0 0 8px rgba(0,240,255,0.95))' }}
+            />
+          ))}
+        </div>
+
+        {/* Activation slam: edge-weighted flash (hollow centre) */}
         <div
-          className="absolute inset-0 meso-overdrive-edge"
+          ref={edgeFlashRef}
+          className="absolute inset-0"
           style={{
+            opacity: 0,
             background:
-              'radial-gradient(ellipse 80% 76% at 50% 52%, rgba(255,215,0,0.035) 0%, transparent 46%, rgba(0,240,255,0.16) 74%, rgba(255,215,0,0.42) 100%)',
-            boxShadow:
-              'inset 0 0 110px rgba(255,215,0,0.42), inset 0 0 200px rgba(0,240,255,0.26), inset 0 0 8px rgba(255,240,170,0.95)',
+              'radial-gradient(ellipse 80% 76% at 50% 52%, transparent 0%, transparent 46%, rgba(255,236,150,0.22) 68%, rgba(255,250,220,0.75) 100%)',
           }}
         />
-        {/* Energy rails along the arena edges */}
-        <div className="absolute inset-0 meso-overdrive-edge">
-          <div
-            className="absolute inset-x-0 h-[3px]"
-            style={{
-              top: HEADER_TOTAL_H,
-              background:
-                'linear-gradient(90deg, rgba(255,215,0,0.95) 0%, rgba(0,240,255,0.9) 30%, #FFF6C2 50%, rgba(0,240,255,0.9) 70%, rgba(255,215,0,0.95) 100%)',
-              boxShadow: '0 0 16px rgba(0,240,255,0.85), 0 0 32px rgba(255,215,0,0.6)',
-            }}
-          />
-          <div
-            className="absolute inset-x-0 h-[3px]"
-            style={{
-              bottom: FOOTER_H,
-              background: 'linear-gradient(90deg, rgba(0,240,255,0.95) 0%, #FFF6C2 50%, rgba(0,240,255,0.95) 100%)',
-              boxShadow: '0 0 16px rgba(255,215,0,0.8), 0 0 32px rgba(0,240,255,0.6)',
-            }}
-          />
-          <div
-            className="absolute left-0 w-[5px]"
-            style={{
-              top: HEADER_TOTAL_H,
-              bottom: FOOTER_H,
-              background: 'linear-gradient(180deg, #FFD700 0%, #00F0FF 35%, #FFF6C2 50%, #00F0FF 65%, #FFD700 100%)',
-              boxShadow: '0 0 22px rgba(0,240,255,0.9), 0 0 40px rgba(255,215,0,0.5)',
-            }}
-          />
-          <div
-            className="absolute right-0 w-[5px]"
-            style={{
-              top: HEADER_TOTAL_H,
-              bottom: FOOTER_H,
-              background: 'linear-gradient(180deg, #FFD700 0%, #00F0FF 35%, #FFF6C2 50%, #00F0FF 65%, #FFD700 100%)',
-              boxShadow: '0 0 22px rgba(0,240,255,0.9), 0 0 40px rgba(255,215,0,0.5)',
-            }}
-          />
-        </div>
-        {/* Corner brackets */}
-        {(
-          [
-            { pos: { top: HEADER_TOTAL_H + 10, left: 12 }, cls: 'border-t-[3px] border-l-[3px]' },
-            { pos: { top: HEADER_TOTAL_H + 10, right: 12 }, cls: 'border-t-[3px] border-r-[3px]' },
-            { pos: { bottom: FOOTER_H + 10, left: 12 }, cls: 'border-b-[3px] border-l-[3px]' },
-            { pos: { bottom: FOOTER_H + 10, right: 12 }, cls: 'border-b-[3px] border-r-[3px]' },
-          ] as const
-        ).map(({ pos, cls }, i) => (
-          <div
-            key={`odc-${i}`}
-            className={`absolute w-10 h-10 border-[#FFD700] ${cls}`}
-            style={{ ...pos, filter: 'drop-shadow(0 0 8px rgba(0,240,255,0.95))' }}
-          />
-        ))}
-      </div>
 
-      {/* Warm afterglow wash */}
-      <div
-        ref={glowRef}
-        className="absolute inset-0"
-        style={{
-          opacity: 0,
-          background:
-            'radial-gradient(circle at 50% 50%, rgba(255,236,150,0.32) 0%, rgba(255,215,0,0.16) 35%, rgba(0,240,255,0.08) 65%, transparent 85%)',
-        }}
-      />
-
-      {/* Shockwave rings (scaled from screen centre) */}
-      <div
-        ref={ring1Ref}
-        className="absolute rounded-full will-change-transform"
-        style={{
-          opacity: 0,
-          transform: 'scale(0.03)',
-          background:
-            'radial-gradient(circle closest-side, transparent 0%, transparent 84%, rgba(255,215,0,0.0) 85.5%, rgba(255,226,110,0.55) 88%, rgba(255,255,240,0.98) 90.5%, rgba(0,240,255,0.65) 92.5%, rgba(0,240,255,0.0) 96%, transparent 100%)',
-        }}
-      />
-      <div
-        ref={ring2Ref}
-        className="absolute rounded-full will-change-transform"
-        style={{
-          opacity: 0,
-          transform: 'scale(0.03)',
-          background:
-            'radial-gradient(circle closest-side, transparent 0%, transparent 88%, rgba(0,240,255,0.0) 89%, rgba(0,240,255,0.7) 92%, rgba(220,255,255,0.95) 93.5%, rgba(255,215,0,0.5) 95%, transparent 98%)',
-        }}
-      />
-
-      {/* Bloom flash */}
-      <div
-        ref={flashRef}
-        className="absolute inset-0"
-        style={{
-          opacity: 0,
-          background:
-            'radial-gradient(circle at 50% 50%, rgba(255,255,245,0.95) 0%, rgba(255,236,150,0.7) 16%, rgba(255,215,0,0.38) 34%, rgba(0,240,255,0.16) 58%, transparent 80%)',
-        }}
-      />
-
-      {/* Wordmark */}
-      <div
-        ref={wordRef}
-        className="absolute left-1/2 top-1/2 flex flex-col items-center gap-2 whitespace-nowrap"
-        style={{ opacity: 0, transform: 'translate(-50%, -50%) scale(0.82)' }}
-      >
-        <span
-          className="font-header font-black italic text-[88px] leading-none tracking-[0.14em] text-[#FFF6C2]"
+        {/* Shockwave rings (scaled from screen centre; thin, so they pass over the player) */}
+        <div
+          ref={ring1Ref}
+          className="absolute rounded-full will-change-transform"
           style={{
-            textShadow:
-              '0 0 18px rgba(255,215,0,0.95), 0 0 46px rgba(255,180,0,0.7), 4px 0 rgba(0,240,255,0.7), -4px 0 rgba(255,215,0,0.6), 0 2px 3px #000',
+            opacity: 0,
+            transform: 'scale(0.03)',
+            background:
+              'radial-gradient(circle closest-side, transparent 0%, transparent 86%, rgba(255,215,0,0.0) 87.5%, rgba(255,226,110,0.5) 89.5%, rgba(255,255,240,0.95) 91%, rgba(0,240,255,0.6) 92.5%, rgba(0,240,255,0.0) 95%, transparent 100%)',
           }}
-        >
-          OVERDRIVE
-        </span>
-        <span
-          className="px-3 py-1 bg-black/80 border border-[#FFD700] font-tech font-bold text-[15px] tracking-[0.32em] text-[#00F0FF]"
-          style={{ boxShadow: '0 0 18px rgba(255,215,0,0.6)' }}
-        >
-          HYPER-CYCLE ENGAGED // {OVERDRIVE_DURATION_S.toFixed(1)}S
-        </span>
+        />
+        <div
+          ref={ring2Ref}
+          className="absolute rounded-full will-change-transform"
+          style={{
+            opacity: 0,
+            transform: 'scale(0.03)',
+            background:
+              'radial-gradient(circle closest-side, transparent 0%, transparent 89%, rgba(0,240,255,0.0) 90%, rgba(0,240,255,0.65) 92%, rgba(220,255,255,0.9) 93.2%, rgba(255,215,0,0.45) 94.5%, transparent 97%)',
+          }}
+        />
       </div>
-    </div>
+
+      {/* Title layer sits above the OS header so the wordmark can visibly land in the stage band */}
+      <div
+        ref={titleLayerRef}
+        className="fixed inset-0 z-[90] pointer-events-none select-none overflow-hidden"
+        style={{ display: 'none' }}
+        aria-hidden="true"
+      >
+        <div
+          ref={wordRef}
+          className="absolute left-1/2 top-1/2 whitespace-nowrap origin-center will-change-transform"
+          style={{ opacity: 0, transform: 'translate(-50%, -50%) scale(1.55)' }}
+        >
+          <span
+            className="block font-header font-black italic text-[88px] leading-none tracking-[0.14em] text-[#FFF6C2]"
+            style={{
+              textShadow:
+                '0 0 16px rgba(255,215,0,0.9), 0 0 36px rgba(255,180,0,0.55), 4px 0 rgba(0,240,255,0.65), -4px 0 rgba(255,215,0,0.55), 0 2px 3px #000',
+            }}
+          >
+            OVERDRIVE
+          </span>
+          <span
+            ref={subRef}
+            className="absolute left-1/2 top-full mt-2 -translate-x-1/2 px-3 py-1 bg-black/85 border border-[#FFD700] font-tech font-bold text-[15px] tracking-[0.32em] text-[#00F0FF]"
+            style={{ boxShadow: '0 0 16px rgba(255,215,0,0.55)' }}
+          >
+            HYPER-CYCLE ENGAGED
+          </span>
+        </div>
+      </div>
+    </>
   );
 };
 

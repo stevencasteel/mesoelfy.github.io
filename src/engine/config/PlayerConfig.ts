@@ -8,7 +8,9 @@ export const PLAYER_CONFIG = {
   // HP restored by a reboot (fraction of max).
   reviveHealthFraction: 0.4,
   fireRate: 0.15, 
-  bulletSpeed: 45,
+  // Spitter bolt speed. Slow enough that a stream of 3-5 bolts is in flight toward the target
+  // (a readable "always firing" line), fast enough to still feel like a railgun.
+  bulletSpeed: 34,
   bulletRadius: 0.2,
   bulletLife: 1.5,
   

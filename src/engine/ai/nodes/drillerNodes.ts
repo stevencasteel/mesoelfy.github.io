@@ -12,7 +12,63 @@ import { AIStateData } from '@/engine/ecs/components/AIStateData';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { AITimerID } from '@/engine/ai/AITimerID';
 import { getNearestPointOnRect } from '@/engine/math/GeometryUtils';
-import { EnemyType } from '@/engine/config/Identifiers';
+import { EnemyType, EnemyTypes } from '@/engine/config/Identifiers';
+import { WorldRect } from '@/engine/math/ViewportHelper';
+
+/** Minimum distance between two drill heads on the same panel. */
+const ATTACH_SPACING = 1.05;
+/** Keep drill heads off the very corners. */
+const EDGE_INSET = 0.35;
+const MAX_SLIDE_STEPS = 6;
+
+const isTooClose = (
+  self: Entity,
+  panelId: string,
+  x: number,
+  y: number,
+  context: AIContext
+): boolean => {
+  const all = context.getAllEnemies();
+  for (let i = 0; i < all.length; i++) {
+    const other = all[i];
+    if (other === self || !other.active) continue;
+    if (other.getComponent<IdentityData>(ComponentType.Identity)?.variant !== EnemyTypes.DRILLER) continue;
+    const dt = other.getComponent<AIStateData>(ComponentType.State)?.data.drillTarget;
+    if (!dt || dt.panelId !== panelId) continue;
+    const dx = dt.x - x;
+    const dy = dt.y - y;
+    if (dx * dx + dy * dy < ATTACH_SPACING * ATTACH_SPACING) return true;
+  }
+  return false;
+};
+
+/**
+ * Picks the drill head position: the nearest edge point, slid along that edge (alternating
+ * +/- one spacing step at a time) until it is clear of every other driller's head on the panel.
+ * Runs once per attach, never per frame.
+ */
+const resolveAttachPoint = (
+  self: Entity,
+  panelId: string,
+  rect: WorldRect,
+  edge: { x: number; y: number; angle: number },
+  context: AIContext
+): { x: number; y: number } => {
+  const vertical = Math.abs(Math.cos(edge.angle)) > 0.5; // left/right edge => slide along y
+  const lo = vertical ? rect.bottom + EDGE_INSET : rect.left + EDGE_INSET;
+  const hi = vertical ? rect.top - EDGE_INSET : rect.right - EDGE_INSET;
+  const base = Math.max(lo, Math.min(hi, vertical ? edge.y : edge.x));
+
+  for (let step = 0; step <= MAX_SLIDE_STEPS * 2; step++) {
+    const k = step === 0 ? 0 : (step % 2 === 1 ? 1 : -1) * Math.ceil(step / 2);
+    const along = base + k * ATTACH_SPACING;
+    if (along < lo || along > hi) continue;
+    const x = vertical ? edge.x : along;
+    const y = vertical ? along : edge.y;
+    if (!isTooClose(self, panelId, x, y, context)) return { x, y };
+  }
+  return { x: vertical ? edge.x : base, y: vertical ? base : edge.y };
+};
 
 export class DrillAttack extends BTNode {
   private readonly DETACH_THRESHOLD = 0.8;
@@ -43,8 +99,9 @@ export class DrillAttack extends BTNode {
         return NodeState.FAILURE;
     }
     if (!state.data.drillTarget || state.data.drillTarget.panelId !== target.id) {
-        const { x, y, angle } = getNearestPointOnRect(transform.x, transform.y, rect);
-        state.data.drillTarget = { x, y, angle: angle + Math.PI, panelId: target.id };
+        const edge = getNearestPointOnRect(transform.x, transform.y, rect);
+        const spot = resolveAttachPoint(entity, target.id, rect, edge, context);
+        state.data.drillTarget = { x: spot.x, y: spot.y, angle: edge.angle + Math.PI, panelId: target.id };
     }
     const currentEdge = getNearestPointOnRect(state.data.drillTarget.x, state.data.drillTarget.y, rect);
     const driftSq = (currentEdge.x - state.data.drillTarget.x)**2 + (currentEdge.y - state.data.drillTarget.y)**2;

@@ -16,13 +16,16 @@ interface InstancedActorProps {
   baseColor?: string;
   z?: number;
   renderOrder?: number;
+  /** Optional dark ground-layer outline drawn behind the bodies (shares the instance matrices). */
+  outlineMaterial?: THREE.Material;
 }
 
 export const InstancedActor = ({ 
     geometry, material, maxCount, 
-    renderKey, renderOrder = 0
+    renderKey, renderOrder = 0, outlineMaterial
 }: InstancedActorProps) => {
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  const outlineRef = useRef<THREE.InstancedMesh>(null);
 
   // Clone geometry so attaching per-actor instanced attributes never mutates shared AssetService geometry
   const localGeometry = useMemo(() => {
@@ -44,7 +47,11 @@ export const InstancedActor = ({
     if (meshRef.current && !meshRef.current.instanceColor) {
       meshRef.current.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(maxCount * 3), 3);
     }
-  }, [maxCount, localGeometry]);
+    // The outline shell reuses the body's instance matrices (one upload, two draws)
+    if (meshRef.current && outlineRef.current) {
+      outlineRef.current.instanceMatrix = meshRef.current.instanceMatrix;
+    }
+  }, [maxCount, localGeometry, outlineMaterial]);
 
   useFrame(() => {
     if (!meshRef.current || !renderKey) return;
@@ -55,6 +62,7 @@ export const InstancedActor = ({
 
     if (count === 0) {
         meshRef.current.count = 0;
+        if (outlineRef.current) outlineRef.current.count = 0;
         return;
     }
 
@@ -125,6 +133,7 @@ export const InstancedActor = ({
 
     // Flag WebGL to upload only the active slice of each instanced attribute
     meshRef.current.count = count;
+    if (outlineRef.current) outlineRef.current.count = count;
 
     meshRef.current.instanceMatrix.clearUpdateRanges();
     meshRef.current.instanceMatrix.addUpdateRange(0, count * 16);
@@ -142,11 +151,21 @@ export const InstancedActor = ({
   });
 
   return (
-    <instancedMesh 
-      ref={meshRef} 
-      args={[localGeometry, material, maxCount]} 
-      frustumCulled={false}
-      renderOrder={renderOrder}
-    />
+    <>
+      <instancedMesh 
+        ref={meshRef} 
+        args={[localGeometry, material, maxCount]} 
+        frustumCulled={false}
+        renderOrder={renderOrder}
+      />
+      {outlineMaterial && (
+        <instancedMesh
+          ref={outlineRef}
+          args={[localGeometry, outlineMaterial, maxCount]}
+          frustumCulled={false}
+          renderOrder={renderOrder + 1}
+        />
+      )}
+    </>
   );
 };

@@ -10,6 +10,7 @@ import { MaterialFactory } from '@/engine/graphics/MaterialFactory';
 import { Query } from '@/engine/ecs/Query';
 import { MATERIAL_IDS } from '@/engine/config/AssetKeys';
 import { GameStream } from '@/engine/state/GameStream';
+import { WorldFX } from '@/engine/graphics/WorldFX';
 import * as THREE from 'three';
 
 const axisY = new THREE.Vector3(0, 1, 0); 
@@ -55,6 +56,7 @@ export class RenderSystem implements IGameSystem {
     MaterialFactory.updateUniforms(time);
     this.updateBossPhaseVisuals(delta);
     RenderBuffer.reset();
+    WorldFX.beginFrame();
 
     // Use cached query
     const entities = this.registry.query(this.renderQuery);
@@ -148,7 +150,13 @@ export class RenderSystem implements IGameSystem {
       buf[idx + RenderOffset.SPAWN_PROGRESS] = effect ? effect.spawnProgress : 1.0;
 
       group.count++;
+
+      // Publish the boss pose for world reactions (floor gravity well, beam emitter clearance)
+      if (model.materialId === MATERIAL_IDS.BOSS_CORE) {
+        WorldFX.setBoss(vx, vy, Math.max(sX, sY));
+      }
     }
+    WorldFX.endFrame();
   }
 
   /**
@@ -168,6 +176,7 @@ export class RenderSystem implements IGameSystem {
 
   teardown(): void {
     RenderBuffer.reset();
+    WorldFX.reset();
     this.bossPhase3 = 0;
   }
 }

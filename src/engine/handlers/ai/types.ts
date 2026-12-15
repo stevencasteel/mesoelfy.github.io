@@ -12,9 +12,18 @@ export interface PanelRectInfo extends WorldRect {
   isDestroyed?: boolean;
 }
 
+/** Distance hostile chasers hold from the ship while the mercy window is open. */
+export const THREAT_STANDOFF_RADIUS = 4.8;
+
 export interface AIContext {
   delta: number;
   time: number;
+  /**
+   * Seconds left in the post-hit mercy window (0 = closed). While it is open, chasers peel off
+   * and circle the ship at THREAT_STANDOFF_RADIUS and ranged attackers don't START new attacks
+   * (shots already in flight / charging still land). The Overlord ignores it.
+   */
+  mercy: number;
   
   spawnProjectile: (
       x: number, y: number, 

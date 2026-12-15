@@ -24,7 +24,7 @@ const HazardStrip = ({ direction, isSecondary, isActive, index }: { direction: 1
   return (
     <div className={clsx("flex relative overflow-visible w-full select-none transition-opacity duration-500", isSecondary ? "opacity-10" : "opacity-20")} style={{ transform: `translateX(${staggerOffset}%)` }}>
       <motion.div
-        className={clsx("flex whitespace-nowrap font-header font-black text-4xl md:text-6xl tracking-widest uppercase transition-colors duration-300 ease-out", isActive ? "text-latent-purple" : "text-critical-red")}
+        className={clsx("flex whitespace-nowrap font-header font-black text-4xl md:text-6xl tracking-widest uppercase transition-colors duration-300 ease-out", isActive ? "text-[#00F0FF]" : "text-critical-red")}
         style={{ x: useTransform(x, v => `${v}%`) }}
       >
         <span className="shrink-0 px-4">{FULL_TEXT}</span>
@@ -60,29 +60,29 @@ export const BreachOverlay = ({ progress, isVideo, showInteractive, isRepairing 
           <div className={clsx("relative z-20 flex flex-col items-center justify-center gap-1 cursor-crosshair group", isCompactHeight ? "mb-0" : "mb-[25%]")}>
               <div className="relative h-20 flex items-center justify-center">
                   <div className={clsx("absolute inset-0 flex items-center justify-center transition-opacity duration-300", isActive ? "opacity-0" : "group-hover:opacity-0")}>
-                      <motion.div animate={{ y: [0, -10, 0] }} transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }} className="text-critical-red drop-shadow-[0_0_15px_#FF003C]">
+                      <motion.div animate={{ y: [0, -10, 0] }} transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }} className="text-critical-red drop-shadow-[0_0_15px_#FF3B30]">
                           <AlertTriangle size={64} strokeWidth={1.5} />
                       </motion.div>
                   </div>
                   <div className={clsx("absolute inset-0 flex items-center justify-center -translate-y-8 transition-opacity duration-200", isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100")}>
-                      <motion.div animate={{ scale: [1, 1.2, 1], filter: ["brightness(1)", "brightness(1.5)", "brightness(1)"] }} transition={{ duration: 0.2, repeat: Infinity, ease: "easeInOut" }} className="text-latent-purple drop-shadow-[0_0_25px_#E0B0FF]">
+                      <motion.div animate={{ scale: [1, 1.2, 1], filter: ["brightness(1)", "brightness(1.5)", "brightness(1)"] }} transition={{ duration: 0.2, repeat: Infinity, ease: "easeInOut" }} className="text-[#00F0FF] drop-shadow-[0_0_25px_#BFFBFF]">
                           <ChevronUp size={80} strokeWidth={4} />
                       </motion.div>
                   </div>
               </div>
               {showStatusBar && (
                   <div className="flex flex-col items-center text-center gap-2">
-                      <div className={clsx("px-4 py-1.5 bg-black/80 border transition-colors duration-300", isActive ? "border-latent-purple/70" : "border-critical-red/70")}>
-                          <span className={clsx("text-base font-header font-black tracking-[0.2em] transition-colors duration-200 meso-hud-text-shadow", isActive ? "text-[#E0B0FF]" : "text-critical-red group-hover:text-latent-purple")}>
+                      <div className={clsx("px-4 py-1.5 bg-black/80 border transition-colors duration-300", isActive ? "border-[#00F0FF]/70" : "border-critical-red/70")}>
+                          <span className={clsx("text-base font-header font-black tracking-[0.2em] transition-colors duration-200 meso-hud-text-shadow", isActive ? "text-[#BFFBFF]" : "text-critical-red group-hover:text-[#7FF8FF]")}>
                               {isActive ? "REBOOTING..." : "HOLD TO REBOOT"}
                           </span>
                       </div>
                       <div className="w-56 bg-gray-900/80 h-3 rounded-full overflow-hidden border border-gray-700 shadow-lg relative">
-                          <motion.div className="h-full bg-gradient-to-r from-[#2a0a2e] via-latent-purple to-[#E0B0FF]" initial={{ width: "0%" }} animate={{ width: `${safeProgress}%` }} transition={{ type: "tween", duration: 0.1 }} />
+                          <motion.div className="h-full bg-gradient-to-r from-[#00343A] via-[#00C8E0] to-[#BFFBFF]" initial={{ width: "0%" }} animate={{ width: `${safeProgress}%` }} transition={{ type: "tween", duration: 0.1 }} />
                       </div>
                       <div className="flex justify-between w-full text-[13px] font-tech font-bold meso-hud-text-shadow">
-                          <span className={clsx("transition-colors duration-200", isActive ? "text-[#E0B0FF]" : "text-critical-red")}>INTEGRITY: {Math.floor(safeProgress)}%</span>
-                          <span className={clsx("transition-all duration-300", isActive ? "opacity-100 text-[#E0B0FF]" : "opacity-0 text-[#2a0a2e]")}>ACTIVE...</span>
+                          <span className={clsx("transition-colors duration-200", isActive ? "text-[#BFFBFF]" : "text-critical-red")}>INTEGRITY: {Math.floor(safeProgress)}%</span>
+                          <span className={clsx("transition-all duration-300", isActive ? "opacity-100 text-[#BFFBFF]" : "opacity-0 text-[#00343A]")}>ACTIVE...</span>
                       </div>
                   </div>
               )}

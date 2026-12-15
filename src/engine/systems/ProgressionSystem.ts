@@ -13,6 +13,14 @@ const MAX_COMBO = 16;
 const OVERDRIVE_NORMAL_GAIN = 4;
 const OVERDRIVE_ELITE_GAIN = 12;
 
+/** Overlord hits: score per HP of damage (x combo, VIDEO buff, stage score mult). */
+const BOSS_SCORE_PER_HP = 10;
+/** Every this much boss damage extends the combo chain by one link. */
+const BOSS_DAMAGE_PER_COMBO_LINK = 8;
+/** Phase-break bonus per phase reached (PHASE II = 2x, PHASE III = 3x), x combo. */
+const BOSS_PHASE_BREAK_BONUS = 1500;
+const BOSS_PHASE_BREAK_COMBO_LINKS = 2;
+
 const ELITE_OR_BOSS_TYPES = new Set<string>([
   EnemyTypes.AEGIS,
   EnemyTypes.MITOSIS,
@@ -22,6 +30,8 @@ const ELITE_OR_BOSS_TYPES = new Set<string>([
 ]);
 
 export class ProgressionSystem implements IGameSystem {
+  private static active: ProgressionSystem | null = null;
+
   public score: number = 0;
   public xp: number = 0;
   public level: number = 1;
@@ -32,8 +42,15 @@ export class ProgressionSystem implements IGameSystem {
   public overdrive: number = 0;
 
   private unsubs: (() => void)[] = [];
+  private bossDamageChain = 0;
+
+  /** Combat hook: the Overlord took `damage` HP from the player's fire. */
+  public static onBossDamaged(damage: number): void {
+    ProgressionSystem.active?.awardBossDamage(damage);
+  }
 
   constructor(private events: IGameEventService) {
+    ProgressionSystem.active = this;
     this.unsubs.push(
       GameStream.subscribe('OVERDRIVE', (val) => {
         this.overdrive = val;
@@ -96,6 +113,18 @@ export class ProgressionSystem implements IGameSystem {
     );
 
     this.unsubs.push(
+      this.events.subscribe(GameEvents.BOSS_PHASE_CHANGED, (p) => {
+        // PHASE I is the entrance announcement; every later phase is a break worth a big bonus
+        if (p.phase < 2) return;
+        this.extendCombo(BOSS_PHASE_BREAK_COMBO_LINKS);
+        const bonus = Math.round(
+          BOSS_PHASE_BREAK_BONUS * p.phase * this.combo * this.getScoreMult()
+        );
+        this.addScore(bonus);
+      })
+    );
+
+    this.unsubs.push(
       this.events.subscribe(GameEvents.PLAYER_HIT, () => {
         this.combo = 1;
         this.comboTimer = 0;
@@ -144,6 +173,38 @@ export class ProgressionSystem implements IGameSystem {
     }
   }
 
+  /**
+   * Overlord damage pays out continuously: score per HP (x combo) and the hits keep the combo
+   * alive, adding a chain link every BOSS_DAMAGE_PER_COMBO_LINK HP. No allocations (hot path).
+   */
+  public awardBossDamage(damage: number): void {
+    if (!(damage > 0)) return;
+    this.bossDamageChain += damage;
+    let links = 0;
+    while (this.bossDamageChain >= BOSS_DAMAGE_PER_COMBO_LINK) {
+      this.bossDamageChain -= BOSS_DAMAGE_PER_COMBO_LINK;
+      links++;
+    }
+    this.extendCombo(links);
+    const gained = Math.round(damage * BOSS_SCORE_PER_HP * this.combo * this.getScoreMult());
+    if (gained > 0) this.addScore(gained);
+  }
+
+  /** Refreshes the combo window and adds `links` to the multiplier (capped). */
+  private extendCombo(links: number): void {
+    if (links > 0) this.combo = Math.min(MAX_COMBO, this.combo + links);
+    this.comboMaxDuration =
+      BASE_COMBO_DURATION + (this.isPanelOnline('FEED') ? FEED_COMBO_BONUS : 0);
+    this.comboTimer = this.comboMaxDuration;
+    GameStream.set('COMBO', this.combo);
+    GameStream.set('COMBO_TIMER', 1);
+  }
+
+  private getScoreMult(): number {
+    const videoBuffMult = this.isPanelOnline('VIDEO') ? 1.25 : 1.0;
+    return videoBuffMult * getActiveScenarioModifiers().scoreMult;
+  }
+
   private isPanelOnline(panel: 'FEED' | 'VIDEO'): boolean {
     return (
       GameStream.get(`PANEL_DEAD_${panel}` as StreamKey) === 0 &&
@@ -179,6 +240,7 @@ export class ProgressionSystem implements IGameSystem {
     this.comboTimer = 0;
     this.comboMaxDuration = BASE_COMBO_DURATION;
     this.overdrive = 0;
+    this.bossDamageChain = 0;
     GameStream.set('COMBO', 1);
     GameStream.set('COMBO_TIMER', 0);
     GameStream.set('OVERDRIVE', 0);
@@ -187,5 +249,6 @@ export class ProgressionSystem implements IGameSystem {
   teardown(): void {
     this.unsubs.forEach((u) => u());
     this.unsubs = [];
+    if (ProgressionSystem.active === this) ProgressionSystem.active = null;
   }
 }

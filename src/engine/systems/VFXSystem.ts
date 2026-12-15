@@ -7,8 +7,11 @@ import { TimeSystem } from './TimeSystem';
 import {
   ParticleSystem,
   PARTICLE_SHAPE_EMBER,
+  PARTICLE_SHAPE_SHARD,
+  PARTICLE_SHAPE_FLARE,
   RING_STYLE_FLASH,
   RING_STYLE_SHOCK,
+  RING_STYLE_NOVA,
 } from './ParticleSystem';
 import { VFX_MANIFEST, VFXRecipe } from '@/engine/config/assets/VFXManifest';
 import { ParticleShape } from '@/engine/ecs/types';
@@ -18,13 +21,16 @@ import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { PALETTE } from '@/engine/config/Palette';
 import { GameStream } from '@/engine/state/GameStream';
 import { hexToPacked, packedR, packedG, packedB } from '@/engine/graphics/ColorUtils';
+import { WorldFX, IMPULSE_RIPPLE, IMPULSE_SLAM, IMPULSE_RESTORE } from '@/engine/graphics/WorldFX';
+import { BOSS_SPAWN_POS } from '@/engine/config/Scenarios';
 
+// Colour grammar: every kill ring uses the archetype body hue (never pink / magenta / player cyan)
 const KILL_SHOCKWAVE_CONFIG: Record<string, { color: string; radius: number; intensity: number }> = {
-  [EnemyTypes.AEGIS]: { color: PALETTE.COBALT.PRIMARY, radius: 13.5, intensity: 1.3 },
-  [EnemyTypes.MITOSIS]: { color: '#B8FF00', radius: 11.5, intensity: 1.15 },
-  [EnemyTypes.SPLICER]: { color: '#FF00AA', radius: 13.0, intensity: 1.28 },
-  [EnemyTypes.LEECH]: { color: '#FF2A00', radius: 12.5, intensity: 1.25 },
-  [EnemyTypes.BOSS_OVERLORD]: { color: '#FF003C', radius: 26.0, intensity: 1.5 },
+  [EnemyTypes.AEGIS]: { color: PALETTE.ENEMY.AEGIS, radius: 13.5, intensity: 1.3 },
+  [EnemyTypes.MITOSIS]: { color: PALETTE.ENEMY.MITOSIS, radius: 11.5, intensity: 1.15 },
+  [EnemyTypes.SPLICER]: { color: PALETTE.ENEMY.SPLICER, radius: 13.0, intensity: 1.28 },
+  [EnemyTypes.LEECH]: { color: PALETTE.ENEMY.LEECH, radius: 12.5, intensity: 1.25 },
+  [EnemyTypes.BOSS_OVERLORD]: { color: PALETTE.ENEMY.BOSS, radius: 26.0, intensity: 1.5 },
 };
 
 /** Body colour per enemy type for kill rings / combo shockwaves (cyan never used: reserved). */
@@ -33,10 +39,16 @@ const ENEMY_FX_COLOR: Record<string, string> = (() => {
   for (const def of Object.values(ENEMIES)) {
     map[def.id] = def.visual.color;
   }
-  map[EnemyTypes.AEGIS] = PALETTE.COBALT.PRIMARY;
-  map[EnemyTypes.DRILLER] = '#9E4EFF';
   return map;
 })();
+
+// Climax palettes
+const BOSS_MOLTEN = ['#FFFFFF', '#FFD166', '#FF8A1F', '#FF5A1F', '#FF2B1F'];
+const BOSS_SHARDS = ['#FFB347', '#FF5A1F', '#FF2B1F', '#FFF1C2'];
+const RESTORE_GREEN = '#78F654';
+
+/** Optional Core event (added in parallel by the Core builder); resolved by name so this compiles either way. */
+const SECTOR_CLIMAX_EVENT = (GameEvents as unknown as Record<string, GameEvents | undefined>)['SECTOR_CLIMAX'];
 
 // World-space radius of the in-world shockwave ring relative to the floor-ripple radius
 const SHOCK_RING_SCALE = 0.42;
@@ -45,6 +57,8 @@ export class VFXSystem implements IGameSystem {
   private unsubs: (() => void)[] = [];
   private isPotato = false;
   private killCounter = 0;
+  /** BOSS_SPAWNED fires inside the sim tick; the entrance beat waits for the boss pose (RenderSystem). */
+  private pendingBossEntrance = 0;
 
   constructor(
     private particleSystem: IParticleSystem,
@@ -80,11 +94,19 @@ export class VFXSystem implements IGameSystem {
         const radius = Math.max(3.5, Math.min(14, (p.radius || 10) * SHOCK_RING_SCALE));
         const intensity = p.intensity ?? 1.0;
         sys.spawnRing(p.x, p.y, p.color || '#FFFFFF', radius, 0.45 + radius * 0.025, 0.05 + 0.02 * intensity, RING_STYLE_SHOCK);
+        // ...and the floor grid ripples outward from the same spot
+        const floorRadius = Math.max(8, p.radius || 12);
+        WorldFX.pushImpulse(
+            p.x, p.y, floorRadius * 1.25, Math.min(2, 0.55 + intensity * 0.75),
+            p.color || '#FFFFFF', Math.min(1.9, 0.95 + floorRadius * 0.035), IMPULSE_RIPPLE
+        );
     }));
 
     this.unsubs.push(this.events.subscribe(GameEvents.ENEMY_DESTROYED, (p) => {
         this.killCounter += 1;
         this.executeRecipe('FLASH_CORE', p.x, p.y, 0);
+        // Every kill nudges the floor (small ring); elites / combos add a full shockwave below
+        WorldFX.pushImpulse(p.x, p.y, 7.5, 0.6, ENEMY_FX_COLOR[p.type] ?? '#FFFFFF', 0.95, IMPULSE_RIPPLE);
 
         const eliteShock = KILL_SHOCKWAVE_CONFIG[p.type];
         if (eliteShock) {
@@ -114,6 +136,38 @@ export class VFXSystem implements IGameSystem {
         this.killCounter = 0;
     }));
 
+    // --- CLIMAX BEATS ---
+    this.unsubs.push(this.events.subscribe(GameEvents.BOSS_SPAWNED, () => {
+        // Fired at the boss's real pose on the next render update (see update())
+        this.pendingBossEntrance = 4;
+    }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.BOSS_PHASE_CHANGED, (p) => {
+        if (p.phase >= 2) this.bossPhaseShatter(p.x, p.y, p.phase);
+    }));
+
+    this.unsubs.push(this.events.subscribe(GameEvents.BOSS_DEFEATED, (p) => {
+        WorldFX.pushImpulse(p.x, p.y, 34, 2.0, '#FFD166', 3.0, IMPULSE_SLAM);
+        const sys = this.rings;
+        if (sys) {
+            sys.spawnRing(p.x, p.y, '#FFFFFF', 6.5, 0.4, 0.16, RING_STYLE_FLASH);
+            sys.spawnRing(p.x, p.y, '#FF8A1F', 20, 1.7, 0.05, RING_STYLE_NOVA);
+            sys.spawnRing(p.x, p.y, '#FFD166', 12, 1.2, 0.07, RING_STYLE_SHOCK, 0.15);
+        }
+        this.burst(p.x, p.y, BOSS_MOLTEN, 120, 18, 52, 0.5, 1.2, 1.0, 1.6, 1);
+        this.burst(p.x, p.y, BOSS_SHARDS, 40, 6, 22, 2.2, 3.6, 1.1, 2.0, PARTICLE_SHAPE_SHARD);
+        this.shakeSystem.addTrauma(0.9);
+    }));
+
+    if (SECTOR_CLIMAX_EVENT) {
+        // Hull & panels restored for the boss stage: a green restore pulse sweeps the floor
+        this.unsubs.push(this.events.subscribe(SECTOR_CLIMAX_EVENT, () => {
+            WorldFX.pushImpulse(0, -6, 44, 1.3, RESTORE_GREEN, 2.4, IMPULSE_RESTORE);
+            const sys = this.rings;
+            if (sys) sys.spawnRing(0, -2, RESTORE_GREEN, 18, 1.3, 0.05, RING_STYLE_NOVA);
+        }));
+    }
+
     this.unsubs.push(this.events.subscribe(GameEvents.PANEL_RESTORED, (p) => {
         const x = p.x !== undefined ? p.x : this.getPanelX(p.id);
         this.executeRecipe('REBOOT_HEAL', x, 0);
@@ -138,6 +192,18 @@ export class VFXSystem implements IGameSystem {
   }
 
   update(_delta: number, _time: number): void {
+      WorldFX.advance(_delta);
+
+      if (this.pendingBossEntrance > 0) {
+          this.pendingBossEntrance--;
+          if (WorldFX.bossActive) {
+              this.pendingBossEntrance = 0;
+              this.bossEntrance(WorldFX.bossX, WorldFX.bossY);
+          } else if (this.pendingBossEntrance === 0) {
+              this.bossEntrance(BOSS_SPAWN_POS.x, BOSS_SPAWN_POS.y);
+          }
+      }
+
       const unified = this.events as UnifiedEventService;
       if (unified && typeof unified.processFastEvents === 'function') {
           unified.processFastEvents((id, a1, a2, a3, a4) => {
@@ -171,6 +237,70 @@ export class VFXSystem implements IGameSystem {
       this.unsubs.forEach(u => u());
       this.unsubs = [];
       this.killCounter = 0;
+      this.pendingBossEntrance = 0;
+      WorldFX.reset();
+  }
+
+  /**
+   * BOSS ENTRANCE: white materialization flash, crimson nova + molten shock rings, a radial
+   * molten spark burst, slow armour shards, a deep floor crater and heavy shake. Must hit at
+   * least as hard as overdrive.
+   */
+  private bossEntrance(x: number, y: number) {
+      const sys = this.rings;
+      if (sys) {
+          sys.spawnRing(x, y, '#FFFFFF', 5.0, 0.4, 0.18, RING_STYLE_FLASH);
+          sys.spawnRing(x, y, PALETTE.ENEMY.BOSS, 14, 1.2, 0.045, RING_STYLE_NOVA);
+          sys.spawnRing(x, y, '#FF8A1F', 9, 0.85, 0.06, RING_STYLE_SHOCK, 0.12);
+          sys.spawnRing(x, y, '#FFD166', 6, 0.7, 0.08, RING_STYLE_FLASH, 0.24);
+      }
+      // White-hot core bloom
+      for (let i = 0; i < 4; i++) this.spawnHex(x, y, i % 2 ? '#FFFFFF' : '#FFD166', 0, 0, 0.4, 7.5, 0);
+      this.burst(x, y, BOSS_MOLTEN, this.isPotato ? 40 : 110, 20, 50, 0.45, 1.1, 0.9, 1.5, 1);
+      this.burst(x, y, BOSS_SHARDS, this.isPotato ? 10 : 28, 5, 16, 1.6, 2.8, 1.0, 1.8, PARTICLE_SHAPE_SHARD);
+      this.burst(x, y, BOSS_MOLTEN, this.isPotato ? 12 : 40, 2, 10, 1.0, 2.0, 0.5, 0.85, PARTICLE_SHAPE_EMBER);
+      WorldFX.pushImpulse(x, y, 30, 2.0, PALETTE.ENEMY.BOSS, 2.8, IMPULSE_SLAM);
+      this.events.emit(GameEvents.SHOCKWAVE, { x, y, radius: 28, color: '#FF8A1F', intensity: 1.6 });
+      this.shakeSystem.addTrauma(0.75);
+  }
+
+  /**
+   * BOSS PHASE BREAK: armour shatters (long-lived drifting plates), white flash ring, molten
+   * nova, floor slam. The boss logic adds its own SHOCKWAVE + trauma on top.
+   */
+  private bossPhaseShatter(x: number, y: number, phase: number) {
+      const sys = this.rings;
+      const hot = phase >= 3 ? PALETTE.ENEMY.BOSS : '#FF8A1F';
+      if (sys) {
+          sys.spawnRing(x, y, '#FFFFFF', 6.0, 0.36, 0.2, RING_STYLE_FLASH);
+          sys.spawnRing(x, y, '#FFFFFF', 11, 0.85, 0.04, RING_STYLE_NOVA);
+          sys.spawnRing(x, y, hot, 8, 0.75, 0.07, RING_STYLE_FLASH, 0.1);
+      }
+      for (let i = 0; i < 3; i++) this.spawnHex(x, y, '#FFFFFF', 0, 0, 0.32, 6.5, 0);
+      this.burst(x, y, BOSS_MOLTEN, this.isPotato ? 30 : 80, 16, 44, 0.4, 1.0, 0.9, 1.5, 1);
+      // Shattered armour plates drift and tumble for seconds after the break
+      this.burst(x, y, BOSS_SHARDS, this.isPotato ? 12 : 36, 7, 22, 2.2, 3.8, 1.1, 2.1, PARTICLE_SHAPE_SHARD);
+      this.burst(x, y, BOSS_MOLTEN, this.isPotato ? 10 : 34, 2, 9, 1.2, 2.6, 0.5, 0.9, PARTICLE_SHAPE_EMBER);
+      WorldFX.pushImpulse(x, y, 26, 1.8, hot, 2.6, IMPULSE_SLAM);
+      this.shakeSystem.addTrauma(0.55);
+  }
+
+  private burst(
+      x: number, y: number, colors: string[], count: number,
+      speedMin: number, speedMax: number, lifeMin: number, lifeMax: number,
+      sizeMin: number, sizeMax: number, shape: number
+  ) {
+      for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = this.randomRange(speedMin, speedMax);
+          this.spawnHex(
+              x, y, colors[i % colors.length],
+              Math.cos(a) * sp, Math.sin(a) * sp,
+              this.randomRange(lifeMin, lifeMax),
+              this.randomRange(sizeMin, sizeMax),
+              shape
+          );
+      }
   }
 
   /**
@@ -322,6 +452,13 @@ export class VFXSystem implements IGameSystem {
                   ParticleShape.CIRCLE
               );
           }
+      }
+
+      // Muzzle flare: one star flare drifting along the recipe direction (DIRECTIONAL: angle + PI)
+      const flare = recipe.flare;
+      if (flare) {
+          const dir = isDirectional ? angle + Math.PI : angle;
+          this.spawnHex(x, y, flare.color, Math.cos(dir) * 1.5, Math.sin(dir) * 1.5, flare.life, flare.size, PARTICLE_SHAPE_FLARE);
       }
 
       // Flash ring

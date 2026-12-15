@@ -3,7 +3,7 @@ import { useStore } from '@/engine/state/global/useStore';
 
 const COL_W = 20;
 
-/** Background glyph rain. Colour mix follows the boot narrative step (green → red → purple). */
+/** Background glyph rain. Colour mix follows the boot narrative step (green → red → amber → green). */
 export const useMatrixRain = (
   canvasRef: React.RefObject<HTMLCanvasElement | null>,
   isVisible: boolean,
@@ -55,13 +55,14 @@ export const useMatrixRain = (
         const text = String.fromCharCode(charSet + Math.random() * 64);
         const rand = Math.random();
 
+        // green → red (unsafe) → amber (bypass) → green with caution-yellow sparks. No violet.
         let color = '#2FD12A';
         if (currentStep === 3) {
-          if (rand < 0.7) color = '#FF003C';
+          if (rand < 0.7) color = '#FF3B30';
         } else if (currentStep === 4) {
-          if (rand >= 0.3) color = rand < 0.7 ? '#9E4EA5' : '#FF003C';
-        } else if (currentStep >= 5) {
-          if (rand >= 0.4) color = rand < 0.85 ? '#9E4EA5' : '#FF003C';
+          if (rand >= 0.3) color = rand < 0.8 ? '#FFB000' : '#FF3B30';
+        } else if (currentStep >= 6) {
+          if (rand >= 0.75) color = '#eae747';
         }
 
         ctx.fillStyle = color;

@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
 import { GLOW_BLENDING } from '@/engine/graphics/GlowBlending';
 import { writeHexRGB } from '@/engine/graphics/ColorUtils';
+import { WorldFX } from '@/engine/graphics/WorldFX';
+import { PALETTE } from '@/engine/config/Palette';
 
 const MAX_BEAMS = 32;
 const MAX_TETHERS = 48;
@@ -11,6 +13,8 @@ const MAX_RINGS = 64;
 const MAX_LANES = 16;
 
 const TELEGRAPH_Z = 0.35;
+// Behind every opaque enemy body (z ~ 0) and its dark outline shell (pushed back ~6 units)
+const BEAM_Z = -8;
 
 // Lethal beam corridor half-width used by the AI hit tests (~0.7..0.85). Locked
 // telegraph rails are drawn on this edge so the player reads the real hazard lane.
@@ -19,26 +23,34 @@ const LETHAL_HALF_WIDTH = 0.8;
 const INSTANCED_VERT = /* glsl */ `
   attribute vec3 aColor;
   attribute vec4 aMeta;
+  attribute float aClear;
 
   varying vec2 vUv;
   varying vec3 vColor;
   varying vec4 vMeta;
   varying float vSeed;
+  varying float vClear;
 
   void main() {
     vUv = uv;
     vColor = aColor;
     vMeta = aMeta;
+    vClear = aClear;
     vSeed = fract(instanceMatrix[3].x * 0.1371 + instanceMatrix[3].y * 0.7193);
     gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
   }
 `;
 
 /**
- * Beam contract (#2):
- *  0 'locking' -> thin, flickering, dashed low-opacity warning line
- *  1 'locked'  -> thin bright STEADY line + faint hazard corridor rails at lethal width
- *  2 'firing'  -> WIDE white-hot core with saturated colour body + glow falloff
+ * Beam contract (#2) + Round 2 COLOR GRAMMAR. The renderer owns the warning language and
+ * IGNORES the colour the logic passes, so every hostile laser reads the same way:
+ *  0 'locking' -> thin DASHED flickering warning line, yellow-white #FFE45C
+ *  1 'locked'  -> thin SOLID steady bright yellow-white line + faint hazard rails at lethal width
+ *  2 'firing'  -> lethal: NARROW white core + saturated red-orange (#FF5A1F) body and a falloff
+ *                 glow that thins out with distance (never a flat white slab over the panels)
+ * Beams start at vClear world units from the emitter, so a boss firing through its own body keeps
+ * its silhouette. Output is premultiplied for MAX blending: crossing beams keep their hue instead
+ * of summing to white.
  * vMeta = (opacity, phase, length, quadWidthWorld)
  */
 const BEAM_FRAG = /* glsl */ `
@@ -47,6 +59,12 @@ const BEAM_FRAG = /* glsl */ `
   varying vec3 vColor;
   varying vec4 vMeta;
   varying float vSeed;
+  varying float vClear;
+
+  const vec3 WARN_DASH = vec3(1.0, 0.894, 0.361);   // #FFE45C
+  const vec3 WARN_SOLID = vec3(1.0, 0.953, 0.651);  // #FFF3A6
+  const vec3 LETHAL = vec3(1.0, 0.353, 0.122);      // #FF5A1F
+  const vec3 LETHAL_HOT = vec3(1.0, 0.72, 0.36);
 
   void main() {
     float opacity = vMeta.x;
@@ -56,45 +74,47 @@ const BEAM_FRAG = /* glsl */ `
     float d = abs(vUv.y - 0.5) * 2.0 * halfW;   // world-unit distance from beam axis
     float along = vUv.x * len;                   // world-unit distance from emitter
 
-    // Fade in right at the emitter and towards the far end so beams never hard-clip
-    float ends = smoothstep(0.0, 0.6, along) * (1.0 - smoothstep(len - 2.0, len, along));
-    vec3 hot = mix(vColor, vec3(1.0), 0.55);
+    // Emerge from the emitter rim (boss clearance) and fade at the far end so beams never hard-clip
+    float start = max(0.0, vClear);
+    float ends = smoothstep(start, start + 0.6, along) * (1.0 - smoothstep(len - 2.0, len, along));
 
+    vec3 col;
+    float alpha;
     if (phase < 0.5) {
-      // LOCKING: thin flickering dashed warning line
-      float flicker = 0.35 + 0.65 * step(0.42, fract(uTime * 13.0 + vSeed * 7.0));
-      float dash = step(0.38, fract(along * 0.85 - uTime * 3.2));
-      float line = 1.0 - smoothstep(0.035, 0.075, d);
-      float halo = exp(-d * d * 90.0) * 0.35;
-      float alpha = (line * (0.25 + 0.75 * dash) + halo) * flicker * ends * opacity * 0.62;
-      if (alpha < 0.01) discard;
-      gl_FragColor = vec4(mix(vColor, hot, line), alpha);
+      // LOCKING: thin flickering DASHED warning line
+      float flicker = 0.5 + 0.5 * step(0.35, fract(uTime * 11.0 + vSeed * 7.0));
+      float dash = step(0.45, fract(along * 0.9 - uTime * 3.2));
+      float line = 1.0 - smoothstep(0.03, 0.065, d);
+      float halo = exp(-d * d * 110.0) * 0.35;
+      alpha = (line * dash + halo * (0.35 + 0.65 * dash)) * flicker * ends * opacity * 0.8;
+      col = mix(WARN_DASH, vec3(1.0), line * dash * 0.3);
     } else if (phase < 1.5) {
-      // LOCKED: crisp steady bright line + hazard corridor rails on the lethal edge
-      float line = 1.0 - smoothstep(0.05, 0.09, d);
-      float halo = exp(-d * d * 40.0) * 0.55;
+      // LOCKED: crisp steady SOLID line + hazard corridor rails on the lethal edge
+      float line = 1.0 - smoothstep(0.045, 0.085, d);
+      float halo = exp(-d * d * 45.0) * 0.45;
       float railD = abs(d - ${LETHAL_HALF_WIDTH.toFixed(2)});
       float rail = (1.0 - smoothstep(0.015, 0.04, railD)) * step(d, ${(LETHAL_HALF_WIDTH + 0.05).toFixed(2)});
       float tick = step(0.55, fract(along * 0.5 - uTime * 1.5));
-      float fill = (1.0 - smoothstep(${(LETHAL_HALF_WIDTH - 0.1).toFixed(2)}, ${LETHAL_HALF_WIDTH.toFixed(2)}, d)) * 0.10;
-      float alpha = clamp(line + halo + rail * (0.35 + 0.35 * tick) + fill, 0.0, 1.0) * ends * opacity;
-      if (alpha < 0.01) discard;
-      vec3 col = mix(vColor, vec3(1.0), clamp(line * 0.85 + halo * 0.25, 0.0, 1.0));
-      gl_FragColor = vec4(col, alpha);
+      float fill = (1.0 - smoothstep(${(LETHAL_HALF_WIDTH - 0.1).toFixed(2)}, ${LETHAL_HALF_WIDTH.toFixed(2)}, d)) * 0.07;
+      alpha = clamp(line + halo + rail * (0.3 + 0.3 * tick) + fill, 0.0, 1.0) * ends * opacity;
+      col = mix(WARN_SOLID, vec3(1.0), clamp(line * 0.75, 0.0, 1.0));
     } else {
-      // FIRING: wide white-hot core, saturated hot body, colour glow falloff (never dark)
-      float w = max(0.25, halfW / 1.2);             // nominal half-width of the lethal body
-      float core = 1.0 - smoothstep(w * 0.30, w * 0.48, d);
-      float body = 1.0 - smoothstep(w * 0.62, w * 0.95, d);
-      float glow = exp(-pow(d / (w * 0.95), 2.0) * 1.4);
-      float ripple = 0.86 + 0.14 * sin(along * 2.4 - uTime * 42.0);
-      float surge = 0.92 + 0.08 * sin(uTime * 61.0 + vSeed * 9.0);
-      vec3 col = mix(vColor, hot, body * 0.55);
-      col = mix(col, vec3(1.0), core);
-      float alpha = clamp(core + body * 0.92 * ripple + glow * 0.55, 0.0, 1.0) * ends * opacity * surge;
-      if (alpha < 0.01) discard;
-      gl_FragColor = vec4(col, alpha);
+      // FIRING: narrow white core, saturated red-orange body, distance-thinned falloff glow
+      float w = max(0.3, min(halfW / 1.2, 1.1));
+      float core = 1.0 - smoothstep(w * 0.10, w * 0.19, d);
+      float body = 1.0 - smoothstep(w * 0.52, w * 0.80, d);
+      float far = smoothstep(4.0, 26.0, along - start);
+      float glow = exp(-pow(d / (w * 1.05), 2.0) * 2.2) * mix(0.5, 0.16, far);
+      float ripple = 0.84 + 0.16 * sin(along * 2.4 - uTime * 42.0);
+      float surge = 0.93 + 0.07 * sin(uTime * 61.0 + vSeed * 9.0);
+      float muzzle = exp(-pow((along - start - 0.35) / 0.55, 2.0)) * (1.0 - smoothstep(0.0, w * 1.1, d));
+      col = mix(LETHAL, LETHAL_HOT, (1.0 - smoothstep(w * 0.18, w * 0.5, d)) * 0.7);
+      col = mix(col, vec3(1.0), clamp(core + muzzle * 0.6, 0.0, 1.0));
+      alpha = clamp(core + body * mix(0.9, 0.72, far) * ripple + glow + muzzle * 0.6, 0.0, 1.0) * ends * opacity * surge;
     }
+    if (alpha < 0.01) discard;
+    // premultiplied (MAX blending)
+    gl_FragColor = vec4(col * alpha, alpha);
   }
 `;
 
@@ -136,6 +156,13 @@ const TETHER_FRAG = /* glsl */ `
   }
 `;
 
+/**
+ * Telegraph rings by meaning (vMeta.z = style, chosen from the logic's colour):
+ *  0 SPAWN / WARNING PORTAL: circular warning ring with a clockwise fill arc + closing inner ring
+ *  1 AEGIS SHIELD: cobalt hex-shimmer bubble around a shielded ally (reads as "protected")
+ *  2 HIJACK SIPHON: amber rotating dashed ring + inward pulses around a draining leech
+ * (Round 1's octagonal reticles read as lock-on marks with no meaning; they are gone.)
+ */
 const RING_FRAG = /* glsl */ `
   uniform float uTime;
   varying vec2 vUv;
@@ -143,33 +170,59 @@ const RING_FRAG = /* glsl */ `
   varying vec4 vMeta;
   varying float vSeed;
 
+  float hexDist(vec2 p) {
+    p = abs(p);
+    return max(dot(p, vec2(0.5, 0.8660254)), p.x);
+  }
+
   void main() {
     float opacity = vMeta.x;
     float progress = clamp(vMeta.y, 0.0, 1.0);
+    float style = vMeta.z;
     vec2 p = (vUv - 0.5) * 2.0;
-    vec2 ap = abs(p);
-    // Crisp octagonal metric for sharp sci-fi vector lock geometry
-    float octR = max(max(ap.x, ap.y), (ap.x + ap.y) * 0.70710678);
-    if (octR > 1.0) discard;
+    float r = length(p);
+    if (r > 1.0) discard;
+    float ang = atan(p.x, p.y);
+    if (ang < 0.0) ang += 6.2831853;
+    float a01 = ang / 6.2831853;
 
-    float angle = atan(p.y, p.x);
+    vec3 col = vColor;
+    float alpha = 0.0;
 
-    float segMask = smoothstep(-0.18, -0.05, cos(angle * 4.0 + uTime * 1.4));
-    float outerRing = (1.0 - smoothstep(0.014, 0.036, abs(octR - 0.92))) * (0.35 + 0.65 * segMask);
-    float innerBorder = (1.0 - smoothstep(0.01, 0.028, abs(octR - 0.80))) * 0.75;
-
-    float diagDist = abs(ap.x - ap.y) * 0.70710678;
-    float tickRadial = step(0.66, octR) * step(octR, 0.98);
-    float cornerTicks = (1.0 - smoothstep(0.016, 0.036, diagDist)) * tickRadial;
-
-    float lockRadius = mix(0.24, 0.84, progress);
-    float lockRing = 1.0 - smoothstep(0.012, 0.03, abs(octR - lockRadius));
-
-    float lineIntensity = clamp(outerRing + innerBorder + cornerTicks * 0.95 + lockRing * 1.1, 0.0, 1.0);
-    float alpha = lineIntensity * opacity;
+    if (style < 0.5) {
+      // SPAWN / WARNING PORTAL
+      float outer = 1.0 - smoothstep(0.02, 0.05, abs(r - 0.9));
+      float seg = step(0.18, fract(a01 * 12.0 - uTime * 0.6));
+      float arc = step(a01, progress) * (1.0 - smoothstep(0.035, 0.075, abs(r - 0.78)));
+      float closing = 1.0 - smoothstep(0.015, 0.04, abs(r - mix(0.72, 0.12, progress)));
+      float core = (1.0 - smoothstep(0.0, 0.16 + 0.12 * progress, r)) * progress * 0.7;
+      alpha = clamp(outer * (0.35 + 0.45 * seg) + arc * 0.95 + closing * 0.8 + core, 0.0, 1.0) * opacity;
+      col = mix(vColor, vec3(1.0), clamp(arc * 0.35 + closing * 0.5 + core, 0.0, 1.0));
+    } else if (style < 1.5) {
+      // AEGIS SHIELD BUBBLE
+      vec2 uv = p * 3.2 + vec2(0.0, uTime * 0.35);
+      vec2 rr = vec2(1.0, 1.7320508);
+      vec2 h = rr * 0.5;
+      vec2 a = mod(uv, rr) - h;
+      vec2 b = mod(uv - h, rr) - h;
+      vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+      float hexEdge = smoothstep(0.40, 0.48, hexDist(gv));
+      float rim = smoothstep(0.80, 0.95, r) * (1.0 - smoothstep(0.95, 1.0, r));
+      float inside = 1.0 - smoothstep(0.9, 1.0, r);
+      float shimmer = 0.6 + 0.4 * sin(uTime * 5.0 + vSeed * 6.0 + r * 6.0);
+      float arcHi = pow(max(0.0, cos((a01 - fract(uTime * 0.4 + vSeed)) * 6.2831853)), 6.0) * rim;
+      alpha = clamp(rim * 0.75 + hexEdge * inside * 0.22 * shimmer * smoothstep(0.35, 0.9, r) + arcHi * 0.6 + inside * 0.05, 0.0, 1.0) * opacity;
+      col = mix(vColor, vec3(0.85, 0.9, 1.0), clamp(rim * 0.35 + arcHi, 0.0, 1.0));
+    } else {
+      // HIJACK SIPHON (amber)
+      float dashes = step(0.5, fract(a01 * 10.0 + uTime * 1.2));
+      float ring = (1.0 - smoothstep(0.03, 0.065, abs(r - 0.86))) * dashes;
+      float pulseR = 1.0 - fract(uTime * 1.6 + vSeed);
+      float pulse = (1.0 - smoothstep(0.0, 0.05, abs(r - pulseR * 0.8))) * pulseR;
+      alpha = clamp(ring * 0.9 + pulse * 0.55, 0.0, 1.0) * opacity;
+      col = mix(vColor, vec3(1.0), ring * 0.25);
+    }
     if (alpha < 0.02) discard;
-
-    vec3 col = mix(vColor, vec3(1.0), clamp(lockRing * 0.55 + cornerTicks * 0.35, 0.0, 1.0));
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -202,20 +255,76 @@ const createInstancedQuad = (maxCount: number) => {
   const geo = new THREE.PlaneGeometry(1, 1);
   geo.setAttribute('aColor', new THREE.InstancedBufferAttribute(new Float32Array(maxCount * 3), 3));
   geo.setAttribute('aMeta', new THREE.InstancedBufferAttribute(new Float32Array(maxCount * 4), 4));
+  geo.setAttribute('aClear', new THREE.InstancedBufferAttribute(new Float32Array(maxCount), 1));
   return geo;
 };
 
-const createTelegraphMaterial = (fragmentShader: string) =>
+/**
+ * MAX blending for beams (premultiplied output): overlapping / crossing lasers keep their own
+ * hue and brightness instead of summing into a flat white slab ("tone-mapped" additive).
+ */
+const MAX_BLENDING = {
+  blending: THREE.CustomBlending,
+  blendEquation: THREE.MaxEquation,
+  blendSrc: THREE.OneFactor,
+  blendDst: THREE.OneFactor,
+  blendEquationAlpha: THREE.MaxEquation,
+  blendSrcAlpha: THREE.OneFactor,
+  blendDstAlpha: THREE.OneFactor,
+} as const;
+
+const createTelegraphMaterial = (fragmentShader: string, maxBlend = false) =>
   new THREE.ShaderMaterial({
     vertexShader: INSTANCED_VERT,
     fragmentShader,
     uniforms: { uTime: { value: 0 } },
     transparent: true,
     depthWrite: false,
-    depthTest: false,
+    // Beams pass UNDER enemy bodies (depth-tested at BEAM_Z): a laser never recolours or whites
+    // out the silhouette it crosses, and the boss keeps its outline while firing.
+    depthTest: maxBlend,
     side: THREE.DoubleSide,
-    ...GLOW_BLENDING,
+    ...(maxBlend ? MAX_BLENDING : GLOW_BLENDING),
   });
+
+// --- Colour-grammar enforcement for logic-supplied telegraph colours (zero allocation) ---
+const RING_STYLE_PORTAL = 0;
+const RING_STYLE_SHIELD = 1;
+const RING_STYLE_SIPHON = 2;
+const SHIELD_HEX = PALETTE.COBALT.LIGHT;
+const SIPHON_HEX = PALETTE.HIJACK.AMBER;
+
+const hueOf = (r: number, g: number, b: number): number => {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const c = max - min;
+  if (c < 1e-4) return -1;
+  let h: number;
+  if (max === r) h = ((g - b) / c) % 6;
+  else if (max === g) h = (b - r) / c + 2;
+  else h = (r - g) / c + 4;
+  h *= 60;
+  return h < 0 ? h + 360 : h;
+};
+
+/**
+ * Pink / magenta / violet belong to enemy bullets and cyan to the player: any telegraph that
+ * arrives in those hues is re-voiced in the warning language (or crimson-red for pinkish reds).
+ */
+const enforceTelegraphHue = (out: Float32Array, o: number, fallbackHex: string, remapCyan: boolean) => {
+  const r = out[o];
+  const g = out[o + 1];
+  const b = out[o + 2];
+  const max = Math.max(r, g, b);
+  const sat = max > 0 ? (max - Math.min(r, g, b)) / max : 0;
+  if (sat < 0.25) return;
+  const h = hueOf(r, g, b);
+  if (h >= 336 && h < 352) {
+    writeHexRGB(PALETTE.DAMAGE.RED, out, o);
+  } else if ((h >= 262 && h < 336) || (remapCyan && h >= 168 && h <= 200)) {
+    writeHexRGB(fallbackHex, out, o);
+  }
+};
 
 const writeSegmentMatrix = (
   imArray: Float32Array,
@@ -326,7 +435,7 @@ export const TelegraphActor = () => {
   const pool = useMemo(
     () => ({
       beamGeo: createInstancedQuad(MAX_BEAMS),
-      beamMat: createTelegraphMaterial(BEAM_FRAG),
+      beamMat: createTelegraphMaterial(BEAM_FRAG, true),
       tetherGeo: createInstancedQuad(MAX_TETHERS),
       tetherMat: createTelegraphMaterial(TETHER_FRAG),
       ringGeo: createInstancedQuad(MAX_RINGS),
@@ -367,13 +476,27 @@ export const TelegraphActor = () => {
         const colors = (beamMesh.geometry.getAttribute('aColor') as THREE.InstancedBufferAttribute).array as Float32Array;
         const metas = (beamMesh.geometry.getAttribute('aMeta') as THREE.InstancedBufferAttribute).array as Float32Array;
 
+        const clears = (beamMesh.geometry.getAttribute('aClear') as THREE.InstancedBufferAttribute).array as Float32Array;
+        const bossOn = WorldFX.bossActive === 1;
+        const bossClear = WorldFX.bossRadius * 1.04;
+
         for (let i = 0; i < count; i++) {
           const b = beams[i];
           const quadW = beamQuadWidth(b.phase, b.width);
           // Firing beams render above locking/locked telegraphs
-          const z = TELEGRAPH_Z + (b.phase === 'firing' ? 0.06 : 0.04);
+          const z = BEAM_Z + (b.phase === 'firing' ? 0.06 : 0.04);
           const len = writeSegmentMatrix(im, i, b.x1, b.y1, b.x2, b.y2, quadW, z);
-          writeHexRGB(b.color, colors, i * 3);
+          // Colour is fixed per phase in the shader (warning yellow-white / lethal red-orange)
+          writeHexRGB(b.phase === 'firing' ? PALETTE.WARNING.LETHAL : PALETTE.WARNING.DASH, colors, i * 3);
+
+          // Beams fired from the boss emerge from its armour rim so its silhouette never whites out
+          let clear = 0.35;
+          if (bossOn) {
+            const dx = b.x1 - WorldFX.bossX;
+            const dy = b.y1 - WorldFX.bossY;
+            if (dx * dx + dy * dy < 1.0) clear = bossClear;
+          }
+          clears[i] = clear;
 
           const m = i * 4;
           metas[m] = b.opacity;
@@ -381,6 +504,10 @@ export const TelegraphActor = () => {
           metas[m + 2] = len;
           metas[m + 3] = quadW;
         }
+        const clearAttr = beamMesh.geometry.getAttribute('aClear') as THREE.InstancedBufferAttribute;
+        clearAttr.clearUpdateRanges();
+        clearAttr.addUpdateRange(0, count);
+        clearAttr.needsUpdate = true;
       }
       flushInstancedBuffers(beamMesh, count);
     }
@@ -400,6 +527,8 @@ export const TelegraphActor = () => {
           const quadW = 0.42;
           const len = writeSegmentMatrix(im, i, tr.x1, tr.y1, tr.x2, tr.y2, quadW, TELEGRAPH_Z + 0.02);
           writeHexRGB(tr.color, colors, i * 3);
+          // (cyan stays: the player's own dash slipstream uses it)
+          enforceTelegraphHue(colors, i * 3, SIPHON_HEX, false);
 
           const m = i * 4;
           metas[m] = tr.opacity;
@@ -423,13 +552,15 @@ export const TelegraphActor = () => {
 
         for (let i = 0; i < count; i++) {
           const r = rings[i];
-          writeCircleMatrix(im, i, r.x, r.y, r.radius, TELEGRAPH_Z);
+          const style = r.color === SHIELD_HEX ? RING_STYLE_SHIELD : r.color === SIPHON_HEX ? RING_STYLE_SIPHON : RING_STYLE_PORTAL;
+          writeCircleMatrix(im, i, r.x, r.y, r.radius * (style === RING_STYLE_SHIELD ? 1.15 : 1), TELEGRAPH_Z);
           writeHexRGB(r.color, colors, i * 3);
+          if (style === RING_STYLE_PORTAL) enforceTelegraphHue(colors, i * 3, PALETTE.WARNING.DASH, true);
 
           const m = i * 4;
           metas[m] = r.opacity;
           metas[m + 1] = r.progress;
-          metas[m + 2] = r.radius;
+          metas[m + 2] = style;
           metas[m + 3] = r.radius * 2;
         }
       }
@@ -450,6 +581,7 @@ export const TelegraphActor = () => {
           const l = lanes[i];
           const len = writeSegmentMatrix(im, i, l.x1, l.y1, l.x2, l.y2, l.width, TELEGRAPH_Z + 0.01);
           writeHexRGB(l.color, colors, i * 3);
+          enforceTelegraphHue(colors, i * 3, PALETTE.WARNING.DASH, false);
 
           const m = i * 4;
           metas[m] = l.opacity;

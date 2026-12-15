@@ -16,6 +16,9 @@ import { MotionData } from '@/engine/ecs/components/MotionData';
 import { IdentityData } from '@/engine/ecs/components/IdentityData';
 import { AIStateData } from '@/engine/ecs/components/AIStateData';
 import { RenderEffect } from '@/engine/ecs/components/RenderEffect';
+import { useGameStore } from '@/engine/state/game/useGameStore';
+import type { HealthSystem } from '@/engine/systems/HealthSystem';
+import type { PanelBuffSystem } from '@/engine/systems/PanelBuffSystem';
 import {
   SECTOR_SCENARIOS,
   ScenarioId,
@@ -89,6 +92,13 @@ const DEFAULT_BOSS_BASE_HP = 360;
 /** Single canonical boss name used by every log / HUD surface. */
 export const BOSS_DISPLAY_NAME = 'OVERLORD_CORE';
 
+/** Canonical feed line for the boss-stage restore (GameEvents.SECTOR_CLIMAX payload label). */
+export const SECTOR_CLIMAX_LABEL = '[SYS] SECTOR CLIMAX // HULL & PANELS RESTORED';
+
+/** opposing_corners deal order: TL, BR, TR, BL (each consecutive pair sits on opposite corners). */
+const CORNER_SX = [-1, 1, 1, -1] as const;
+const CORNER_SY = [1, -1, 1, -1] as const;
+
 export class WaveSystem implements IGameSystem {
   private sector = 1;
   private stageIndex = 0;
@@ -102,6 +112,9 @@ export class WaveSystem implements IGameSystem {
 
   private activeBossId: number | null = null;
   private formationToggle = 0;
+  private cornerBase = 0;
+  /** sector * 100 + stage index of the last SCENARIO_CHANGED (-1 = nothing announced this run). */
+  private lastAnnouncedStageKey = -1;
 
   private spawnQueue: QueuedSpawn[] = [];
   private telegraphedSpawns: PendingTelegraphedSpawn[] = [];
@@ -144,6 +157,8 @@ export class WaveSystem implements IGameSystem {
     this.totalElapsed = 0;
     this.activeBossId = null;
     this.formationToggle = 0;
+    this.cornerBase = 0;
+    this.lastAnnouncedStageKey = -1;
     this.spawnQueue = [];
     this.telegraphedSpawns = [];
     this.scenarioInit = false;
@@ -461,6 +476,12 @@ export class WaveSystem implements IGameSystem {
     GameStream.set('SECTOR', this.sector);
     GameStream.set('SCENARIO_INDEX', stage.index);
 
+    // One announcement per stage: re-entering the stage that is already running (e.g. a scenario
+    // jump onto the current breach) restarts its timeline without logging the breach a second time.
+    const stageKey = this.sector * 100 + stage.index;
+    if (stageKey === this.lastAnnouncedStageKey) return;
+    this.lastAnnouncedStageKey = stageKey;
+
     this.events.emit(GameEvents.SCENARIO_CHANGED, {
       id: stage.id,
       index: stage.index,
@@ -469,6 +490,33 @@ export class WaveSystem implements IGameSystem {
       accentColor: stage.accentColor,
       sector: this.sector,
     });
+
+    if (stage.isBossStage) this.runSectorClimaxProtocol();
+  }
+
+  /**
+   * Boss-stage opener (natural hand-over and scenario jumps alike): the Overlord fight always
+   * starts from a full hull and five intact, un-hijacked panels, and that reset is announced.
+   */
+  private runSectorClimaxProtocol(): void {
+    const health = this.trySystem<HealthSystem>('HealthSystem');
+    if (health) {
+      health.restoreHull();
+      GameStream.set('PLAYER_HEALTH', health.playerHealth);
+    }
+    this.trySystem<PanelBuffSystem>('PanelBuffSystem')?.purgeAllHijacks();
+    useGameStore.getState().repairAllPanels();
+
+    this.events.emit(GameEvents.LOG_DEBUG, { msg: SECTOR_CLIMAX_LABEL, source: 'WaveSystem' });
+    this.events.emit(GameEvents.SECTOR_CLIMAX, { sector: this.sector, label: SECTOR_CLIMAX_LABEL });
+  }
+
+  private trySystem<T extends IGameSystem>(id: string): T | null {
+    try {
+      return ServiceLocator.getSystem<T>(id);
+    } catch {
+      return null;
+    }
   }
 
   private checkStageTimeline(): void {
@@ -679,6 +727,11 @@ export class WaveSystem implements IGameSystem {
       name: BOSS_DISPLAY_NAME,
     });
 
+    // Entrance slam audio. The screen-wide SHOCKWAVE + shake are VFXSystem's BOSS_SPAWNED beat
+    // (emitted once there, on the boss pose); the opening ring salvo is fired by
+    // BossOverlordLogic the moment the core is live.
+    this.events.emit(GameEvents.PLAY_SOUND, { key: 'fx_boss_phase', x });
+
     return entity;
   }
 
@@ -842,14 +895,17 @@ export class WaveSystem implements IGameSystem {
         return { x: BOSS_SPAWN_POS.x, y: BOSS_SPAWN_POS.y };
 
       case 'opposing_corners': {
-        const pair = (this.formationToggle + indexInBurst) % 2;
-        const diagonal = Math.floor(this.formationToggle / 2) % 2;
-        this.formationToggle++;
-        const sx = pair === 0 ? -1 : 1;
-        const sy = (pair === 0 ? 1 : -1) * (diagonal === 0 ? 1 : -1);
+        // Deal the burst round-robin over all four corners (rotated per burst); repeat visits to a
+        // corner fan out along that side so the wave arrives spread instead of in one column.
+        if (indexInBurst === 0) this.cornerBase = (this.cornerBase + 1) % 4;
+        const corner = (this.cornerBase + indexInBurst) % 4;
+        const slot = Math.floor(indexInBurst / 4);
+        const sx = CORNER_SX[corner];
+        const sy = CORNER_SY[corner];
+        const yFrac = Math.max(0.12, 0.72 - (slot % 3) * 0.26);
         return {
-          x: sx * halfW * 0.78 + jitter(),
-          y: sy * halfH * 0.72 + jitter(),
+          x: sx * halfW * (0.8 + (slot % 2) * 0.06) + jitter() * 0.5,
+          y: sy * halfH * yFrac + jitter() * 0.6,
         };
       }
 

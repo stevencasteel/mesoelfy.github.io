@@ -1,9 +1,9 @@
-import { useRef, useEffect, CSSProperties } from 'react';
+import { useRef, useEffect } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { clsx } from 'clsx';
 import { BootHeader } from './atoms/BootHeader';
-import { AsciiRenderer } from './atoms/AsciiRenderer';
+import { BrandWordmark } from './atoms/BrandWordmark';
 import { TypedLog } from './atoms/TypedLog';
 import { BootStyles } from './atoms/BootStyles';
 import { BootBackdrop } from './atoms/BootBackdrop';
@@ -12,23 +12,24 @@ import { BootPanelFrame } from './atoms/BootPanelFrame';
 import { DiagnosticsPanel } from './atoms/DiagnosticsPanel';
 import { HexDumpPanel } from './atoms/HexDumpPanel';
 import { ThreatScanPanel } from './atoms/ThreatScanPanel';
-import { SineScroller } from './atoms/SineScroller';
+import { BootTicker } from './atoms/BootTicker';
 import { DotGridBackground } from '@/ui/kit/atoms/DotGridBackground';
 import { useBootSequence } from './hooks/useBootSequence';
 import { useMatrixRain } from './hooks/useMatrixRain';
 import { useStageScale, WIDE_STAGE, COMPACT_STAGE } from './hooks/useStageScale';
-import { formatBootStamp, BOOT_STEP_PROGRESS } from './data/bootLogs';
-import { SCROLLER_TEXT } from './data/bootContent';
-import { ASCII_TITLE } from '@/engine/config/TextAssets';
+import { formatBootStamp, progressForCompleted, BOOT_STEP_TIMES, BOOT_LINE_COUNT } from './data/bootLogs';
+import { TICKER_TEXT } from './data/bootContent';
 import { Zap, ZapOff, ChevronRight, Power, AlertTriangle, Heart, CornerDownLeft } from 'lucide-react';
 import { useStore } from '@/engine/state/global/useStore';
 
-const ASCII_GHOST = ASCII_TITLE.replace(/^\n/, '').replace(/\n$/, '');
-
-/** Accent colour per narrative step: green → red (unsafe) → purple (bypass) → green → caution yellow. */
+/**
+ * Accent colour per narrative step: green → red (unsafe) → amber (bypass/hijack, same amber the
+ * dashboard uses for hijacked panels) → green → caution yellow. No pink/violet: in-game that hue
+ * family is reserved for enemy bullets.
+ */
 const accentForStep = (step: number): string => {
-  if (step === 3) return '#FF003C';
-  if (step === 4) return '#BC86BA';
+  if (step === 3) return '#FF3B30';
+  if (step === 4) return '#FFB000';
   if (step >= 6) return '#eae747';
   return '#78F654';
 };
@@ -157,21 +158,31 @@ const InitializeButton = ({ onClick, isReady, progress }: { onClick: () => void;
 const DangerTriangle = () => (
   <motion.div
     initial={{ opacity: 0, scale: 0 }}
-    animate={{ opacity: 1, scale: 1, y: [-14, 10, -14], color: ['#FF003C', '#eae747', '#FF003C'] }}
+    animate={{ opacity: 1, scale: 1, y: [-10, 8, -10], color: ['#FF3B30', '#eae747', '#FF3B30'] }}
     transition={{
       y: { duration: 3, repeat: Infinity, ease: "easeInOut" },
       color: { duration: 2, repeat: Infinity, ease: "linear" },
       scale: { type: "spring", bounce: 0.5 },
       opacity: { duration: 0.5 }
     }}
-    className="text-critical-red drop-shadow-[0_0_10px_rgba(255,0,60,0.6)]"
+    className="text-[#FF3B30] drop-shadow-[0_0_10px_rgba(255,59,48,0.55)]"
   >
-    <AlertTriangle size={44} strokeWidth={2.5} />
+    <AlertTriangle size={40} strokeWidth={2.5} />
   </motion.div>
 );
 
-const BootTerminal = ({ step, isBreaching, logsToShow, accent }: { step: number; isBreaching: boolean; logsToShow: ReturnType<typeof useBootSequence>['logsToShow']; accent: string }) => {
-  const progress = BOOT_STEP_PROGRESS[step] ?? 100;
+interface BootTerminalProps {
+  step: number;
+  completed: number;
+  lineStarts: number[];
+  isBreaching: boolean;
+  logsToShow: ReturnType<typeof useBootSequence>['logsToShow'];
+  onLineTyped: (index: number) => void;
+  accent: string;
+}
+
+const BootTerminal = ({ step, completed, lineStarts, isBreaching, logsToShow, onLineTyped, accent }: BootTerminalProps) => {
+  const progress = progressForCompleted(completed);
   return (
     <div className="w-full h-full bg-black/90 border overflow-hidden relative flex flex-col" style={{ borderColor: `${accent}66`, boxShadow: `0 0 30px ${accent}1F`, transition: 'border-color 0.4s ease, box-shadow 0.4s ease' }}>
       <BootHeader step={step} />
@@ -180,22 +191,24 @@ const BootTerminal = ({ step, isBreaching, logsToShow, accent }: { step: number;
         <div className="relative z-10 px-4 py-1.5 flex flex-col font-tech">
           {logsToShow.map((line, i) => (
             <TypedLog
-              key={i}
+              key={line.text}
+              index={i}
               text={line.text}
               color={line.color}
               speed={line.speed}
               showDots={line.hasDots}
               blinkCycles={line.blinkCycles}
               isActive={i === step && !isBreaching}
-              isPast={i < step}
-              stamp={formatBootStamp(i)}
+              isPast={i < completed}
+              stamp={formatBootStamp(lineStarts[i] ?? BOOT_STEP_TIMES[i])}
               detail={line.detail}
               detailColor={line.detailColor}
+              onTyped={onLineTyped}
             />
           ))}
         </div>
       </div>
-      {/* Payload progress footer */}
+      {/* Payload progress footer: advances only as lines finish typing */}
       <div className="shrink-0 h-[30px] flex items-center gap-3 px-4 border-t font-tech text-[11px] tracking-[0.16em]" style={{ borderColor: `${accent}33` }}>
         <span className="text-gray-300">PAYLOAD</span>
         <div className="flex-1 h-[8px] bg-white/[0.06] overflow-hidden">
@@ -205,28 +218,20 @@ const BootTerminal = ({ step, isBreaching, logsToShow, accent }: { step: number;
               transform: `scaleX(${progress / 100})`,
               color: accent,
               backgroundImage: 'repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 8px)',
-              transition: 'transform 0.5s cubic-bezier(0.2,0.8,0.2,1), color 0.3s ease',
+              transition: 'transform 0.35s cubic-bezier(0.2,0.8,0.2,1), color 0.3s ease',
             }}
           />
         </div>
         <span className="tabular-nums font-bold w-[38px] text-right" style={{ color: accent }}>{progress}%</span>
+        <span className="tabular-nums text-gray-400 w-[34px] text-right">{Math.min(completed, BOOT_LINE_COUNT)}/{BOOT_LINE_COUNT}</span>
       </div>
     </div>
   );
 };
 
-const HeroLogo = ({ step, sizeClass, ghostStyle }: { step: number; sizeClass: string; ghostStyle?: CSSProperties }) => (
-  <div className="relative">
-    <AsciiRenderer step={step} sizeClass={sizeClass} glow />
-    {/* Chromatic glitch ghost */}
-    <pre
-      aria-hidden="true"
-      className={clsx('boot-glitch absolute inset-0 m-0 font-mono font-bold leading-[0.95] whitespace-pre text-center select-none pointer-events-none text-[#BC86BA] mix-blend-screen', sizeClass)}
-      style={ghostStyle}
-    >
-      {ASCII_GHOST}
-    </pre>
-  </div>
+/** Boot hero: the dashboard's own brand logotype (mark + lowercase "mesoelfy") as a CRT sign. */
+const HeroLogo = ({ step, accent, height }: { step: number; accent: string; height: number }) => (
+  <BrandWordmark height={height} accent={accent} glitchColor={step === 3 ? '#FF3B30' : '#D9FFC8'} />
 );
 
 export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: () => void, onBreachStart: () => void }) => {
@@ -237,7 +242,7 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
   const activeModal = useStore((s) => s.activeModal);
   const reducedMotion = useReducedMotion() ?? false;
   const { layout, scale } = useStageScale();
-  const { step, isBreaching, isReady, handleInitialize, logsToShow } = useBootSequence({ onComplete, onBreachStart });
+  const { step, completed, lineStarts, isBreaching, isReady, handleInitialize, handleLineTyped, logsToShow } = useBootSequence({ onComplete, onBreachStart });
 
   useMatrixRain(canvasRef, true, isBreaching, step, reducedMotion);
 
@@ -259,7 +264,7 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
   }, [openModal, activeModal, isBreaching, handleInitialize]);
 
   const accent = accentForStep(step);
-  const progress = BOOT_STEP_PROGRESS[step] ?? 100;
+  const progress = progressForCompleted(completed);
   const isWide = layout === 'wide';
   const stage = isWide ? WIDE_STAGE : COMPACT_STAGE;
   const openSupport = () => {
@@ -276,7 +281,7 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
       title="Open Support / Tip Jar (Press 4)"
       aria-label="Open support and tip jar modal"
     >
-      <Heart size={11} className="fill-current text-latent-purple-light" />
+      <Heart size={11} className="fill-current text-alert-yellow" />
       <span>CMD_4: SUPPORT</span>
     </button>
   );
@@ -310,18 +315,18 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
           transition: isBreaching ? 'transform 0.8s cubic-bezier(0.7, 0, 0.84, 0), opacity 0.5s ease-in, filter 0.5s ease-in' : 'none',
         }}
       >
-        <BootTopBar step={step} accent={accent} compact={!isWide} onSkip={handleInitialize} />
+        <BootTopBar step={step} completed={completed} total={BOOT_LINE_COUNT} accent={accent} compact={!isWide} onSkip={handleInitialize} />
 
         {isWide ? (
           <>
-            {/* HERO: wordmark */}
-            <div className="absolute left-0 right-0 top-[66px] flex flex-col items-center">
-              <div className="flex items-center gap-10">
-                <div className="w-11">{step >= 3 && <DangerTriangle />}</div>
-                <HeroLogo step={step} sizeClass="text-[22px]" />
-                <div className="w-11">{step >= 3 && <DangerTriangle />}</div>
+            {/* HERO: brand logotype (same asset as the dashboard header) */}
+            <div className="absolute left-0 right-0 top-[82px] flex flex-col items-center">
+              <div className="flex items-center gap-12">
+                <div className="w-10">{step >= 3 && <DangerTriangle />}</div>
+                <HeroLogo step={step} accent={accent} height={152} />
+                <div className="w-10">{step >= 3 && <DangerTriangle />}</div>
               </div>
-              <div className="mt-4 flex items-center gap-4 font-tech text-[14px] tracking-[0.42em] text-gray-200 select-none">
+              <div className="mt-6 flex items-center gap-4 font-tech text-[14px] tracking-[0.42em] text-gray-200 select-none">
                 <span className="h-px w-[150px]" style={{ background: `linear-gradient(90deg, transparent, ${accent})` }} />
                 <span>NEURAL INTERFACE</span>
                 <span style={{ color: accent }}>◆</span>
@@ -334,14 +339,14 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
 
             {/* LEFT COLUMN */}
             <div className="absolute left-10 top-[310px] w-[400px] flex flex-col gap-4">
-              <DiagnosticsPanel step={step} accent={accent} />
+              <DiagnosticsPanel step={step} completed={completed} accent={accent} />
               <HexDumpPanel accent={accent} />
             </div>
 
             {/* CENTER COLUMN: terminal + CTA */}
             <div className="absolute left-[470px] top-[310px] w-[660px] flex flex-col">
               <div className="h-[350px]">
-                <BootTerminal step={step} isBreaching={isBreaching} logsToShow={logsToShow} accent={accent} />
+                <BootTerminal step={step} completed={completed} lineStarts={lineStarts} isBreaching={isBreaching} logsToShow={logsToShow} onLineTyped={handleLineTyped} accent={accent} />
               </div>
               <div className="mt-3.5">
                 <InitializeButton onClick={handleInitialize} isReady={isReady} progress={progress} />
@@ -351,13 +356,13 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
                 <span className="text-gray-600">·</span>
                 <span>AUDIO ENGAGES ON START</span>
                 <span className="text-gray-600">·</span>
-                <span><span className="text-latent-purple-light">[4]</span> SUPPORT</span>
+                <span><span className="text-alert-yellow">[4]</span> SUPPORT</span>
               </div>
             </div>
 
             {/* RIGHT COLUMN */}
             <div className="absolute right-10 top-[310px] w-[400px] flex flex-col gap-4">
-              <ThreatScanPanel step={step} accent={accent} />
+              <ThreatScanPanel step={step} completed={completed} accent={accent} />
               <BootPanelFrame title="GRAPHICS_KERNEL" accent={accent} right={supportButton} bodyClassName="px-3.5 py-3 flex flex-col gap-3" className="h-[190px]" delay={0.28}>
                 <GraphicsToggle mode={graphicsMode} setMode={setGraphicsMode} />
                 <div className="flex flex-col gap-1 font-tech text-[11px] leading-snug tracking-[0.06em] text-gray-300">
@@ -367,9 +372,9 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
               </BootPanelFrame>
             </div>
 
-            {/* DEMOSCENE SINE SCROLLER */}
-            <div className="absolute left-0 right-0 top-[790px] h-[66px]">
-              <SineScroller text={SCROLLER_TEXT} width={WIDE_STAGE.w} height={66} />
+            {/* FOOTER TICKER: straight, low-contrast, docked on the status bar (clear of the CTA) */}
+            <div className="absolute left-10 right-10 bottom-[36px] h-[26px] border-t" style={{ borderColor: `${accent}1A` }}>
+              <BootTicker text={TICKER_TEXT} accent={accent} />
             </div>
 
             {/* BOTTOM STATUS LINE */}
@@ -385,10 +390,10 @@ export const MatrixBootSequence = ({ onComplete, onBreachStart }: { onComplete: 
         ) : (
           <div className="absolute left-0 right-0 top-[64px] bottom-6 px-10 flex flex-col items-center gap-5">
             <div className="flex items-center gap-4">
-              <HeroLogo step={step} sizeClass="text-[9.5px]" />
+              <HeroLogo step={step} accent={accent} height={96} />
             </div>
             <div className="w-full h-[350px] shrink-0">
-              <BootTerminal step={step} isBreaching={isBreaching} logsToShow={logsToShow} accent={accent} />
+              <BootTerminal step={step} completed={completed} lineStarts={lineStarts} isBreaching={isBreaching} logsToShow={logsToShow} onLineTyped={handleLineTyped} accent={accent} />
             </div>
             <div className="w-full shrink-0">
               <InitializeButton onClick={handleInitialize} isReady={isReady} progress={progress} />

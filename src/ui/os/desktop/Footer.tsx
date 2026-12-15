@@ -12,7 +12,7 @@ const IDLE_MESSAGES = [
 
 const FALLBACK_LOG_TEXT = "SYSTEM_MONITORING...";
 
-type FooterLogType = 'info' | 'warn' | 'crit' | 'zen' | 'overdrive';
+type FooterLogType = 'info' | 'warn' | 'crit' | 'zen' | 'overdrive' | 'restore';
 
 export const Footer = () => {
   const commitHash = process.env.NEXT_PUBLIC_COMMIT_HASH || 'UNKNOWN';
@@ -32,6 +32,8 @@ export const Footer = () => {
 
   const [log, setLog] = useState<{ text: string; type: FooterLogType }>({ text: "SYSTEM_ONLINE", type: 'info' });
   const lockUntilRef = useRef(0);
+  // The sector-climax restore line outranks the boss entrance lines that follow it in the same beat
+  const restoreUntilRef = useRef(0);
 
   useEffect(() => {
     const canUpdate = () => {
@@ -67,14 +69,15 @@ export const Footer = () => {
             ? 'KERNEL BREACH // OVERLORD_CORE'
             : p.label.replace(/[\u26A0\uFE0F]/g, '').trim().toUpperCase();
         const modifier = p.modifierLabel.trim().toUpperCase();
+        // "SEC-01 // BREACH 01 // MEMORY_LEAK_SWARM // +25% XP GAIN" (no redundant "BREACH: BREACH")
         setLog({
-            text: `>> ${sectorTag} BREACH: ${label}${modifier ? ` // ${modifier}` : ''}`,
+            text: `>> ${sectorTag} // ${label}${modifier ? ` // ${modifier}` : ''}`,
             type: p.id === 'BOSS_OVERLORD' ? 'crit' : 'info',
         });
         lockUntilRef.current = Date.now() + 2000;
     });
     const unsubBossSpawn = GameEventBus.subscribe(GameEvents.BOSS_SPAWNED, (p) => {
-        if (!isCombatActive()) return;
+        if (!isCombatActive() || Date.now() < restoreUntilRef.current) return;
         const sectorTag = `SEC-${String(Math.max(1, Math.floor(p.sector || 1))).padStart(2, '0')}`;
         setLog({
             text: `>> KERNEL BREACH: ${p.name || 'OVERLORD_CORE'} DETECTED [${sectorTag} // HP:${Math.round(p.maxHp)}]`,
@@ -84,6 +87,7 @@ export const Footer = () => {
     });
     const unsubBossPhase = GameEventBus.subscribe(GameEvents.BOSS_PHASE_CHANGED, (p) => {
         if (!isCombatActive()) return;
+        if (p.phase <= 1 && Date.now() < restoreUntilRef.current) return;
         const label = (p.label || `PHASE ${p.phase}`).trim().toUpperCase();
         setLog({
             text: `>> OVERLORD_CORE ESCALATION: ${label}`,
@@ -91,13 +95,21 @@ export const Footer = () => {
         });
         lockUntilRef.current = Date.now() + 2200;
     });
-    const unsubOverdrive = GameEventBus.subscribe(GameEvents.OVERDRIVE_ACTIVATED, (p) => {
+    const unsubOverdrive = GameEventBus.subscribe(GameEvents.OVERDRIVE_ACTIVATED, () => {
         if (!isCombatActive()) return;
         setLog({
-            text: `>> OVERDRIVE SURGE ENGAGED // ${p.duration}S HYPER-CYCLE`,
+            // No seconds here: the stage band chip is the single live overdrive countdown
+            text: `>> OVERDRIVE SURGE ENGAGED // HYPER-CYCLE ONLINE`,
             type: 'overdrive',
         });
         lockUntilRef.current = Date.now() + 2000;
+    });
+    const unsubClimax = GameEventBus.subscribe(GameEvents.SECTOR_CLIMAX, (p) => {
+        if (!isCombatActive()) return;
+        const label = (p?.label || '[SYS] SECTOR CLIMAX // HULL & PANELS RESTORED').trim().toUpperCase();
+        setLog({ text: `>> ${label}`, type: 'restore' });
+        lockUntilRef.current = Date.now() + 2600;
+        restoreUntilRef.current = Date.now() + 2600;
     });
     const unsubGameOver = GameEventBus.subscribe(GameEvents.GAME_OVER, () => {
         setLog({ text: "⚠ SYSTEM FAILURE // CONNECTION LOST ⚠", type: 'crit' });
@@ -122,6 +134,7 @@ export const Footer = () => {
         unsubBossSpawn();
         unsubBossPhase();
         unsubOverdrive();
+        unsubClimax();
         unsubGameOver();
         unsubZen();
         clearInterval(interval);
@@ -143,7 +156,8 @@ export const Footer = () => {
             "whitespace-nowrap font-bold tracking-wider truncate",
             isZenMode ? "text-purple-300 animate-pulse" :
             isGameOver || log.type === 'crit' ? "text-critical-red animate-pulse" :
-            log.type === 'overdrive' ? "text-[#00F0FF]" :
+            log.type === 'overdrive' ? "text-[#FFD700]" :
+            log.type === 'restore' ? "text-primary-green-light" :
             log.type === 'warn' ? "text-alert-yellow" :
             "text-primary-green"
           )}

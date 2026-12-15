@@ -13,11 +13,24 @@ import { AITimerID } from '@/engine/ai/AITimerID';
 import { EnemyTypes } from '@/engine/config/Identifiers';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { GameEvents } from '@/engine/signals/GameEvents';
-import { PALETTE } from '@/engine/config/Palette';
 import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
 import { ViewportHelper, WorldRect } from '@/engine/math/ViewportHelper';
 
 const spawnPhase = new SpawnPhase();
+
+// Beam colors follow the shared warning language (renderer also enforces it by phase).
+const BEAM_WARN = '#FFE45C';
+const BEAM_FIRE = '#FF5A1F';
+
+/**
+ * Attack token: splicers take turns. No two lock-ons start within this window, so a pack of
+ * splicers reads as a cadence of individual telegraphed shots, not a wall of simultaneous beams.
+ */
+const LOCK_STAGGER_SECONDS = 1.15;
+/** Lock skew range (rad): the frozen corridor lands near, not exactly on, the ship it tracked. */
+const LOCK_SKEW_MIN = 0.045;
+const LOCK_SKEW_RANGE = 0.06;
+let lastLockStartTime = -Infinity;
 
 export const pointToSegmentDist = (
   px: number,
@@ -138,7 +151,7 @@ export const SplicerLogic: EnemyLogic = {
           x2,
           y2,
           width: 0.38,
-          color: PALETTE.MAGENTA.PRIMARY,
+          color: BEAM_WARN,
           opacity: 0.92 + progress * 0.08,
           phase: 'locking',
         });
@@ -146,6 +159,11 @@ export const SplicerLogic: EnemyLogic = {
         if (timer <= 0) {
           state.current = AI_STATE.LOCKED;
           state.timers[AITimerID.LOCK] = lockedDuration;
+          // The tracking jitters as it freezes: the locked corridor (which is what the telegraph
+          // shows and what fires) ends up slightly off the tracked ship - a parked ship is
+          // clipped some of the time, a moving one is rarely hit at all.
+          const skew = LOCK_SKEW_MIN + Math.random() * LOCK_SKEW_RANGE;
+          state.data.lockedAngle = nextAngle + (Math.random() < 0.5 ? -skew : skew);
           if (effect) effect.flash = 0.65;
         }
         break;
@@ -172,7 +190,7 @@ export const SplicerLogic: EnemyLogic = {
           x2,
           y2,
           width: 0.68,
-          color: PALETTE.MAGENTA.LIGHT,
+          color: BEAM_WARN,
           opacity: 0.98,
           phase: 'locked',
         });
@@ -202,7 +220,7 @@ export const SplicerLogic: EnemyLogic = {
           motion.vy = -sinA * 9.5;
           ctx.playSound('fx_railgun_fire', transform.x);
           ctx.emitEvent(GameEvents.TRAUMA_ADDED, { amount: 0.38 });
-          ctx.spawnFX('EXPLOSION_MAGENTA', transform.x + cosA * 0.9, transform.y + sinA * 0.9, angle);
+          ctx.spawnFX('EXPLOSION_YELLOW', transform.x + cosA * 0.9, transform.y + sinA * 0.9, angle);
           if (effect) effect.flash = 1.0;
 
           // Damage player if inside beam corridor
@@ -239,7 +257,7 @@ export const SplicerLogic: EnemyLogic = {
           x2,
           y2,
           width: 1.32 * (0.6 + beamFrac * 0.4),
-          color: PALETTE.MAGENTA.PRIMARY,
+          color: BEAM_FIRE,
           opacity: 1.0,
           phase: 'firing',
         });
@@ -290,7 +308,13 @@ export const SplicerLogic: EnemyLogic = {
         // Never stall forever: if the band is unreachable, fire anyway after a grace period
         const overdue = waitTimer <= -0.9;
 
-        if (waitTimer <= 0 && (inBand || pinnedAtPerimeter || overdue)) {
+        // Sim time restarts with a fresh engine: never let a stale token block the new run
+        if (ctx.time < lastLockStartTime) lastLockStartTime = -Infinity;
+        // Attack token + post-hit mercy: no fresh lock-on while the ship is recovering from a hit
+        const tokenFree = ctx.time - lastLockStartTime >= LOCK_STAGGER_SECONDS && ctx.mercy <= 0;
+
+        if (waitTimer <= 0 && tokenFree && (inBand || pinnedAtPerimeter || overdue)) {
+          lastLockStartTime = ctx.time;
           motion.vx *= 0.5;
           motion.vy *= 0.5;
           state.current = AI_STATE.LOCKING;

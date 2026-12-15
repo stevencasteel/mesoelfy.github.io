@@ -18,12 +18,29 @@ import { WEAPONS } from '@/engine/config/defs/Weapons';
 import { EnemyTypes } from '@/engine/config/Identifiers';
 import { applyGlowBlending } from '@/engine/graphics/GlowBlending';
 import { setDisplayColor } from '@/engine/graphics/ColorUtils';
+import { PALETTE } from '@/engine/config/Palette';
 
 let isRegistered = false;
 
-// Hostile projectile rim colours (contract: hot white core + red / magenta rim)
-const HOSTILE_RED = '#FF2D55';
-const HOSTILE_MAGENTA = '#FF3BD4';
+// Hostile projectile rim colours. COLOR GRAMMAR: enemy bullets are the ONLY hot-pink /
+// magenta things on screen (white core + #FF2D8A / #FF3BD4 rim).
+const HOSTILE_RED = PALETTE.BULLET.RIM;
+const HOSTILE_MAGENTA = PALETTE.BULLET.RIM_HOT;
+
+/** Premultiplied "over" blending (shader outputs rgb * a): lets a bullet draw its dark outline band. */
+const applyPremultipliedOver = (mat: THREE.Material) => {
+  mat.blending = THREE.CustomBlending;
+  mat.blendEquation = THREE.AddEquation;
+  mat.blendSrc = THREE.OneFactor;
+  mat.blendDst = THREE.OneMinusSrcAlphaFactor;
+  mat.blendEquationAlpha = THREE.AddEquation;
+  mat.blendSrcAlpha = THREE.OneFactor;
+  mat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.needsUpdate = true;
+  return mat;
+};
 
 export const registerAllAssets = () => {
   if (isRegistered) return;
@@ -97,7 +114,7 @@ export const registerAllAssets = () => {
               uQuadScale: { value: solid ? 1.75 : 1.85 }
           }
       });
-      applyGlowBlending(mat);
+      applyPremultipliedOver(mat);
       mat.depthTest = false;
       return mat;
   };
