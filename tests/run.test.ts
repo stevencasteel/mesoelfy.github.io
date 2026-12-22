@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createHeadlessEngine, HeadlessEngine } from './helpers/headlessEngine';
+import { createHeadlessEngine, HeadlessEngine, WORLD } from './helpers/headlessEngine';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { GameStream } from '@/engine/state/GameStream';
 import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
@@ -9,6 +9,7 @@ import { runModifiers } from '@/engine/run/runModifiers';
 import { rollDraft, UPGRADE_IDS, UPGRADES } from '@/engine/run/upgrades';
 import { SECTOR_SCENARIOS } from '@/engine/config/Scenarios';
 import { PanelId } from '@/engine/config/PanelConfig';
+import type { PanelRegistrySystem } from '@/engine/systems/PanelRegistrySystem';
 import type { WaveSystem } from '@/engine/systems/WaveSystem';
 
 const TICK = 1 / 60;
@@ -62,6 +63,16 @@ describe('run lifecycle', () => {
     expect(h.hostiles()).toHaveLength(0);
     restoreArt();
     stepUntil(() => h.hostiles().length > 0, 6);
+  });
+
+  it('reboots a downed window in about three seconds of holding the cursor on it', () => {
+    h.start();
+    const art = ServiceLocator.getSystem<PanelRegistrySystem>('PanelRegistrySystem').getPanelRect(PanelId.ART)!;
+    h.moveMouse(art.x / WORLD.width + 0.5, 0.5 - art.y / WORLD.height);
+    h.qa.stepSim(2.5);
+    expect(GameStream.get('PANEL_DEAD_ART')).toBe(1);
+    h.qa.stepSim(1.5);
+    expect(GameStream.get('PANEL_DEAD_ART')).toBe(0);
   });
 
   it('does not hold the first wave forever', () => {

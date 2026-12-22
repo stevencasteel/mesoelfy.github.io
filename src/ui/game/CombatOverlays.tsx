@@ -60,7 +60,7 @@ export const WaveBanner = () => {
     <div key={card.key} className="banner" data-tone={card.tone} style={{ '--ms': `${card.ms}ms` } as React.CSSProperties} role="status">
       <div className="banner-band">
         <small>{card.over}</small>
-        <h2 aria-label={card.title}>
+        <h2 aria-label={card.title} style={{ '--n': card.title.length } as React.CSSProperties}>
           {Array.from(card.title, (ch, i) => (
             <span key={i} aria-hidden="true" style={{ '--i': i } as React.CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>
           ))}

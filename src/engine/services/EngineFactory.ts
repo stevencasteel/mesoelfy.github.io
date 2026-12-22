@@ -111,7 +111,7 @@ export class EngineFactory {
 
     const movementSystem = new PlayerMovementSystem(inputSystem, registry, interactionSystem, gameStateSystem);
     const waveSystem = new WaveSystem(spawner, panelSystem, eventBus);
-    const structureSystem = new StructureSystem(panelSystem);
+    const structureSystem = new StructureSystem(panelSystem, interactionSystem);
     
     const combatSystem = new CombatSystem(registry, eventBus, rawFastBus, audioService);
     const collisionSystem = new CollisionSystem(physicsSystem, combatSystem, registry);

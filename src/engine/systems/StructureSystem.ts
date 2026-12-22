@@ -1,28 +1,26 @@
-import { IGameSystem, IPanelSystem } from '@/engine/interfaces';
+import { IGameSystem, IInteractionSystem, IPanelSystem } from '@/engine/interfaces';
+import { GAMEPLAY_CONFIG } from '@/engine/config/GameplayConfig';
 
+const { DECAY_INTERVAL, DECAY_AMOUNT } = GAMEPLAY_CONFIG.STRUCTURE;
+
+/** A half-finished reboot slips back once you leave the window. It never works against you while you hold it. */
 export class StructureSystem implements IGameSystem {
   private decayTimer = 0;
-  private readonly DECAY_INTERVAL = 0.1; 
-  private readonly DECAY_AMOUNT = 2; 
 
-  constructor(private panelSystem: IPanelSystem) {}
+  constructor(
+    private panelSystem: IPanelSystem,
+    private interaction: IInteractionSystem
+  ) {}
 
   update(delta: number, _time: number): void {
     this.decayTimer += delta;
-    
-    if (this.decayTimer >= this.DECAY_INTERVAL) {
-        this.processDecay();
-        this.decayTimer = 0;
-    }
-  }
-
-  private processDecay() {
-      const panels = this.panelSystem.getAllPanels();
-      for (const p of panels) {
-          if (p.isDestroyed && p.health > 0) {
-               this.panelSystem.decayPanel(p.id, this.DECAY_AMOUNT);
-          }
+    if (this.decayTimer < DECAY_INTERVAL) return;
+    this.decayTimer = 0;
+    for (const p of this.panelSystem.getAllPanels()) {
+      if (p.isDestroyed && p.health > 0 && p.id !== this.interaction.hoveringPanelId) {
+        this.panelSystem.decayPanel(p.id, DECAY_AMOUNT);
       }
+    }
   }
 
   teardown(): void {}

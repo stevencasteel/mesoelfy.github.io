@@ -45,7 +45,7 @@ export const PANEL_BUFF_META: Record<PanelId, PanelBuffMeta> = {
   },
   [PanelId.SOCIAL]: {
     id: PanelId.SOCIAL,
-    passiveTag: 'SEEKER RANGE',
+    passiveTag: 'SEEK RANGE',
     overclockLabel: 'GHOST DAEMON',
     accentColor: OVERCLOCK_COLOR,
   },

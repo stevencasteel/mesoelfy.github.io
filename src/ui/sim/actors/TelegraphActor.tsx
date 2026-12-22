@@ -389,7 +389,7 @@ const RING_FRAG = /* glsl */ `
       float glyphA = glyph * 0.98 + pips;
       // The marker wears the colour of what is arriving; a boss wind-up stays red
       vec3 accent = mix(RED, vColor, portal * (1.0 - overBoss));
-      col = mix(vec3(1.0), accent, 0.55 * portal) * ringWhite + vec3(1.0) * (glyphA + bossRing) + accent * (fillA * 1.8 + arcA);
+      col = mix(vec3(1.0), accent, 0.8 * portal) * ringWhite + vec3(1.0) * (glyphA + bossRing) + accent * (fillA * 1.8 + arcA);
       alpha = ringWhite + fillA + arcA + glyphA + bossRing;
       float backing = (1.0 - smoothstep(R - 0.12, R - 0.06, r)) * (1.0 - glyph);
       dark = (keyline * 0.65 + backing * mix(0.25, 0.82, overBoss)) * portal + glyphEdge * 0.7
@@ -734,6 +734,8 @@ const clCount = new Float32Array(MAX_RINGS);
 const clProgress = new Float32Array(MAX_RINGS);
 const clOpacity = new Float32Array(MAX_RINGS);
 const clRadius = new Float32Array(MAX_RINGS);
+/** Colour of the enemy a marker announces; white once a cluster mixes types. */
+const clColor: string[] = [];
 const ringStyleScratch = new Int8Array(MAX_RINGS);
 const tetherSiphonScratch = new Uint8Array(MAX_TETHERS);
 
@@ -1006,7 +1008,8 @@ export const TelegraphActor = () => {
             clProgress[merged] = 0;
             clOpacity[merged] = 0;
             clRadius[merged] = R;
-          }
+            clColor[merged] = r.color;
+          } else if (clColor[merged] !== r.color) clColor[merged] = WHITE_HEX;
           clSumX[merged] += x;
           clSumY[merged] += y;
           clCount[merged] += 1;
@@ -1034,6 +1037,7 @@ export const TelegraphActor = () => {
               clProgress[i] = Math.max(clProgress[i], clProgress[j]);
               clOpacity[i] = Math.max(clOpacity[i], clOpacity[j]);
               clRadius[i] = Math.max(clRadius[i], clRadius[j]);
+              if (clColor[i] !== clColor[j]) clColor[i] = WHITE_HEX;
               const last = clusters - 1;
               clX[j] = clX[last];
               clY[j] = clY[last];
@@ -1043,6 +1047,7 @@ export const TelegraphActor = () => {
               clProgress[j] = clProgress[last];
               clOpacity[j] = clOpacity[last];
               clRadius[j] = clRadius[last];
+              clColor[j] = clColor[last];
               clusters--;
               j--;
               folded = true;
@@ -1067,7 +1072,7 @@ export const TelegraphActor = () => {
             if (bx * bx + by * by < reach * reach) overBoss = 1;
           }
           writeCircleMatrix(im, count, cx, cy, drawR, TELEGRAPH_Z + 0.01);
-          writeHexRGB(WHITE_HEX, colors, count * 3);
+          writeHexRGB(clColor[c], colors, count * 3);
           let m = count * 4;
           metas[m] = Math.min(1, clOpacity[c] * 1.2);
           metas[m + 1] = clProgress[c];
