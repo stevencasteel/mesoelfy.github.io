@@ -247,7 +247,7 @@ export default function Home() {
                     className={clsx('relative z-panel flex-none origin-top-left transition-opacity duration-1000', isZenMode && 'opacity-0 pointer-events-none')}
                     style={{ width: fit.width, height: fit.scale < 1 ? fit.height : `calc(100vh - ${HUD_HEIGHT}px)`, transform: fit.scale < 1 ? `scale(${fit.scale})` : undefined }}
                   >
-                    <Desktop live={live} on={!onTitle} />
+                    <Desktop live={live} on={!onTitle} browsing={phase === 'browse'} onDefend={startRun} />
                   </div>
                 </main>
 

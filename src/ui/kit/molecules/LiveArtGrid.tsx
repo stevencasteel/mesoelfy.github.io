@@ -1,11 +1,8 @@
-import { useEffect, useState, useRef, memo } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '@/engine/state/global/useStore';
-import { useGameStore } from '@/engine/state/game/useGameStore';
+import { useRunStore } from '@/engine/run/useRunStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { getPan } from '@/engine/audio/AudioUtils';
-import { motion, AnimatePresence } from 'framer-motion';
-import { clsx } from 'clsx';
-import { PanelId } from '@/engine/config/PanelConfig';
 import galleryRaw from '@/engine/config/static/gallery.json';
 
 interface ArtItem {
@@ -15,159 +12,79 @@ interface ArtItem {
   thumb: string;
 }
 
+const GALLERY = galleryRaw as ArtItem[];
 const GRID_SIZE = 12;
+/** One portrait is replaced at a time, so the wall is alive but never busy. */
+const SWAP_MS = 900;
 
-const SPEEDS = [
-    { min: 4000, max: 4500 },
-    { min: 5000, max: 5500 },
-    { min: 6000, max: 6500 }
-];
-
-// HOISTED FUNCTIONS TO PREVENT RE-ALLOCATION ON RENDER
-const shuffle = <T,>(array: T[]): T[] => {
-    for (let i = array.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [array[i], array[j]] = [array[j], array[i]];
-    }
-    return array;
+const shuffled = (items: readonly ArtItem[]): ArtItem[] => {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 };
 
-const getNextTime = () => {
-    const tier = SPEEDS[Math.floor(Math.random() * SPEEDS.length)];
-    const duration = tier.min + Math.random() * (tier.max - tier.min);
-    return Date.now() + duration;
-};
-
-const ArtCell = memo(({ item, isDestroyed, onClick }: { item: ArtItem | undefined; isDestroyed: boolean; onClick: (id: string, e: React.MouseEvent) => void }) => {
-    const key = item ? item.uniqueId : 'empty';
-    const seed = item ? (item.uniqueId.charCodeAt(0) + item.uniqueId.charCodeAt(item.uniqueId.length - 1)) : 0;
-    const duration = 0.6 + (seed % 6) * 0.08;
-
-    return (
-        <div className="relative w-full aspect-square bg-[#030706] border-transparent overflow-hidden rounded-[1px]">
-            <AnimatePresence mode="popLayout" initial={false}>
-                {item ? (
-                    <motion.button
-                        key={key}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: duration, ease: "easeInOut" }}
-                        onClick={(e) => onClick(item.uniqueId, e)}
-                        onMouseEnter={(e) => !isDestroyed && AudioSystem.playHover(getPan(e))}
-                        className={clsx(
-                            "absolute inset-0 w-full h-full group/tile border flex items-center justify-center transition-colors bg-[#030706]",
-                            isDestroyed
-                                ? "border-[#FF3B30]/20 cursor-default"
-                                : "border-primary-green-dim/30 hover:border-primary-green-light hover:shadow-[0_0_15px_rgba(120,246,84,0.3)] cursor-pointer"
-                        )}
-                    >
-                        <div className={clsx("absolute inset-0 transition-colors z-0", isDestroyed ? "bg-[#FF3B30]/5" : "bg-[#040B08] group-hover/tile:bg-primary-green/10")} />
-                        {/* The thumbnail stays mounted (just hidden) while the panel is breached, so it is
-                            already fetched + decoded and reappears instantly on SYSTEM RESTORED. */}
-                        <img
-                            src={item.thumb} alt={item.title} loading="eager" decoding="async"
-                            className={clsx(
-                                "relative z-10 w-[95%] h-[95%] object-contain pointer-events-none scale-110 group-hover/tile:scale-100 group-hover/tile:brightness-110 transition-transform duration-300 ease-out",
-                                isDestroyed ? "opacity-0" : "opacity-100"
-                            )}
-                        />
-                        <div className={"absolute top-0 left-0 z-20 opacity-0 group-hover/tile:opacity-100 transition-opacity"}>
-                            <div className={clsx("text-[11px] font-tech font-bold leading-none px-1.5 py-1 border-b border-r border-transparent transition-colors", isDestroyed ? "bg-[#FF3B30]/25 text-[#FF5A4F] animate-pulse" : "bg-black/80 text-primary-green-light group-hover/tile:text-white")}>
-                                {isDestroyed ? "ERR" : item.id}
-                            </div>
-                        </div>
-                        {!isDestroyed && <div className={"absolute bottom-0 right-0 w-1.5 h-1.5 border-b border-r border-primary-green-dim/50 group-hover/tile:border-primary-green-light z-20"} />}
-                    </motion.button>
-                ) : (
-                    <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 w-full h-full bg-black/20" />
-                )}
-            </AnimatePresence>
-        </div>
-    );
+/** The incoming portrait fades in over the outgoing one, which is dropped once it is covered. */
+const ArtCell = memo(({ item, onOpen }: { item: ArtItem; onOpen: (id: string, e: React.MouseEvent) => void }) => {
+  const [under, setUnder] = useState(item);
+  return (
+    <button type="button" className="art" aria-label={item.title} onClick={(e) => onOpen(item.uniqueId, e)} onMouseEnter={(e) => AudioSystem.playHover(getPan(e))}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {under !== item && <img src={under.thumb} alt="" />}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img key={item.uniqueId} className={under !== item ? 'in' : undefined} src={item.thumb} alt="" onAnimationEnd={() => setUnder(item)} />
+      <span>{item.id}</span>
+    </button>
+  );
 });
+ArtCell.displayName = 'ArtCell';
 
-ArtCell.displayName = "ArtCell";
-
+/** ART_DB: a wall of portraits from the gallery. It holds still during a fight. */
 export const LiveArtGrid = () => {
   const openModal = useStore((s) => s.openModal);
   const setSelectedArtId = useStore((s) => s.setSelectedArtId);
-  const panelState = useGameStore((state) => state.panels[PanelId.ART]);
-  const isDestroyed = panelState ? panelState.isDestroyed : false;
-
-  const [displayItems, setDisplayItems] = useState<ArtItem[]>(() => (galleryRaw as ArtItem[]).slice(0, GRID_SIZE));
-
-  const deckRef = useRef<ArtItem[]>([]);
-  const displayItemsRef = useRef<ArtItem[]>([]);
-  const nextUpdateTimesRef = useRef<number[]>([]);
+  const [items, setItems] = useState<ArtItem[]>(() => GALLERY.slice(0, GRID_SIZE));
+  const deck = useRef<ArtItem[]>([]);
 
   useEffect(() => {
-      const fullDeck = shuffle([...(galleryRaw as ArtItem[])]);
-      const initialHand = fullDeck.splice(0, GRID_SIZE);
-
-      deckRef.current = fullDeck;
-      displayItemsRef.current = initialHand;
-
-      nextUpdateTimesRef.current = Array.from({ length: GRID_SIZE }, () => {
-          return Date.now() + 2000 + (Math.random() * 8000);
+    const cards = shuffled(GALLERY);
+    const first = setTimeout(() => setItems(cards.splice(0, GRID_SIZE)), 0);
+    deck.current = cards;
+    let last = -1;
+    const tick = setInterval(() => {
+      if (document.hidden || useRunStore.getState().phase === 'playing') return;
+      setItems((now) => {
+        if (!deck.current.length) deck.current = shuffled(GALLERY.filter((a) => !now.includes(a)));
+        const next = deck.current.pop();
+        if (!next || now.includes(next)) return now;
+        let i = Math.floor(Math.random() * GRID_SIZE);
+        if (i === last) i = (i + 1) % GRID_SIZE;
+        last = i;
+        return now.map((a, k) => (k === i ? next : a));
       });
-
-      const timer = setTimeout(() => {
-          setDisplayItems(initialHand);
-      }, 0);
-
-      return () => clearTimeout(timer);
+    }, SWAP_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(tick);
+    };
   }, []);
 
-  useEffect(() => {
-      if (isDestroyed) return;
-
-      const tick = setInterval(() => {
-          const now = Date.now();
-          const updates: { index: number; newItem: ArtItem }[] = [];
-          const currentGrid = displayItemsRef.current;
-
-          for (let i = 0; i < GRID_SIZE; i++) {
-              if (now >= nextUpdateTimesRef.current[i]) {
-                  if (deckRef.current.length === 0) {
-                      const activeIds = new Set(currentGrid.map(item => item?.uniqueId).filter(Boolean));
-                      const newDeck = (galleryRaw as ArtItem[]).filter(item => !activeIds.has(item.uniqueId));
-                      deckRef.current = shuffle(newDeck);
-                  }
-
-                  const nextCard = deckRef.current.pop();
-
-                  if (nextCard) {
-                      currentGrid[i] = nextCard;
-                      updates.push({ index: i, newItem: nextCard });
-                      nextUpdateTimesRef.current[i] = getNextTime();
-                  }
-              }
-          }
-
-          if (updates.length > 0) {
-              setDisplayItems([...currentGrid]);
-          }
-
-      }, 200);
-
-      return () => clearInterval(tick);
-  }, [isDestroyed]);
-
-  const handleClick = (id: string, e: React.MouseEvent) => {
-      if (isDestroyed) return;
+  const open = useCallback(
+    (id: string, e: React.MouseEvent) => {
       AudioSystem.playClick(getPan(e));
       setSelectedArtId(id);
       openModal('gallery');
-  };
+    },
+    [openModal, setSelectedArtId]
+  );
 
   return (
-    <div className="relative w-full h-full p-2 overflow-hidden">
-        <div className={clsx("grid grid-cols-3 gap-1 w-full content-start transition-opacity duration-500", isDestroyed ? "pointer-events-none opacity-50 grayscale" : "")}>
-            {Array.from({ length: GRID_SIZE }).map((_, i) => (
-                <ArtCell key={i} item={displayItems[i]} isDestroyed={isDestroyed} onClick={handleClick} />
-            ))}
-        </div>
+    <div className="artwall">
+      {items.map((item, i) => (
+        <ArtCell key={i} item={item} onOpen={open} />
+      ))}
     </div>
   );
 };

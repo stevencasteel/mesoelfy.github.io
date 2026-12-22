@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { clsx } from 'clsx';
-import { AlertTriangle, ChevronUp, Power } from 'lucide-react';
+import { useRunStore } from '@/engine/run/useRunStore';
+import { AlertTriangle, Power } from 'lucide-react';
 import { usePanelRegistry } from '@/ui/sim/hooks/usePanelRegistry';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { useGameStream } from '@/ui/hooks/useGameStream';
@@ -12,19 +13,24 @@ import { PANEL_BUFF_META } from '@/engine/systems/PanelBuffSystem';
 
 const HAZARD = 'SYSTEM BREACH // CRITICAL FAILURE // REBOOT REQUIRED // '.repeat(3);
 
-/** A downed window: hazard tape scrolls red until you hold the cursor on it, then runs backwards in purple. */
-const Breach = ({ percent, repairing }: { percent: number; repairing: boolean }) => (
+/**
+ * A downed window: red hazard tape until you hold the cursor on it. Then the tape runs purple and the
+ * window fills from the bottom up, so progress can be read with a ship parked on top of it.
+ */
+const Breach = ({ health, repairing }: { health: number; repairing: boolean }) => (
   <div className="breach" data-repair={repairing ? 1 : 0} role="status">
     <div className="breach-tape" aria-hidden="true">
       {Array.from({ length: 9 }, (_, i) => (
         <p key={i}>{HAZARD}</p>
       ))}
     </div>
-    <div className="breach-call">
-      {repairing ? <ChevronUp size={46} strokeWidth={4} aria-hidden="true" /> : <AlertTriangle size={40} strokeWidth={1.8} aria-hidden="true" />}
-      <b>{repairing ? `REBOOTING ${percent}%` : 'HOLD TO REBOOT'}</b>
-      <span className="breach-bar"><i style={{ transform: `scaleX(${percent / 100})` }} /></span>
-    </div>
+    <div className="breach-fill" style={{ transform: `translateY(${100 - health}%)` }} />
+    {!repairing && (
+      <div className="breach-call">
+        <AlertTriangle size={40} strokeWidth={1.8} aria-hidden="true" />
+        <b>HOLD TO REBOOT</b>
+      </div>
+    )}
   </div>
 );
 
@@ -96,15 +102,17 @@ export const Window = ({ id, title, className, style, children }: WindowProps) =
           : boosted
             ? 'boosted'
             : 'ok';
+  const live = useRunStore((s) => s.phase === 'playing' || s.phase === 'draft');
   const meta = PANEL_BUFF_META[id];
   const repairing = beingRepaired && health < 100;
-  const tag = repairing ? (offline ? 'REBOOTING' : 'REPAIRING') : {
+  const tag = repairing ? `${offline ? 'REBOOTING' : 'REPAIRING'} ${Math.floor(health)}%` : {
     offline: 'OFFLINE',
     hijacked: 'HIJACKED',
     critical: 'CRITICAL',
     damaged: 'DAMAGED',
     boosted: `BOOST: ${meta.overclockLabel}`,
-    ok: `▲ ${meta.passiveTag}`,
+    // Perks only mean something while there is a fight
+    ok: live ? `▲ ${meta.passiveTag}` : 'ONLINE',
   }[status];
 
   return (
@@ -130,7 +138,7 @@ export const Window = ({ id, title, className, style, children }: WindowProps) =
         </div>
         <div className="win-body">
           <div className="win-content">{children}</div>
-          {offline && <Breach percent={Math.floor(health)} repairing={repairing} />}
+          {offline && <Breach health={health} repairing={repairing} />}
           {!offline && hijacked && (
             <div className="win-notice hijack" role="status">
               <b>HIJACKED</b>

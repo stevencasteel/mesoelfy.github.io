@@ -69,42 +69,7 @@ const config: Config = {
       },
       animation: {
         'spin-slow': 'spin 3s linear infinite',
-        'spin-diamond': 'spin-diamond 3s linear infinite',
-        'matrix-green': 'matrix-green 4s ease-in-out infinite',
-        'matrix-purple': 'matrix-purple 2s ease-in-out infinite',
-        'matrix-red': 'matrix-red 0.5s ease-in-out infinite',
-        'cursor-blink': 'cursor-blink 1.2s ease-in-out infinite',
-        'restore-flash': 'restore-flash 1.2s ease-out forwards',
       },
-      keyframes: {
-        'spin-diamond': {
-          '0%': { transform: 'rotate(45deg)' },
-          '100%': { transform: 'rotate(405deg)' },
-        },
-        'matrix-green': {
-          '0%, 100%': { color: '#14630bff' },
-          '50%': { color: '#0aa41cff' },
-        },
-        'matrix-purple': {
-          '0%, 100%': { color: '#9E4EA5' }, 
-          '33%': { color: '#BC86BA' },      
-          '66%': { color: '#350E3A' },      
-        },
-        'matrix-red': {
-          '0%, 100%': { color: '#FF003C' }, 
-          '50%': { color: '#800010' },      
-        },
-        'cursor-blink': {
-          '0%, 30%': { opacity: '1' }, 
-          '50%': { opacity: '0' },     
-          '100%': { opacity: '1' },    
-        },
-        'restore-flash': {
-          '0%': { boxShadow: '0 0 0px transparent', borderColor: 'rgba(96, 196, 68, 0.3)' },
-          '5%': { boxShadow: '0 0 15px rgba(96, 196, 68, 1)', borderColor: '#78F654' },
-          '100%': { boxShadow: '0 0 0px transparent', borderColor: 'rgba(96, 196, 68, 0.3)' }
-        }
-      }
     },
   },
   plugins: [],

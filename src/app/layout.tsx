@@ -100,7 +100,7 @@ const CSP_CONTENT = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://assets.stevencasteel.com",
+  "img-src 'self' data: blob: https://assets.stevencasteel.com https://i.ytimg.com",
   "media-src 'self' data: blob: https://assets.stevencasteel.com",
   "font-src 'self' data:",
   "connect-src 'self' data: blob: https://assets.stevencasteel.com https://formspree.io",

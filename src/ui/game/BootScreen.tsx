@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ChevronRight, FolderOpen, Heart, MousePointer2, Power, Wrench, Zap, ZapOff } from 'lucide-react';
+import { GameEventBus } from '@/engine/signals/GameEventBus';
+import { GameEvents } from '@/engine/signals/GameEvents';
 import { useStore } from '@/engine/state/global/useStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { backdrop } from '@/ui/sim/vfx/backdrop';
@@ -67,6 +69,8 @@ export const BootScreen = ({ leaving, onStart, onBrowse }: { leaving: boolean; o
   const tone = LINES[Math.min(step, READY)].tone;
 
   useEffect(() => {
+    // The browser tab's title and icon follow the log too (see MetaManager)
+    GameEventBus.emit(GameEvents.BOOT_LOG, { message: LINES[Math.min(step, READY)].text });
     if (step >= READY) return;
     const t = setTimeout(() => setStep((s) => Math.min(READY, s + 1)), LINES[step].hold);
     return () => clearTimeout(t);

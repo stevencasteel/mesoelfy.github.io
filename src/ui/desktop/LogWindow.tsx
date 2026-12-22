@@ -33,18 +33,17 @@ export const LogWindow = () => {
       GameEventBus.subscribe(GameEvents.PANEL_RESTORED, (p) => push(`${name(p.id)} restored`)),
       GameEventBus.subscribe(GameEvents.PANEL_HIJACKED, (p) => push(`${name(p.id)} hijacked`)),
       GameEventBus.subscribe(GameEvents.PANEL_OVERCLOCKED, (p) => push(`${name(p.id)} boost: ${p.buffLabel.toLowerCase()}`)),
+      GameEventBus.subscribe(GameEvents.RUN_STOP, () => setLines(BOOT_LINES)),
       GameEventBus.subscribe(GameEvents.BOSS_DEFEATED, () => push('overlord terminated')),
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
 
   return (
-    <div className="h-full flex items-stretch gap-3 p-2.5 font-mono">
-      <ol aria-live="polite" className="flex-1 min-w-0 flex flex-col justify-end gap-1 text-[12px] leading-4 text-[#b9cbb8]">
+    <div className="h-full flex items-stretch gap-3 p-2.5">
+      <ol aria-live="polite" className="log-lines">
         {lines.map((l) => (
-          <li key={l.id} className="truncate">
-            <span className="text-primary-green-light">&gt;</span> {l.text}
-          </li>
+          <li key={l.id}>{l.text}</li>
         ))}
       </ol>
       <button
@@ -55,7 +54,7 @@ export const LogWindow = () => {
         }}
         className="btn quiet !min-w-0 self-center"
       >
-        <ScrollText size={13} /> Dev log
+        <ScrollText size={14} aria-hidden="true" /> Dev log
       </button>
     </div>
   );

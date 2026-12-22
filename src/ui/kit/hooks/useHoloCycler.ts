@@ -1,15 +1,11 @@
 import { useState, useEffect } from 'react';
+import { useRunStore } from '@/engine/run/useRunStore';
 import { VideoPlaylistService, VideoDef } from '../molecules/VideoPlaylistService';
 
 const RETUNE_MS = 700;
 const MIN_CYCLE_MS = 9000;
 
-/**
- * Drives one HOLO_COMM channel. The feeds themselves are procedural (no embeds), so the
- * playlist entry only provides the channel's source id / outbound link. Channels are live the
- * moment they mount; when the source rotates we raise a brief non-blocking `isRetuning` flag
- * (a glitch accent) instead of masking the feed behind a placeholder.
- */
+/** Drives one HOLO_COMM channel: which video it shows, and a brief `isRetuning` flag when that changes. */
 export const useHoloCycler = (slotIndex: number, isSystemActive: boolean) => {
   const [currentVideo, setCurrentVideo] = useState<VideoDef | null>(null);
   const [isRetuning, setIsRetuning] = useState(false);
@@ -24,6 +20,11 @@ export const useHoloCycler = (slotIndex: number, isSystemActive: boolean) => {
 
     const swap = (isFirst: boolean) => {
       if (cancelled) return;
+      // Hold the picture during a fight: nothing should change in the corner of the eye but the enemy
+      if (!isFirst && useRunStore.getState().phase === 'playing') {
+        cycleTimer = setTimeout(() => swap(false), MIN_CYCLE_MS);
+        return;
+      }
       if (heldId) VideoPlaylistService.release(heldId);
       const next = VideoPlaylistService.acquire();
       heldId = next.id;
@@ -38,7 +39,7 @@ export const useHoloCycler = (slotIndex: number, isSystemActive: boolean) => {
       }
 
       // Stagger channels so they never retune in lockstep.
-      cycleTimer = setTimeout(() => swap(false), Math.max(MIN_CYCLE_MS, next.duration - 2000) + slotIndex * 1300);
+      cycleTimer = setTimeout(() => swap(false), MIN_CYCLE_MS + slotIndex * 2300);
     };
 
     const startTimer = setTimeout(() => swap(true), 0);

@@ -80,7 +80,7 @@ export const GameHud = ({ on, onDefend, onPause }: { on: boolean; onDefend: () =
           </span>
         </div>
       ) : (
-        <div className="hud-label text-center">{isZen ? 'Zen mode' : 'Portfolio'}</div>
+        <span />
       )}
 
       <div className="hud-side right">
@@ -97,7 +97,8 @@ export const GameHud = ({ on, onDefend, onPause }: { on: boolean; onDefend: () =
             </div>
           </>
         )}
-        {!live && (
+        {/* Zen mode hides the desktop, and with it the hero that normally holds this button */}
+        {isZen && (
           <button type="button" className="btn primary !min-w-0 !py-2.5 !px-5" onClick={onDefend}>
             <Play size={13} aria-hidden="true" /> Defend the system
           </button>

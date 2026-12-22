@@ -52,9 +52,8 @@ export const MiniCrystal = () => {
       if (now - last < FRAME_MS - 2) return;
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
       last = now;
-      const size = Math.round(canvas.clientWidth * Math.min(2, window.devicePixelRatio || 1));
-      if (!size) return;
-      if (canvas.width !== size) canvas.width = canvas.height = size;
+      const size = canvas.width;
+      if (size < 8) return;
 
       const look = currentLook();
       const k = Math.min(1, dt * 6);
@@ -111,8 +110,16 @@ export const MiniCrystal = () => {
         }
       }
     };
+    // Measured only when it changes: reading the size every frame would force a layout every frame
+    const observer = new ResizeObserver(([entry]) => {
+      canvas.width = canvas.height = Math.round(entry.contentRect.width * Math.min(2, window.devicePixelRatio || 1));
+    });
+    observer.observe(canvas);
     raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(raf);
+    };
   }, []);
 
   return <canvas ref={ref} aria-hidden="true" className="block w-full h-full" />;

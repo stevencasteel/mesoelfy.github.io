@@ -32,9 +32,11 @@ export const CoreWindow = () => {
       <div className="core-ring">
         <VitalsRing isDead={hp.now <= 0} health={hp.now} maxHealth={hp.max} />
       </div>
-      <p className="core-hull" data-down={hp.now <= 0 ? 1 : 0}>
-        {hp.now <= 0 ? 'SHIP DOWN · REBOOTING' : <>HULL <b>{hp.now}</b> / {hp.max}</>}
-      </p>
+      {live && (
+        <p className="core-hull" data-down={hp.now <= 0 ? 1 : 0}>
+          {hp.now <= 0 ? 'SHIP DOWN · REBOOTING' : <>HULL <b>{hp.now}</b> / {hp.max}</>}
+        </p>
+      )}
 
       {live && (
         <ul className="slots" aria-label="Installed upgrades">
