@@ -5,7 +5,7 @@ import { EnemyTypes, EnemyType } from '@/engine/config/Identifiers';
 export const ENEMIES: Record<EnemyType, EnemyDef> = {
   [EnemyTypes.DRILLER]: {
     id: EnemyTypes.DRILLER,
-    health: 1, damage: 0.28, score: 100, xp: 10,
+    health: 2, damage: 0.42, score: 100, xp: 10,
     ai: 'driller',
     physics: { radius: 0.4, mass: 1.0, friction: 0.0 },
     visual: { 
@@ -18,7 +18,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   [EnemyTypes.KAMIKAZE]: {
     id: EnemyTypes.KAMIKAZE,
-    health: 4, damage: 2, score: 200, xp: 20,
+    health: 5, damage: 3, score: 200, xp: 20,
     ai: 'kamikaze',
     physics: { radius: 0.7, mass: 0.8, friction: 0.0 },
     visual: { 
@@ -29,7 +29,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   [EnemyTypes.HUNTER]: {
     id: EnemyTypes.HUNTER,
-    health: 3, damage: 3, score: 300, xp: 30,
+    health: 6, damage: 3, score: 300, xp: 30,
     ai: 'hunter',
     physics: { radius: 0.74, mass: 1.2, friction: 0.0 },
     visual: { 
@@ -149,12 +149,12 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   },
   [EnemyTypes.BOSS_OVERLORD]: {
     id: EnemyTypes.BOSS_OVERLORD,
-    health: 360, damage: 4, score: 5000, xp: 250,
+    health: 1500, damage: 4, score: 5000, xp: 250,
     ai: EnemyTypes.BOSS_OVERLORD,
-    physics: { radius: 2.5, mass: 20.0, friction: 0.0 },
+    physics: { radius: 1.75, mass: 20.0, friction: 0.0 },
     visual: {
       // Obsidian / crimson shell with molten core (BOSS_CORE shader); never purple / magenta
-      model: 'ICOSA', color: PALETTE.ENEMY.BOSS, scale: [3.2, 3.2, 3.2], material: 'ENEMY_BASE'
+      model: 'ICOSA', color: PALETTE.ENEMY.BOSS, scale: [2.2, 2.2, 2.2], material: 'ENEMY_BASE'
     },
     params: {
       spawnDuration: 0.45,

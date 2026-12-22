@@ -5,6 +5,7 @@ import { PanelId } from '@/engine/config/PanelConfig';
 import { PALETTE } from '@/engine/config/Palette';
 import { GameStream, StreamKey } from '@/engine/state/GameStream';
 import { WorldRect, ViewportHelper } from '@/engine/math/ViewportHelper';
+import { runModifiers } from '@/engine/run/runModifiers';
 
 export type RepairState = 'IDLE' | 'HEALING' | 'REBOOTING';
 
@@ -39,7 +40,7 @@ export class InteractionSystem implements IInteractionSystem {
     const halfWidth = ViewportHelper.viewport.width / 2;
     const pan = halfWidth > 0 ? Math.max(-1, Math.min(1, cursor.x / halfWidth)) : 0;
 
-    if (this.vitals.isGameOver) {
+    if (this.vitals.isGameOver || GameStream.get('RUN_ACTIVE') !== 1) {
         this.syncInteractionState();
         GameStream.set('PLAYER_INTERACTION_STATE', 0);
         return; 
@@ -101,7 +102,7 @@ export class InteractionSystem implements IInteractionSystem {
                     this.repairState = panelState.isDestroyed ? 'REBOOTING' : 'HEALING';
                     
                     if (time > this.lastRepairTime + GAMEPLAY_CONFIG.INTERACTION.REPAIR_RATE) {
-                        this.panelSystem.healPanel(panelId, GAMEPLAY_CONFIG.INTERACTION.REPAIR_HEAL_AMOUNT, cursor.x);
+                        this.panelSystem.healPanel(panelId, GAMEPLAY_CONFIG.INTERACTION.REPAIR_HEAL_AMOUNT * runModifiers.repairMult, cursor.x);
                         this.lastRepairTime = time;
 
                         if (panelState.isDestroyed) {
@@ -115,10 +116,6 @@ export class InteractionSystem implements IInteractionSystem {
                 }
             }
         }
-    }
-
-    if (this.vitals.playerHealth <= 0 && this.repairState !== 'REBOOTING' && this.vitals.playerRebootProgress > 0) {
-        this.events.emit(GameEvents.PLAYER_REBOOT_DECAY, { amount: delta * 15 });
     }
 
     this.syncInteractionState();

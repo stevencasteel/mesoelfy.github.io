@@ -1,5 +1,4 @@
 import { PALETTE } from '@/engine/config/Palette';
-import { HUD_COLORS } from '@/ui/config/HudColors';
 
 /**
  * PLAYER_HP status bands (shared by the ring, the readout and the core crystal):
@@ -13,8 +12,8 @@ export const HP_DAMAGED_MIN = 0.4;
 
 export const VITALS_COLORS = {
   STABLE: PALETTE.GREEN.PRIMARY,
-  /** Same coral as a damaged panel (HUD_COLORS.DAMAGED): clearly "not green", not yet critical red. */
-  DAMAGED: HUD_COLORS.DAMAGED,
+  /** The same amber a damaged window wears. */
+  DAMAGED: '#FFB020',
   CRITICAL: '#FF3B30',
   /** XP ring: neutral silver so it never competes with the HP status colour. */
   XP: '#C9D6E3',

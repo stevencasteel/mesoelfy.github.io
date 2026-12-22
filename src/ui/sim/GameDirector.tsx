@@ -10,15 +10,18 @@ import { IPanelSystem } from '@/engine/interfaces';
 import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { useStore } from '@/engine/state/global/useStore';
-import { useGameStore } from '@/engine/state/game/useGameStore';
+import { useRunStore } from '@/engine/run/useRunStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { useEngineStoreBridge } from './hooks/useEngineStoreBridge';
+import { ENGINE_READY_EVENT } from '@/ui/config/DOMConfig';
 
 export type { MesoQATelemetry } from '@/engine/services/EngineQA';
 
 export interface MesoQABridge {
   skipBoot: () => void;
   jumpScenario: (id: string, immediate?: boolean) => CurrentScenarioInfo | null;
+  clearWave: () => void;
+  failRun: () => void;
   spawnWaveTest: (type: string, count?: number, x?: number, y?: number) => number[];
   setOverdrive: (val: number) => void;
   setBossPhase: (phase: 1 | 2 | 3) => void;
@@ -78,6 +81,7 @@ export const GameDirector = memo(() => {
         } catch {}
     };
 
+    window.dispatchEvent(new Event(ENGINE_READY_EVENT));
     const rafId = requestAnimationFrame(refreshPanels);
     window.addEventListener('resize', refreshPanels);
 
@@ -106,16 +110,17 @@ export const GameDirector = memo(() => {
           appStore.setIntroDone(true);
           appStore.setBootState('active');
           appStore.closeModal();
-          appStore.setSimulationPaused(false);
           try {
             AudioSystem.init();
           } catch {}
-          useGameStore.getState().startGame();
           syncBridge();
           refreshPanels();
+          useRunStore.getState().startRun();
           requestAnimationFrame(refreshPanels);
         },
         jumpScenario: engineQA.jumpScenario,
+        clearWave: engineQA.clearWave,
+        failRun: engineQA.failRun,
         spawnWaveTest: engineQA.spawnWaveTest,
         setOverdrive: engineQA.setOverdrive,
         setBossPhase: engineQA.setBossPhase,

@@ -30,13 +30,6 @@ const SPECTRUM_BARS = [
   { x: 214, minH: 8, maxH: 38, dur: '1.48s', color: '#78F654' },
 ];
 
-/**
- * Combat ground layer: while combat is live (<html data-meso-combat="live">) the feed micro-labels
- * are deliberately HIDDEN instead of being left half-visible under the scrim; the scopes stay as
- * dim texture. Hovering a feed brings them back.
- */
-const COMBAT_HIDE = '[html[data-meso-combat=live]_&]:opacity-0 group-hover/video:!opacity-100 transition-opacity';
-
 const computeTelemetryHash = (videoId: string | null): string => {
   if (!videoId) return 'A7F2C90E';
   let hash = 0x811c9dc5;
@@ -155,13 +148,13 @@ const SignalScopeFeed = ({ videoId, still }: { videoId: string | null; still: bo
       </circle>
     </svg>
 
-    <div className={clsx('absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em] text-[#9CFF7E]', COMBAT_HIDE)}>
+    <div className={'holo-label absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em] text-[#9CFF7E]'}>
       <span className="bg-black/80 px-1.5 py-0.5 border border-primary-green-dim/40">
         CH-01 // 60Hz // ENCRYPTED
       </span>
       <span className="text-service-cyan bg-black/80 px-1.5 py-0.5">LOCK</span>
     </div>
-    <div className={clsx('absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-gray-200 bg-black/80 px-1.5 py-0.5', COMBAT_HIDE)}>
+    <div className={'holo-label absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-gray-200 bg-black/80 px-1.5 py-0.5'}>
       SIG:{videoId ? videoId.slice(0, 6).toUpperCase() : 'SYNC01'}
     </div>
   </div>
@@ -220,13 +213,13 @@ const RadarSweepFeed = ({ videoId, still }: { videoId: string | null; still: boo
       </svg>
     </div>
 
-    <div className={clsx('absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em] text-service-cyan', COMBAT_HIDE)}>
+    <div className={'holo-label absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em] text-service-cyan'}>
       <span className="bg-black/80 px-1.5 py-0.5 border border-service-cyan/40">
         RADAR_SWEEP // 360°
       </span>
       <span className="text-[#9CFF7E] bg-black/80 px-1.5 py-0.5">3_BLIPS</span>
     </div>
-    <div className={clsx('absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-gray-200 bg-black/80 px-1.5 py-0.5', COMBAT_HIDE)}>
+    <div className={'holo-label absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-gray-200 bg-black/80 px-1.5 py-0.5'}>
       TRK:{videoId ?? 'ACQUIRING'}
     </div>
   </div>
@@ -298,7 +291,7 @@ const SpectrumLinkFeed = ({ videoId, still }: { videoId: string | null; still: b
         })}
       </svg>
 
-      <div className={clsx('absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em]', COMBAT_HIDE)}>
+      <div className={'holo-label absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between text-[10.5px] font-tech font-bold tracking-[0.08em]'}>
         <span className="bg-black/80 px-1.5 py-0.5 border border-primary-green-dim/40 text-[#9CFF7E]">
           SPECTRUM // 0x{telemetryHash}
         </span>
@@ -307,7 +300,7 @@ const SpectrumLinkFeed = ({ videoId, still }: { videoId: string | null; still: b
           UPLINK_LIVE
         </span>
       </div>
-      <div className={clsx('absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-service-cyan bg-black/80 px-1.5 py-0.5', COMBAT_HIDE)}>
+      <div className={'holo-label absolute bottom-1.5 left-1.5 text-[10px] font-tech font-bold tracking-[0.08em] text-service-cyan bg-black/80 px-1.5 py-0.5'}>
         FFT:256 // -12dB
       </div>
     </div>
@@ -316,7 +309,7 @@ const SpectrumLinkFeed = ({ videoId, still }: { videoId: string | null; still: b
 
 const SLOT_LABELS = ['SIGNAL_SCOPE', 'RADAR_SWEEP', 'SPECTRUM_LINK'] as const;
 
-const SLOT_ASPECT = 'aspect-[1.95/1]';
+const SLOT_ASPECT = 'flex-1 basis-0';
 
 const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boolean }) => {
   const panelState = useGameStore((state) => state.panels[PanelId.VIDEO]);
@@ -329,14 +322,14 @@ const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boole
 
   if (isDead) {
     return (
-      <div className={clsx('relative w-full min-h-[120px] md:min-h-0 border border-[#FF3B30]/40 bg-[#040807]', SLOT_ASPECT)}>
+      <div className={clsx('relative w-full border border-[#FF3B30]/40 bg-[#040807]', SLOT_ASPECT)}>
         <StaticOverlay label="SIGNAL_LOST" icon={WifiOff} color="text-[#FF5A4F]" animate />
       </div>
     );
   }
   if (!canMount) {
     return (
-      <div className={clsx('relative w-full min-h-[120px] md:min-h-0 border border-primary-green/25 bg-[#040807]', SLOT_ASPECT)}>
+      <div className={clsx('relative w-full border border-primary-green/25 bg-[#040807]', SLOT_ASPECT)}>
         <div className="absolute inset-0 flex items-center justify-center text-[11px] font-tech font-bold tracking-[0.14em] text-primary-green-light/80 animate-pulse">
           LINKING CAM_0{slotIndex + 1}…
         </div>
@@ -347,7 +340,7 @@ const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boole
   return (
     <div
       className={clsx(
-        'relative w-full min-h-[120px] md:min-h-0 border border-primary-green-dim/40 bg-[#040807] overflow-hidden group/video hover:border-primary-green-light hover:shadow-[0_0_15px_rgba(120,246,84,0.3)] transition-all',
+        'relative w-full border border-primary-green-dim/40 bg-[#040807] overflow-hidden group/video hover:border-primary-green-light hover:shadow-[0_0_15px_rgba(120,246,84,0.3)] transition-all',
         SLOT_ASPECT
       )}
       onMouseEnter={(e) => AudioSystem.playHover(getPan(e))}
@@ -365,7 +358,7 @@ const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boole
       {isRetuning && (
         <div className="absolute inset-0 z-[35] pointer-events-none">
           <div className="absolute inset-x-0 top-[38%] h-[14%] bg-primary-green/15 mix-blend-screen border-y border-primary-green/40" />
-          <span className={clsx('absolute top-1.5 right-1.5 text-[10.5px] font-tech font-bold tracking-[0.1em] text-service-cyan bg-black/85 px-1.5 py-0.5 border border-service-cyan/50', COMBAT_HIDE)}>
+          <span className={'holo-label absolute top-1.5 right-1.5 text-[10.5px] font-tech font-bold tracking-[0.1em] text-service-cyan bg-black/85 px-1.5 py-0.5 border border-service-cyan/50'}>
             RETUNE // CH_0{slotIndex + 1}
           </span>
         </div>
@@ -390,7 +383,7 @@ const VideoSlot = ({ slotIndex, canMount }: { slotIndex: number; canMount: boole
         />
       )}
 
-      <div className={clsx('absolute bottom-1.5 right-1.5 z-[60] text-[10.5px] font-tech font-bold tracking-[0.08em] text-primary-green-light bg-black/85 px-1.5 py-0.5 border border-primary-green-dim/40 pointer-events-none group-hover/video:text-white group-hover/video:border-primary-green-light/60 flex items-center gap-1', COMBAT_HIDE)}>
+      <div className={'holo-label absolute bottom-1.5 right-1.5 z-[60] text-[10.5px] font-tech font-bold tracking-[0.08em] text-primary-green-light bg-black/85 px-1.5 py-0.5 border border-primary-green-dim/40 pointer-events-none group-hover/video:text-white group-hover/video:border-primary-green-light/60 flex items-center gap-1'}>
         <SignalHigh size={10} /> CAM_0{slotIndex + 1}
       </div>
     </div>
@@ -416,7 +409,7 @@ export const HoloCommLog = () => {
   const activeStage = bootState === 'active' ? mountStage : 0;
 
   return (
-    <div className="flex flex-col gap-2 p-1 h-full">
+    <div className="flex flex-col gap-1.5 p-2 h-full min-h-0">
       <VideoSlot slotIndex={0} canMount={activeStage >= 1} />
       <VideoSlot slotIndex={1} canMount={activeStage >= 2} />
       <VideoSlot slotIndex={2} canMount={activeStage >= 3} />

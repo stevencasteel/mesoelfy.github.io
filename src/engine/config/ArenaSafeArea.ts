@@ -11,8 +11,8 @@ import { EnemyTypes } from '@/engine/config/Identifiers';
  * inside the band between them. Pixel bands are converted to world units with the live viewport
  * (ViewportHelper), so the safe area holds at any screen size.
  */
-export const HUD_HEADER_PX = 80;
-export const HUD_FOOTER_PX = 34;
+export const HUD_HEADER_PX = 76;
+export const HUD_FOOTER_PX = 16;
 
 /** Reference capture layout (1600x900 at zoom 40 => 40 x 22.5 world units) for unmeasured screens. */
 const REF_SCREEN_H = 900;

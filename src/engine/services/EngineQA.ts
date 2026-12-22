@@ -23,6 +23,7 @@ import { getScenarioByIndex, ScenarioId } from '@/engine/config/Scenarios';
 import { Tag } from '@/engine/ecs/types';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 import { IdentityData } from '@/engine/ecs/components/IdentityData';
+import { TransformData } from '@/engine/ecs/components/TransformData';
 import { HealthData } from '@/engine/ecs/components/HealthData';
 import { AIStateData } from '@/engine/ecs/components/AIStateData';
 import { AI_STATE } from '@/engine/ai/AIStateTypes';
@@ -108,6 +109,28 @@ export function createEngineQA(opts: EngineQAOptions) {
     const waveSys = getWaveSystem();
     return waveSys ? waveSys.spawnWaveTest(type, count, x, y) : [];
   };
+
+  /** Finishes the current wave through the real kill path (scoring, clear beat, draft). */
+  const clearWave = () => {
+    const core = opts.getEngine();
+    if (!core) return;
+    getWaveSystem()?.skipSpawns();
+    const doomed: Array<{ id: number; type: string; x: number; y: number }> = [];
+    for (const e of core.registry.getByTag(Tag.ENEMY)) {
+      if (!e.active || e.hasTag(Tag.PROJECTILE)) continue;
+      const variant = e.getComponent<IdentityData>(ComponentType.Identity)?.variant;
+      if (!variant || variant === EnemyTypes.DAEMON) continue;
+      const t = e.getComponent<TransformData>(ComponentType.Transform);
+      doomed.push({ id: e.id as number, type: variant, x: t?.x ?? 0, y: t?.y ?? 0 });
+    }
+    for (const d of doomed) {
+      core.registry.destroyEntity(d.id);
+      GameEventBus.emit(GameEvents.ENEMY_DESTROYED, d);
+    }
+  };
+
+  /** Takes every window offline: the defeat condition. */
+  const failRun = () => GameEventBus.emit(GameEvents.CMD_DESTROY_ALL_PANELS, null);
 
   const setOverdrive = (val: number) => {
     const clamped = Number.isFinite(val) ? Math.max(0, Math.min(100, val)) : 0;
@@ -289,7 +312,7 @@ export function createEngineQA(opts: EngineQAOptions) {
       upgradePoints: useGameStore.getState().upgradePoints,
       overdrive: GameStream.get('OVERDRIVE'),
       overdriveActive: GameStream.get('OVERDRIVE_ACTIVE') > 0,
-      sector: scenarioInfo?.sector ?? GameStream.get('SECTOR'),
+      sector: GameStream.get('SECTOR'),
       scenario: scenarioInfo?.id ?? fallbackStage.id,
       bossHp: GameStream.get('BOSS_HP'),
       bossMaxHp: GameStream.get('BOSS_MAX_HP'),
@@ -314,6 +337,8 @@ export function createEngineQA(opts: EngineQAOptions) {
 
   return {
     jumpScenario,
+    clearWave,
+    failRun,
     spawnWaveTest,
     setOverdrive,
     setBossPhase,

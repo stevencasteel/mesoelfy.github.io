@@ -21,6 +21,7 @@ import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 import { getActiveScenarioModifiers } from '@/engine/config/Scenarios';
 import { InputSystem } from './InputSystem';
+import { runModifiers } from '@/engine/run/runModifiers';
 import { Entity } from '@/engine/ecs/Entity';
 
 const BASE_DASH_COOLDOWN = 1.8;
@@ -219,9 +220,8 @@ export class PlayerMovementSystem implements IGameSystem {
     const identityOnline =
       GameStream.get('PANEL_DEAD_IDENTITY') === 0 &&
       GameStream.get('PANEL_HIJACKED_IDENTITY') === 0;
-    this.dashMaxCooldown = identityOnline
-      ? BASE_DASH_COOLDOWN * IDENTITY_ONLINE_CD_MULT
-      : BASE_DASH_COOLDOWN;
+    this.dashMaxCooldown =
+      BASE_DASH_COOLDOWN * (identityOnline ? IDENTITY_ONLINE_CD_MULT : 1) * runModifiers.dashCooldownMult;
     this.dashCooldown = this.dashMaxCooldown;
     GameStream.set('DASH_COOLDOWN', 1);
 

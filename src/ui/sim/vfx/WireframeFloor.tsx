@@ -446,8 +446,8 @@ export const WireframeFloor = () => {
       section.lerp(colors.grey, crowd * 0.45);
       cell.lerp(colors.grey, crowd * 0.45);
     }
-    u.uBaseDim.value = 1 - crowd * 0.5;
-    u.uEnergyDim.value = 1 - crowd * 0.3;
+    u.uBaseDim.value = 0.38 - crowd * 0.18;
+    u.uEnergyDim.value = 0.55 - crowd * 0.2;
 
     // --- IMPULSES (engine render-time ages: frozen together with the particles they accompany) ---
     const impA = u.uImpA.value as THREE.Vector4[];

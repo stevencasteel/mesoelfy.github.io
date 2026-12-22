@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { IInteractionSystem } from '@/engine/interfaces';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
+import { ENGINE_READY_EVENT, LAYOUT_EVENT } from '@/ui/config/DOMConfig';
+import { GameEventBus } from '@/engine/signals/GameEventBus';
+import { GameEvents } from '@/engine/signals/GameEvents';
 
 export const useInteractionZone = (id: string) => {
   const elementRef = useRef<HTMLDivElement>(null);
@@ -40,6 +43,18 @@ export const useInteractionZone = (id: string) => {
     });
     observer.observe(el);
 
+    const remeasure = () => sys?.registerZone(id, ViewportHelper.domToWorld(id, el.getBoundingClientRect()));
+    window.addEventListener(LAYOUT_EVENT, remeasure);
+    const rebind = () => {
+      try {
+        sys = ServiceLocator.getSystem<IInteractionSystem>('InteractionSystem');
+        registered = true;
+        remeasure();
+      } catch {}
+    };
+    window.addEventListener(ENGINE_READY_EVENT, rebind);
+    const unsubRun = GameEventBus.subscribe(GameEvents.RUN_START, remeasure);
+
     // Initial attempt
     attemptReg();
 
@@ -57,6 +72,9 @@ export const useInteractionZone = (id: string) => {
     }
 
     return () => {
+        window.removeEventListener(LAYOUT_EVENT, remeasure);
+        window.removeEventListener(ENGINE_READY_EVENT, rebind);
+        unsubRun();
         if (interval !== null) clearInterval(interval);
         observer.disconnect();
         if (sys) sys.unregisterZone(id);

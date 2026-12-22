@@ -7,6 +7,7 @@ import { ComponentType } from '@/engine/ecs/ComponentType';
 import { IdentityData } from '@/engine/ecs/components/IdentityData';
 import { TransformData } from '@/engine/ecs/components/TransformData';
 import { PlayerMovementSystem } from './PlayerMovementSystem';
+import { runModifiers } from '@/engine/run/runModifiers';
 
 /**
  * Owns the player's vitals: HP, post-hit invulnerability, death and reboot.
@@ -22,6 +23,8 @@ import { PlayerMovementSystem } from './PlayerMovementSystem';
  * swarm still visibly circles and shots already in flight still threaten.
  */
 const POST_HIT_MERCY_SECONDS = 2.6;
+/** A destroyed ship reboots by itself; holding the cursor on IDENTITY_CORE makes it much faster. */
+const AUTO_REBOOT_PER_SECOND = 24;
 
 export class HealthSystem implements IGameSystem {
   private static active: HealthSystem | null = null;
@@ -84,6 +87,8 @@ export class HealthSystem implements IGameSystem {
 
     if (this.isGameOver) return;
 
+    if (this.playerHealth <= 0) this.tickReboot(AUTO_REBOOT_PER_SECOND * delta);
+
     if (this.panelSystem.systemIntegrity <= 0) {
         this.isGameOver = true;
         this.events.emit(GameEvents.GAME_OVER, { score: 0 });
@@ -115,9 +120,6 @@ export class HealthSystem implements IGameSystem {
             this.hitInvulnTimer = PLAYER_CONFIG.hitInvulnSeconds;
             this.threatMercyTimer = POST_HIT_MERCY_SECONDS;
         }
-    } else {
-        // Signal lost: hits while dead disrupt the IDENTITY_CORE reboot
-        this.playerRebootProgress = Math.max(0, this.playerRebootProgress - (amount * 2));
     }
   }
 
@@ -158,6 +160,7 @@ export class HealthSystem implements IGameSystem {
 
   /** Full restore: max HP, no reboot progress, no lingering i-frames, game not over. */
   public reset() {
+      this.maxPlayerHealth = PLAYER_CONFIG.maxHealth + runModifiers.bonusHull;
       this.playerHealth = this.maxPlayerHealth;
       this.playerRebootProgress = 0;
       this.hitInvulnTimer = 0;

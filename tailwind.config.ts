@@ -49,22 +49,8 @@ const config: Config = {
         'alert-yellow': {
           DEFAULT: '#eae747ff',
         },
-        // Round 2 colour grammar: damage/critical is a true red. Hot pink / magenta is reserved
-        // for ENEMY BULLETS in the arena, so no HUD token may sit in that hue range.
         'critical-red': {
-          DEFAULT: '#FF3B30',
-        },
-        // Round 4 grammar: hijack = orange + hazard stripes, overclock = green-white + ⚡ (no gold UI)
-        'hijack-amber': {
-          DEFAULT: '#FF9F1A',
-          light: '#FFC37A',
-        },
-        'overclock-green': {
-          DEFAULT: '#C8FF9E',
-          deep: '#8CFF4F',
-        },
-        'damage-coral': {
-          DEFAULT: '#FF7F6E',
+          DEFAULT: '#FF003C', 
         },
         'muted-gray': '#27282A',
         'void-black': '#050505',
@@ -105,7 +91,7 @@ const config: Config = {
           '66%': { color: '#350E3A' },      
         },
         'matrix-red': {
-          '0%, 100%': { color: '#FF3B30' }, 
+          '0%, 100%': { color: '#FF003C' }, 
           '50%': { color: '#800010' },      
         },
         'cursor-blink': {

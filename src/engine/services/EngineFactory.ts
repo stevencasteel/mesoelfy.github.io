@@ -45,6 +45,7 @@ import { CombatSystem } from '@/engine/systems/CombatSystem';
 import { StructureSystem } from '@/engine/systems/StructureSystem';
 import { WaveSystem } from '@/engine/systems/WaveSystem';
 import { WarmupSystem } from '@/engine/systems/WarmupSystem';
+import { RunSystem } from '@/engine/systems/RunSystem';
 
 export class EngineFactory {
   public static create(): GameEngineCore {
@@ -115,6 +116,7 @@ export class EngineFactory {
     const combatSystem = new CombatSystem(registry, eventBus, rawFastBus, audioService);
     const collisionSystem = new CollisionSystem(physicsSystem, combatSystem, registry);
 
+    const runSystem = new RunSystem(registry, eventBus);
     const stateSyncSystem = new StateSyncSystem(healthSystem, progressionSystem, panelSystem, eventBus);
 
     const engine = new GameEngineCore(registry);
@@ -127,6 +129,7 @@ export class EngineFactory {
     };
 
     register(timeSystem, SystemPhase.INPUT, 'TimeSystem');
+    register(runSystem, SystemPhase.INPUT, 'RunSystem');
     register(inputSystem, SystemPhase.INPUT);
     register(interactionSystem, SystemPhase.INPUT, 'InteractionSystem');
     register(movementSystem, SystemPhase.INPUT, 'PlayerMovementSystem');

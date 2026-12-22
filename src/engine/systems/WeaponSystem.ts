@@ -36,9 +36,11 @@ import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { InputSystem } from './InputSystem';
 import { Query } from '@/engine/ecs/Query';
 import { Entity } from '@/engine/ecs/Entity';
+import { runModifiers } from '@/engine/run/runModifiers';
 
-const BASE_AUTO_RANGE = 24;
-const PRECISION_LOCK_RANGE = 32;
+/** Short enough that positioning matters: you fly to the threat, the guns do the rest. */
+const BASE_AUTO_RANGE = 11;
+const PRECISION_LOCK_RANGE = 17;
 const OVERDRIVE_RATE_MULT = 2.0;
 const PRECISION_RATE_MULT = 1.25;
 const OVERDRIVE_SPREAD_RAD = 0.11;
@@ -47,37 +49,14 @@ const ART_ONLINE_MULT = 1.2;
 const SOCIAL_ONLINE_MULT = 1.25;
 const PIERCE_ADDITIONAL_HITS = 2; // Hits up to 3 enemies total (1 initial + 2 pierces)
 
-/**
- * Threat-level firepower (independent of shop upgrades): the auto-fire visibly grows with the run.
- *   LVL 1-3  single bolt
- *   LVL 4-7  twin parallel stream
- *   LVL 8-11 triple fan
- *   LVL 12+  quad fan (twin core barrels + two flankers)
- * Extra streams split the volley's damage (total volley damage grows ~1.0 -> 1.3 -> 1.6 -> 1.9x),
- * so the screen fills with fire while time-to-kill only tightens modestly.
- */
-export const LEVEL_STREAM_THRESHOLDS = [4, 8, 12] as const;
+/** Extra streams (Split Shot) add volley damage sub-linearly: ~1.0 -> 1.3 -> 1.6 -> 1.9x. */
 const STREAM_VOLLEY_DAMAGE = [1.0, 1.3, 1.6, 1.9, 2.2] as const;
 /** Lateral gap between neighbouring barrels (world units); the twin stream sits wider apart. */
 const STREAM_BARREL_GAP = 0.3;
 const TWIN_BARREL_GAP = 0.56;
 /** Angular step between neighbouring fan bolts (rad); twin streams fly parallel. */
 const STREAM_FAN_STEP = 0.075;
-/** +2.5% fire rate per threat level above 1 (capped at +30%). */
-const LEVEL_RATE_STEP = 0.025;
-const LEVEL_RATE_CAP = 0.3;
 const MAX_STREAMS = 5;
-
-export const getLevelStreamCount = (level: number): number => {
-  let n = 1;
-  for (let i = 0; i < LEVEL_STREAM_THRESHOLDS.length; i++) {
-    if (level >= LEVEL_STREAM_THRESHOLDS[i]) n++;
-  }
-  return n;
-};
-
-export const getLevelRateMultiplier = (level: number): number =>
-  1 + Math.min(LEVEL_RATE_CAP, Math.max(0, level - 1) * LEVEL_RATE_STEP);
 
 export class WeaponSystem implements IGameSystem {
   private lastSpitterTime = -10;
@@ -144,7 +123,7 @@ export class WeaponSystem implements IGameSystem {
     pruneInactiveProjectileMeta();
 
     const isDead =
-      this.playerState.isGameOver || this.playerState.playerHealth <= 0;
+      this.playerState.isGameOver || this.playerState.playerHealth <= 0 || GameStream.get('RUN_ACTIVE') !== 1;
     if (isDead) return;
 
     this.handleAutoFire(time);
@@ -227,10 +206,9 @@ export class WeaponSystem implements IGameSystem {
     const socialOnline = this.isPanelOnline('SOCIAL');
 
     const precisionMode = this.isLeftMouseDown();
-    const spitterRange = precisionMode ? PRECISION_LOCK_RANGE : BASE_AUTO_RANGE;
-    const snifferRange = socialOnline
-      ? BASE_AUTO_RANGE * SOCIAL_ONLINE_MULT
-      : BASE_AUTO_RANGE;
+    const spitterRange = (precisionMode ? PRECISION_LOCK_RANGE : BASE_AUTO_RANGE) * runModifiers.rangeMult;
+    const snifferRange =
+      BASE_AUTO_RANGE * runModifiers.rangeMult * (socialOnline ? SOCIAL_ONLINE_MULT : 1);
 
     const hasSpitterTarget = this.acquireTarget(
       transform,
@@ -260,8 +238,7 @@ export class WeaponSystem implements IGameSystem {
 
     // SPITTER
     if (hasSpitterTarget) {
-      const level = Math.max(1, GameStream.get('LEVEL') || 1);
-      let spitterInterval = this.getSpitterInterval(spitterState.rateLevel) / getLevelRateMultiplier(level);
+      let spitterInterval = this.getSpitterInterval(spitterState.rateLevel) / runModifiers.fireRateMult;
       if (artOnline) spitterInterval /= ART_ONLINE_MULT;
       if (precisionMode) spitterInterval /= PRECISION_RATE_MULT;
       if (overdriveActive) spitterInterval /= OVERDRIVE_RATE_MULT;
@@ -285,7 +262,7 @@ export class WeaponSystem implements IGameSystem {
         const shotSpeed = Math.hypot(this.spitterOut.vx, this.spitterOut.vy);
 
         // Volley layout: threat-level streams, widened by surges / twin-barrel modes
-        const levelStreams = getLevelStreamCount(level);
+        const levelStreams = Math.min(MAX_STREAMS, 1 + runModifiers.extraStreams);
         let streams = levelStreams;
         let volleyDamage: number = STREAM_VOLLEY_DAMAGE[streams - 1];
         let fanStep = streams >= 3 ? STREAM_FAN_STEP : 0;

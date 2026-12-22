@@ -17,13 +17,6 @@ interface ArtItem {
 
 const GRID_SIZE = 12;
 
-/**
- * Combat ground layer: while combat is live (<html data-meso-combat="live">) the tile micro-labels
- * are deliberately HIDDEN (not left half-visible under the scrim); the portraits stay as dim
- * texture. Hovering a tile brings its label back.
- */
-const COMBAT_HIDE = '[html[data-meso-combat=live]_&]:opacity-0 group-hover/tile:!opacity-100 transition-opacity';
-
 const SPEEDS = [
     { min: 4000, max: 4500 },
     { min: 5000, max: 5500 },
@@ -88,12 +81,12 @@ const ArtCell = memo(({ item, isDestroyed, onClick }: { item: ArtItem | undefine
                                arena layer while the face/centre stays recognizable (eases off on hover). */
                             <div aria-hidden="true" className="absolute inset-0 z-[16] pointer-events-none shadow-[inset_0_0_0_1px_rgba(0,0,0,0.9),inset_0_0_20px_6px_rgba(1,6,4,0.62)] group-hover/tile:opacity-30 transition-opacity duration-300" />
                         )}
-                        <div className={clsx("absolute top-0 left-0 z-20", !isDestroyed && COMBAT_HIDE)}>
+                        <div className={"absolute top-0 left-0 z-20 opacity-0 group-hover/tile:opacity-100 transition-opacity"}>
                             <div className={clsx("text-[11px] font-tech font-bold leading-none px-1.5 py-1 border-b border-r border-transparent transition-colors", isDestroyed ? "bg-[#FF3B30]/25 text-[#FF5A4F] animate-pulse" : "bg-black/80 text-primary-green-light group-hover/tile:text-white")}>
                                 {isDestroyed ? "ERR" : item.id}
                             </div>
                         </div>
-                        {!isDestroyed && <div className={clsx("absolute bottom-0 right-0 w-1.5 h-1.5 border-b border-r border-primary-green-dim/50 group-hover/tile:border-primary-green-light z-20", COMBAT_HIDE)} />}
+                        {!isDestroyed && <div className={"absolute bottom-0 right-0 w-1.5 h-1.5 border-b border-r border-primary-green-dim/50 group-hover/tile:border-primary-green-light z-20"} />}
                     </motion.button>
                 ) : (
                     <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 w-full h-full bg-black/20" />
@@ -178,7 +171,7 @@ export const LiveArtGrid = () => {
   };
 
   return (
-    <div className="relative w-full p-2">
+    <div className="relative w-full h-full p-2 overflow-hidden">
         <div className={clsx("grid grid-cols-3 gap-1 w-full content-start transition-opacity duration-500", isDestroyed ? "pointer-events-none opacity-50 grayscale" : "")}>
             {Array.from({ length: GRID_SIZE }).map((_, i) => (
                 <ArtCell key={i} item={displayItems[i]} isDestroyed={isDestroyed} onClick={handleClick} />

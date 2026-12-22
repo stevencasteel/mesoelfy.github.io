@@ -6,6 +6,7 @@ import { EnemyTypes, EnemyType } from '@/engine/config/Identifiers';
 import { getActiveScenarioModifiers } from '@/engine/config/Scenarios';
 import { GameStream, StreamKey } from '@/engine/state/GameStream';
 import { useGameStore } from '@/engine/state/game/useGameStore';
+import { runModifiers } from '@/engine/run/runModifiers';
 
 const BASE_COMBO_DURATION = 3.5;
 const FEED_COMBO_BONUS = 1.5;
@@ -104,7 +105,7 @@ export class ProgressionSystem implements IGameSystem {
           const baseOd = ELITE_OR_BOSS_TYPES.has(payload.type)
             ? OVERDRIVE_ELITE_GAIN
             : OVERDRIVE_NORMAL_GAIN;
-          const odGain = Math.round(baseOd * scenarioMods.overdriveMult);
+          const odGain = Math.round(baseOd * scenarioMods.overdriveMult * runModifiers.overdriveGainMult);
           const currentOd = GameStream.get('OVERDRIVE');
           this.overdrive = Math.min(100, currentOd + odGain);
           GameStream.set('OVERDRIVE', this.overdrive);

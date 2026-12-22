@@ -1,0 +1,117 @@
+import { Volume2, VolumeX, Settings, Play, Pause } from 'lucide-react';
+import { useStore } from '@/engine/state/global/useStore';
+import { useRunStore } from '@/engine/run/useRunStore';
+import { useGameStore } from '@/engine/state/game/useGameStore';
+import { AudioSystem } from '@/engine/audio/AudioSystem';
+import { SECTOR_SCENARIOS } from '@/engine/config/Scenarios';
+import { useStreamInt } from './useStreamInt';
+
+const Meter = ({ label, value, color, hint, width = 96 }: { label: string; value: number; color: string; hint?: string; width?: number }) => (
+  <div className="hud-stat">
+    <span className="hud-label">
+      {label}
+      {hint && <span className="hud-key">{hint}</span>}
+    </span>
+    <span className="hud-bar" style={{ width }}>
+      <i style={{ width: `${value}%`, background: color }} />
+    </span>
+  </div>
+);
+
+export const GameHud = ({ onDefend, onPause }: { onDefend: () => void; onPause: () => void }) => {
+  const phase = useRunStore((s) => s.phase);
+  const wave = useRunStore((s) => s.wave);
+  const isZen = useGameStore((s) => s.isZenMode);
+  const master = useStore((s) => s.audioSettings.master);
+  const toggleMaster = useStore((s) => s.toggleMaster);
+  const toggleSettings = useStore((s) => s.toggleSettings);
+
+  const integrity = useStreamInt('SYSTEM_INTEGRITY', 100);
+  const hp = useStreamInt('PLAYER_HEALTH', 20);
+  const maxHp = useStreamInt('PLAYER_MAX_HEALTH', 20);
+  const overdrive = useStreamInt('OVERDRIVE');
+  const overdriveLive = useStreamInt('OVERDRIVE_ACTIVE') > 0;
+  const dash = useStreamInt('DASH_COOLDOWN');
+  const score = useStreamInt('SCORE');
+  const combo = useStreamInt('COMBO', 1);
+
+  const live = phase === 'playing' || phase === 'draft';
+  const tone = integrity > 60 ? 'var(--os)' : integrity > 30 ? 'var(--warn)' : 'var(--danger)';
+
+  return (
+    // Mouse clicks never leave focus on a HUD button, so SPACE stays "dash"
+    <header className="hud" onMouseDown={(e) => e.preventDefault()}>
+      <div className="hud-side">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/assets/ui/logo_combination.svg" alt="mesoelfy" className="h-7 w-auto" />
+        {live && (
+          <div className="hud-stat">
+            <span className="hud-label">
+              Wave {wave}/{SECTOR_SCENARIOS.length}
+              <span className="hud-wave-name"> · {SECTOR_SCENARIOS[Math.max(0, wave - 1)]?.label}</span>
+            </span>
+            <span className="hud-pips" aria-hidden="true">
+              {SECTOR_SCENARIOS.map((s, i) => (
+                <i key={s.id} data-on={i < wave - 1 ? 1 : 0} data-now={i === wave - 1 ? 1 : 0} />
+              ))}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {live ? (
+        <div className="hud-stat" style={{ gap: 6 }}>
+          <span className="hud-label flex justify-between">
+            <span>System integrity</span>
+            <span style={{ color: tone }}>{integrity}%</span>
+          </span>
+          <span className="hud-bar" style={{ height: 10 }} role="meter" aria-label="System integrity" aria-valuenow={integrity} aria-valuemin={0} aria-valuemax={100}>
+            <i style={{ width: `${integrity}%`, background: tone }} />
+          </span>
+        </div>
+      ) : (
+        <div className="hud-label text-center">{isZen ? 'Zen mode' : 'Portfolio'}</div>
+      )}
+
+      <div className="hud-side right">
+        {live && (
+          <>
+            <Meter label="Hull" value={maxHp ? (hp / maxHp) * 100 : 0} color={hp / maxHp > 0.35 ? 'var(--you)' : 'var(--danger)'} width={70} />
+            <Meter label={overdriveLive ? 'Overdrive!' : 'Overdrive'} hint="Q" value={overdrive} color={overdrive >= 100 || overdriveLive ? '#fff' : 'var(--you)'} width={70} />
+            <Meter label="Dash" hint="SPACE" value={(1 - Math.min(1, dash)) * 100} color="var(--you)" width={40} />
+            <div className="hud-stat items-end min-w-[86px]">
+              <span className="hud-label">{combo > 1 ? `Combo ×${combo}` : 'Score'}</span>
+              <span className="hud-value">{score.toLocaleString('en-US')}</span>
+            </div>
+          </>
+        )}
+        {!live && (
+          <button type="button" className="btn primary !min-w-0 !py-2.5 !px-5" onClick={onDefend}>
+            <Play size={13} /> Defend the system
+          </button>
+        )}
+        <div className="flex items-center gap-1">
+          {phase === 'playing' && (
+            <button type="button" className="hud-icon" aria-label="Pause (Escape)" onClick={onPause}>
+              <Pause size={16} />
+            </button>
+          )}
+          <button type="button" className="hud-icon" aria-label={master ? 'Mute' : 'Unmute'} onClick={toggleMaster}>
+            {master ? <Volume2 size={16} /> : <VolumeX size={16} />}
+          </button>
+          <button
+            type="button"
+            className="hud-icon"
+            aria-label="Settings"
+            onClick={() => {
+              AudioSystem.playSound('ui_menu_open');
+              toggleSettings();
+            }}
+          >
+            <Settings size={16} />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+};

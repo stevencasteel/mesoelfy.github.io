@@ -41,7 +41,7 @@ const GHOST_COUNT = 10;
 const DASH_GHOST_COUNT = 6;
 const GHOST_LIFETIME = 0.58;
 const OD_GHOST_LIFETIME = 0.42;
-const SHIP_SCALE_BASE = 1.22;
+const SHIP_SCALE_BASE = 0.86;
 const HULL_SCALE = 0.84; // keeps the prow inside the halo ring
 const HP_SEGMENTS_MAX = 10;
 
@@ -1219,6 +1219,8 @@ export const PlayerActor = () => {
     containerRef.current.scale.setScalar(
       renderTrans.scale * SHIP_SCALE_BASE * animScale.current * dashScaleBoost * (isZenMode ? 2.4 : 1.0)
     );
+    // No run, no ship: the title and portfolio views are not the game
+    containerRef.current.visible = isZenMode || GameStream.get('RUN_ACTIVE') === 1;
   });
 
   return (

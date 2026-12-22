@@ -15,6 +15,10 @@ export type StreamKey =
   | 'OVERDRIVE_ACTIVE'
   | 'DASH_COOLDOWN'
   | 'SCENARIO_INDEX'
+  /** 1 while a run is live (not title / browse). */
+  | 'RUN_ACTIVE'
+  /** Seconds of fighting in the current run. */
+  | 'RUN_TIME'
   | 'SECTOR'
   | 'BOSS_HP'
   | 'BOSS_MAX_HP'
@@ -62,6 +66,8 @@ class GameStreamService {
     this.values.set('OVERDRIVE_ACTIVE', 0);
     this.values.set('DASH_COOLDOWN', 0);
     this.values.set('SCENARIO_INDEX', 0);
+    this.values.set('RUN_ACTIVE', 0);
+    this.values.set('RUN_TIME', 0);
     this.values.set('SECTOR', 1);
     this.values.set('BOSS_HP', 0);
     this.values.set('BOSS_MAX_HP', 0);

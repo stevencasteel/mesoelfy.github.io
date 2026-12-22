@@ -14,18 +14,22 @@ import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents, GameEventPayloads } from '@/engine/signals/GameEvents';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { PanelId } from '@/engine/config/PanelConfig';
+import { Tag } from '@/engine/ecs/types';
+import { ComponentType } from '@/engine/ecs/ComponentType';
+import { IdentityData } from '@/engine/ecs/components/IdentityData';
+import { TransformData } from '@/engine/ecs/components/TransformData';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 
 export const SCREEN = { width: 1600, height: 900 } as const;
 export const WORLD = { width: 40, height: 22.5 } as const;
 
-/** Desktop panel layout (px) measured from the 1600x900 capture. */
+/** Where the five windows dock at 1600x900: two side columns and one bottom strip; the middle is the arena. */
 export const PANEL_LAYOUT_PX: Record<PanelId, { left: number; top: number; width: number; height: number }> = {
-  [PanelId.IDENTITY]: { left: 282, top: 65, width: 333, height: 532 },
-  [PanelId.SOCIAL]: { left: 282, top: 612, width: 333, height: 138 },
-  [PanelId.FEED]: { left: 632, top: 65, width: 686, height: 180 },
-  [PanelId.ART]: { left: 632, top: 262, width: 361, height: 493 },
-  [PanelId.VIDEO]: { left: 1010, top: 262, width: 308, height: 535 },
+  [PanelId.IDENTITY]: { left: 16, top: 68, width: 304, height: 565 },
+  [PanelId.SOCIAL]: { left: 16, top: 649, width: 304, height: 235 },
+  [PanelId.FEED]: { left: 430, top: 740, width: 740, height: 144 },
+  [PanelId.ART]: { left: 1280, top: 68, width: 304, height: 464 },
+  [PanelId.VIDEO]: { left: 1280, top: 548, width: 304, height: 336 },
 };
 
 const makeFakeElement = (rect: { left: number; top: number; width: number; height: number }) =>
@@ -57,6 +61,14 @@ export interface DebugFlags {
 
 export interface HeadlessEngine {
   engine: GameEngineCore;
+  /** The same events the UI's run store emits. */
+  start: () => void;
+  stop: () => void;
+  next: (upgrade: string) => void;
+  /** Live hostiles (not projectiles, not friendly drones). */
+  hostiles: () => Array<{ id: number; variant: string; x: number; y: number }>;
+  /** Destroys every hostile through the real kill path. */
+  killAll: () => void;
   qa: EngineQA;
   /** Same debug flags the OS debug console toggles (persist across restoreArena like the store). */
   setFlags: (flags: Partial<DebugFlags>) => void;
@@ -84,7 +96,12 @@ const LOGGED_EVENTS: GameEvents[] = [
   GameEvents.OVERDRIVE_ENDED,
   GameEvents.SECTOR_CLIMAX,
   GameEvents.THREAT_LEVEL_UP,
-  GameEvents.PLAYER_FIRED,
+  GameEvents.ENEMY_SPAWNED,
+  GameEvents.WAVE_CLEARED,
+  GameEvents.RUN_WON,
+  GameEvents.GAME_OVER,
+  GameEvents.PANEL_DESTROYED,
+  GameEvents.PANEL_RESTORED,
 ];
 
 /** Render-phase systems (camera shake) poke CSS variables on <html>; give them an inert target. */
@@ -132,10 +149,16 @@ export function createHeadlessEngine(): HeadlessEngine {
       graphicsMode: 'HIGH',
       debugFlags: { ...flags, timeScale: 1 },
       weaponState: {
-        spitter: { girthLevel: 0, damageLevel: 0, rateLevel: 0 },
-        sniffer: { capacityLevel: 0, damageLevel: 0, rateLevel: 0 },
+        spitter: useGameStore.getState().spitter,
+        sniffer: useGameStore.getState().sniffer,
       },
     });
+  // Weapon upgrades reach the engine the same way the React bridge delivers them
+  unsubs.push(
+    useGameStore.subscribe((state, prev) => {
+      if (state.spitter !== prev.spitter || state.sniffer !== prev.sniffer) syncGlobal();
+    })
+  );
 
   useGameStore.getState().startGame();
   syncGlobal();
@@ -147,7 +170,7 @@ export function createHeadlessEngine(): HeadlessEngine {
   }
 
   // IDENTITY_CORE reboot crystal (~120px ring centred in the identity panel's upper half)
-  const crystal = pxToWorld(450, 228);
+  const crystal = pxToWorld(168, 260);
   const crystalW = (120 / SCREEN.width) * WORLD.width;
   ServiceLocator.getSystem<InteractionSystem>('InteractionSystem').registerZone('crystal', {
     id: 'crystal',
@@ -165,9 +188,31 @@ export function createHeadlessEngine(): HeadlessEngine {
   const qa = createEngineQA({ getEngine: () => engine, clock, onArenaRestored: syncGlobal });
   const input = ServiceLocator.getInputService() as InputSystem;
 
+  const hostiles: HeadlessEngine['hostiles'] = () => {
+    const out: Array<{ id: number; variant: string; x: number; y: number }> = [];
+    for (const e of engine.registry.getByTag(Tag.ENEMY)) {
+      if (!e.active || e.hasTag(Tag.PROJECTILE)) continue;
+      const variant = e.getComponent<IdentityData>(ComponentType.Identity)?.variant ?? '';
+      if (variant === 'daemon') continue;
+      const t = e.getComponent<TransformData>(ComponentType.Transform);
+      out.push({ id: e.id as number, variant, x: t?.x ?? 0, y: t?.y ?? 0 });
+    }
+    return out;
+  };
+
   return {
     engine,
     qa,
+    start: () => GameEventBus.emit(GameEvents.RUN_START, null),
+    stop: () => GameEventBus.emit(GameEvents.RUN_STOP, null),
+    next: (upgrade) => GameEventBus.emit(GameEvents.RUN_NEXT_WAVE, { upgrade }),
+    hostiles,
+    killAll: () => {
+      for (const h of hostiles()) {
+        engine.registry.destroyEntity(h.id);
+        GameEventBus.emit(GameEvents.ENEMY_DESTROYED, { id: h.id, type: h.variant, x: h.x, y: h.y });
+      }
+    },
     setFlags: (next) => {
       Object.assign(flags, next);
       syncGlobal();

@@ -28,7 +28,21 @@
 
 **MESOELFY_OS** is an experimental web application that bridges the gap between modern web development and high-performance game engineering.
 
-To the user, it appears as a sci-fi operating system where windows can be dragged, resized, and interacted with. However, the background is a fully playable "twin-stick" shooter game. The project demonstrates how heavy computational logic can coexist with a reactive UI framework like React without sacrificing performance.
+To the user, it appears as a sci-fi operating system. It is also a game, and the portfolio's windows are what you defend in it. The project demonstrates how heavy computational logic can coexist with a reactive UI framework like React without sacrificing performance.
+
+### Playing
+
+A run is six waves and takes about four minutes. Visitors who only want the portfolio can pick **Just browse** on the title screen.
+
+| Do this | With |
+| :--- | :--- |
+| Fly (the ship fires on its own) | Mouse |
+| Repair a window | Rest the cursor on it |
+| Dash (no damage mid-dash) | `Space` or right-click |
+| Overdrive, when charged | `Q` |
+| Pause | `Esc` or `P` |
+
+Each window gives a perk while it is online. Lose all five and the run is over. Between waves you pick one of three upgrades, and the last wave is the Overlord.
 
 ### How to Experience It
 

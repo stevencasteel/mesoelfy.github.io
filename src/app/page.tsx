@@ -1,34 +1,28 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
+import { clsx } from 'clsx';
 import { useStore } from '@/engine/state/global/useStore';
 import { useGameStore } from '@/engine/state/game/useGameStore';
-import { GlassPanel } from '@/ui/kit/atoms/GlassPanel';
-import { SocialRow } from '@/ui/kit/molecules/SocialRow';
-import { LiveArtGrid } from '@/ui/kit/molecules/LiveArtGrid';
-import { HoloCommLog } from '@/ui/kit/molecules/HoloCommLog';
-import { IdentityHUD } from '@/ui/kit/molecules/IdentityHUD';
-import { Header, HEADER_TOTAL_HEIGHT } from '@/ui/os/desktop/Header';
-import { Footer } from '@/ui/os/desktop/Footer';
-import { MatrixBootSequence } from '@/ui/os/boot/MatrixBootSequence';
+import { useRunStore } from '@/engine/run/useRunStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
-import { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
+import { GameProvider } from '@/engine/state/GameContext';
 import { CustomCursor } from '@/ui/kit/atoms/CustomCursor';
-import { ZenBomb } from '@/ui/kit/atoms/ZenBomb';
 import { WebGLErrorBoundary } from '@/ui/os/overlays/ErrorBoundary';
 import { GlobalBackdrop } from '@/ui/os/overlays/GlobalBackdrop';
 import { MetaManager } from '@/ui/os/system/MetaManager';
-import { FeedAccessTerminal } from '@/ui/kit/molecules/FeedAccessTerminal';
 import { MobileGateModal, GateVariant } from '@/ui/os/overlays/MobileGateModal';
-import { GameProvider } from '@/engine/state/GameContext';
-import { clsx } from 'clsx';
-import { PanelId } from '@/engine/config/PanelConfig';
-import { DOM_ID } from '@/ui/config/DOMConfig';
 import { SemanticContent } from '@/ui/system/SemanticContent';
 import { PWARegister } from '@/ui/system/PWARegister';
-import { CombatGroundLayer } from '@/ui/os/system/CombatGroundLayer';
-import { useHeaderOcclusionMask } from '@/ui/hooks/useHeaderOcclusionMask';
+import { DOM_ID } from '@/ui/config/DOMConfig';
+import { Desktop } from '@/ui/desktop/Desktop';
+import { GameHud } from '@/ui/game/GameHud';
+import { BossBar, CoachHint, EdgeFx, WaveBanner } from '@/ui/game/CombatOverlays';
+import { DraftScreen, EndScreen, PauseScreen, TitleScreen } from '@/ui/game/Screens';
+import { useRunBridge } from '@/ui/game/useRunBridge';
+import { LAYOUT_EVENT } from '@/ui/config/DOMConfig';
 
 const SceneCanvas = dynamic(() => import('@/ui/sim/SceneCanvas').then((m) => m.SceneCanvas), { ssr: false });
 const GameOverlay = dynamic(() => import('@/ui/sim/GameCanvas').then((m) => m.GameOverlay), { ssr: false });
@@ -41,15 +35,10 @@ const DonationModal = dynamic(() => import('@/ui/os/apps/donate/DonationModal').
 const DebugOverlay = dynamic(() => import('@/ui/os/apps/debug/DebugOverlay').then((m) => m.DebugOverlay), { ssr: false });
 const SimulationHUD = dynamic(() => import('@/ui/os/apps/sandbox/SimulationHUD').then((m) => m.SimulationHUD), { ssr: false });
 const HoloBackground = dynamic(() => import('@/ui/os/apps/sandbox/layout/HoloBackground').then((m) => m.HoloBackground), { ssr: false });
-const OverdriveOverlay = dynamic(() => import('@/ui/os/overlays/OverdriveOverlay').then((m) => m.OverdriveOverlay), { ssr: false });
-const DeathOverlay = dynamic(() => import('@/ui/os/overlays/DeathOverlay').then((m) => m.DeathOverlay), { ssr: false });
-const DangerOverlay = dynamic(() => import('@/ui/os/overlays/DangerOverlay').then((m) => m.DangerOverlay), { ssr: false });
-const BossClimaxOverlay = dynamic(() => import('@/ui/os/overlays/BossClimaxOverlay').then((m) => m.BossClimaxOverlay), { ssr: false });
 
-// Vertical budget for the scaled dashboard (desktop). The header row + docked stage band are
-// reserved at the top so the stage banner never sits on panel title bars.
-const FOOTER_H = 32;
-const DASHBOARD_BOTTOM_GAP = 14;
+/** The desktop is laid out at no less than this, then scaled down to fit small or embedded windows. */
+const DESIGN_MIN = { width: 1100, height: 600 };
+const HUD_HEIGHT = 56;
 
 const isEmbeddedIframe = () => {
   if (typeof window === 'undefined') return false;
@@ -60,61 +49,68 @@ const isEmbeddedIframe = () => {
   }
 };
 
+const useDeskFit = () => {
+  const [fit, setFit] = useState({ scale: 1, width: '100%', height: '100%' });
+  useEffect(() => {
+    const measure = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight - HUD_HEIGHT;
+      const scale = Math.min(1, w / DESIGN_MIN.width, h / DESIGN_MIN.height);
+      setFit(
+        scale < 1
+          ? { scale, width: `${w / scale}px`, height: `${h / scale}px` }
+          : { scale: 1, width: '100%', height: '100%' }
+      );
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  // Windows are hit-tested in world space: re-measure once a layout change has painted
+  useEffect(() => {
+    const t = setTimeout(() => window.dispatchEvent(new Event(LAYOUT_EVENT)), 60);
+    return () => clearTimeout(t);
+  }, [fit]);
+  return fit;
+};
+
 export default function Home() {
-  const setIntroDone = useStore((s) => s.setIntroDone);
   const bootState = useStore((s) => s.bootState);
   const setBootState = useStore((s) => s.setBootState);
-  const isBreaching = useStore((s) => s.isBreaching);
-  const startBreach = useStore((s) => s.startBreach);
+  const setIntroDone = useStore((s) => s.setIntroDone);
   const activeModal = useStore((s) => s.activeModal);
   const isDebugOpen = useStore((s) => s.isDebugOpen);
   const isDebugMinimized = useStore((s) => s.isDebugMinimized);
   const setSimulationPaused = useStore((s) => s.setSimulationPaused);
   const sandboxView = useStore((s) => s.sandboxView);
   const sessionId = useStore((s) => s.sessionId);
-
-  const startGame = useGameStore((s) => s.startGame);
   const isZenMode = useGameStore((s) => s.isZenMode);
-  const isGameOver = useGameStore((s) => s.systemIntegrity <= 0);
+  const phase = useRunStore((s) => s.phase);
+  const fit = useDeskFit();
+  useRunBridge();
 
   const isSandbox = bootState === 'sandbox';
-  const showHoloBackground = isSandbox && (sandboxView === 'lab' || sandboxView === 'audio');
-
-  const [dashboardScale, setDashboardScale] = useState(1);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const gameOverlayRef = useRef<HTMLDivElement>(null);
-
-  // Panel title bars + status chips stay legible above gameplay: the game-overlay layer is masked
-  // to ~40% over every panel header strip (rebuilt on layout changes only, never per frame).
-  useHeaderOcclusionMask(
-    gameOverlayRef,
-    contentRef,
-    bootState === 'active' && !isSandbox && !isZenMode && !isGameOver,
-    `${dashboardScale}|${sessionId}`
-  );
+  const onTitle = bootState === 'standby';
+  const live = phase === 'playing' || phase === 'draft';
 
   const [showGate, setShowGate] = useState(false);
   const [gateVariant, setGateVariant] = useState<GateVariant>('MOBILE');
-  const [checkDone, setCheckDone] = useState(false);
+  const [gateOverridden, setGateOverridden] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [debugAllowed, setDebugAllowed] = useState(false);
-  const gateOverriddenRef = useRef(false);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const isDev = process.env.NODE_ENV === 'development';
+    setMounted(true);
     const hasDebugParam = new URLSearchParams(window.location.search).get('debug') === '1';
-    setDebugAllowed(isDev || hasDebugParam);
+    setDebugAllowed(process.env.NODE_ENV === 'development' || hasDebugParam);
+    AudioSystem.init();
   }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const evaluateViewportGate = () => {
-      if (isEmbeddedIframe()) {
-        setShowGate(false);
-        return;
-      }
-      if (gateOverriddenRef.current) return;
+    const evaluate = () => {
       const w = window.innerWidth;
+      if (isEmbeddedIframe() || gateOverridden) return setShowGate(false);
       if (w <= 1100) {
         setGateVariant('MOBILE');
         setShowGate(true);
@@ -125,94 +121,67 @@ export default function Home() {
         setShowGate(false);
       }
     };
+    evaluate();
+    window.addEventListener('resize', evaluate);
+    return () => window.removeEventListener('resize', evaluate);
+  }, [gateOverridden]);
 
-    evaluateViewportGate();
-    setCheckDone(true);
-
-    window.addEventListener('resize', evaluateViewportGate);
-    return () => window.removeEventListener('resize', evaluateViewportGate);
-  }, []);
-
-  const handleGateOverride = () => {
-    gateOverriddenRef.current = true;
-    AudioSystem.playSound('ui_click');
-    AudioSystem.playRebootZap();
-    setShowGate(false);
-  };
-
-  useEffect(() => {
-    let timeoutId: ReturnType<typeof setTimeout>;
-    const handleResize = () => {
-      if (!contentRef.current) return;
-      const w = window.innerWidth;
-      const embedded = isEmbeddedIframe();
-      if (w >= 1024) {
-        const availableHeight = window.innerHeight - HEADER_TOTAL_HEIGHT - FOOTER_H - DASHBOARD_BOTTOM_GAP;
-        const naturalHeight = contentRef.current.scrollHeight;
-        const ratio = naturalHeight > 0 ? Math.min(1, availableHeight / naturalHeight) : 1;
-        setDashboardScale(Math.floor(ratio * 1000) / 1000);
-      } else if (embedded && w >= 640) {
-        const PADDING_Y = 32;
-        const availableHeight = window.innerHeight - HEADER_TOTAL_HEIGHT - FOOTER_H;
-        const naturalHeight = contentRef.current.scrollHeight + PADDING_Y;
-        const heightRatio = naturalHeight > 0 ? availableHeight / naturalHeight : 1;
-        const widthRatio = w / 1024;
-        const ratio = Math.max(0.62, Math.min(1, heightRatio, widthRatio));
-        setDashboardScale(Math.floor(ratio * 1000) / 1000);
-      } else {
-        setDashboardScale(1);
-      }
-    };
-    const debouncedResize = () => {
-      clearTimeout(timeoutId);
-      timeoutId = setTimeout(handleResize, 100);
-    };
-    handleResize();
-    const observer = new ResizeObserver(debouncedResize);
-    if (contentRef.current) observer.observe(contentRef.current);
-    window.addEventListener('resize', debouncedResize);
-    return () => {
-      window.removeEventListener('resize', debouncedResize);
-      observer.disconnect();
-      clearTimeout(timeoutId);
-    };
-  }, [bootState]);
-
+  // One place decides whether the simulation is running
   useEffect(() => {
     if (bootState !== 'active') return;
-    const checkPauseState = () => {
-      const isMenuOpen = activeModal !== 'none';
-      const isDebugActive = isDebugOpen && !isDebugMinimized;
-      if (isMenuOpen || isDebugActive || showGate) {
-        setSimulationPaused(true);
-      } else {
-        setSimulationPaused(false);
-      }
-    };
-    checkPauseState();
-    window.addEventListener('resize', checkPauseState);
-    return () => window.removeEventListener('resize', checkPauseState);
-  }, [bootState, activeModal, isDebugOpen, isDebugMinimized, setSimulationPaused, showGate]);
+    const menuOpen = activeModal !== 'none' || (isDebugOpen && !isDebugMinimized) || showGate;
+    const stopped = paused || phase === 'draft' || phase === 'victory' || phase === 'defeat';
+    setSimulationPaused(menuOpen || stopped);
+  }, [bootState, activeModal, isDebugOpen, isDebugMinimized, showGate, paused, phase, setSimulationPaused]);
 
+  // Escape / P pauses a live run; so does switching tabs
   useEffect(() => {
+    if (phase !== 'playing') {
+      setPaused(false);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || useStore.getState().activeModal !== 'none') return;
+      if (e.code === 'Escape' || e.code === 'KeyP') setPaused((p) => !p);
+    };
+    const onHide = () => document.hidden && setPaused(true);
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [phase]);
+
+  /** Leaves the title screen (first time only). Must run from a user gesture so audio can start. */
+  const enterOS = useCallback(() => {
     AudioSystem.init();
-  }, []);
-
-  const handleBreachStart = () => {
+    if (useStore.getState().bootState !== 'standby') return;
     AudioSystem.playSound('initialize_impact');
-    startBreach();
-  };
+    setBootState('active');
+    setIntroDone(true);
+    AudioSystem.startMusic();
+  }, [setBootState, setIntroDone]);
 
-  const handleBootComplete = () => {
-    setTimeout(() => {
-      setBootState('active');
-      setIntroDone(true);
-      AudioSystem.startMusic();
-      startGame();
-    }, 0);
-  };
+  const startRun = useCallback(() => {
+    enterOS();
+    setPaused(false);
+    (document.activeElement as HTMLElement | null)?.blur();
+    useRunStore.getState().startRun();
+  }, [enterOS]);
 
-  const isSceneVisible = bootState !== 'standby' || isBreaching;
+  const browse = useCallback(() => {
+    enterOS();
+    setPaused(false);
+    useRunStore.getState().enterBrowse();
+  }, [enterOS]);
+
+  const zen = useCallback(() => {
+    browse();
+    AudioSystem.playSound('syn_bass_drop');
+    AudioSystem.playAmbience('ambience_core');
+    useGameStore.getState().activateZenMode();
+  }, [browse]);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -220,30 +189,30 @@ export default function Home() {
         <PWARegister />
         <SemanticContent />
 
-        <div id={DOM_ID.APP_ROOT} className="relative w-full h-screen overflow-hidden bg-black" style={{ backgroundColor: '#000000' }}>
+        <div id={DOM_ID.APP_ROOT} className="relative w-full h-screen overflow-hidden bg-black">
           <MetaManager />
           <CustomCursor />
           <GlobalBackdrop />
           {debugAllowed && <DebugOverlay />}
-          <MobileGateModal isOpen={showGate} variant={gateVariant} onOverride={handleGateOverride} />
+          <MobileGateModal
+            isOpen={showGate}
+            variant={gateVariant}
+            onOverride={() => {
+              AudioSystem.playSound('ui_click');
+              setGateOverridden(true);
+            }}
+          />
 
-          <main className="relative w-full h-full flex flex-col overflow-hidden text-primary-green selection:bg-primary-green selection:text-black font-mono">
-            <AnimatePresence>
-              {showHoloBackground && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }} className="absolute inset-0 z-holo">
-                  <HoloBackground />
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <div className="absolute inset-0 z-deep bg-black pointer-events-none">
-              <img src="/assets/images/social-card.jpg" alt="MESOELFY_OS Background" className="w-full h-full object-cover opacity-50" />
-              <div className="absolute inset-0 bg-black/50" />
-            </div>
+          <div className="relative w-full h-full flex flex-col overflow-hidden text-primary-green selection:bg-primary-green selection:text-black font-mono">
+            {isSandbox && (sandboxView === 'lab' || sandboxView === 'audio') && (
+              <div className="absolute inset-0 z-holo">
+                <HoloBackground />
+              </div>
+            )}
 
             <WebGLErrorBoundary key={sessionId}>
-              <SceneCanvas className={clsx("blur-0 transition-opacity duration-[500ms]", isSceneVisible ? "opacity-100" : "opacity-0")} />
-              <div ref={gameOverlayRef} className={clsx("absolute inset-0 z-game-overlay transition-opacity duration-[500ms] pointer-events-none", isSceneVisible ? "opacity-100" : "opacity-0")}>
+              <SceneCanvas className={clsx('transition-opacity duration-500', onTitle ? 'opacity-0' : 'opacity-100')} />
+              <div className={clsx('absolute inset-0 z-game-overlay transition-opacity duration-500 pointer-events-none', onTitle ? 'opacity-0' : 'opacity-100')}>
                 <GameOverlay />
               </div>
             </WebGLErrorBoundary>
@@ -258,54 +227,41 @@ export default function Home() {
                 {activeModal === 'contact' && <ContactModal />}
                 {activeModal === 'settings' && <SettingsModal />}
                 {activeModal === 'donate' && <DonationModal />}
-                <ZenBomb />
-              </>
-            )}
 
-            {bootState === 'active' && !isSandbox && (
-              <>
-                <CombatGroundLayer />
-                <BossClimaxOverlay />
-                <DangerOverlay />
-                <OverdriveOverlay />
-                <DeathOverlay />
-              </>
-            )}
+                {mounted && onTitle && !showGate && <TitleScreen onStart={startRun} onBrowse={browse} />}
 
-            {checkDone && bootState === 'standby' && !showGate && (
-              <MatrixBootSequence onComplete={handleBootComplete} onBreachStart={handleBreachStart} />
-            )}
-
-            {!isSandbox && (
-              <div className={`relative flex-1 flex flex-col h-full transition-opacity duration-1000 ease-in-out ${bootState === 'active' ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-                <Header />
-                <div className="flex-1 min-h-0 relative z-panel w-full overflow-y-auto lg:overflow-hidden">
-                  <div className="w-full origin-top transition-transform duration-300 ease-out" style={{ transform: `scale(${dashboardScale})`, marginBottom: `-${(1 - dashboardScale) * 100}%` }}>
-                    <div ref={contentRef} className="w-full max-w-[1600px] mx-auto p-4 md:px-6 lg:pt-3 lg:pb-0">
-                      <AnimatePresence>
-                        {!isZenMode && (
-                          <motion.div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 w-full pb-8 lg:pb-0" initial="hidden" animate="visible" exit={{ opacity: 0, scale: 0.95, filter: "blur(10px)", transition: { duration: 2.0, ease: "easeInOut" } }} variants={{ hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.05, delayChildren: 0.0 } } }}>
-                            <div className="md:col-span-4 flex flex-col gap-4 md:gap-6 h-auto">
-                              <GlassPanel title="IDENTITY_CORE" className="h-auto min-h-[400px]" gameId={PanelId.IDENTITY}> <IdentityHUD /> </GlassPanel>
-                              <GlassPanel title="SOCIAL_UPLINK" className="h-52 shrink-0" gameId={PanelId.SOCIAL}> <SocialRow /> </GlassPanel>
-                            </div>
-                            <div className="md:col-span-8 flex flex-col gap-4 md:gap-6 h-auto">
-                              <GlassPanel title="LATEST_LOGS" className="h-[30vh] min-h-[150px] shrink-0" gameId={PanelId.FEED}> <FeedAccessTerminal /> </GlassPanel>
-                              <div className="flex flex-col md:flex-row gap-4 md:gap-6 items-start w-full">
-                                <GlassPanel title="ART_DB" className="flex-1 h-auto" gameId={PanelId.ART}> <LiveArtGrid /> </GlassPanel>
-                                <GlassPanel title="HOLO_COMM" className="w-full md:w-[45%] shrink-0 h-auto" gameId={PanelId.VIDEO}> <HoloCommLog /> </GlassPanel>
-                              </div>
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
+                {/* The desktop stays mounted behind the title so its windows are measured and ready */}
+                <main
+                  aria-hidden={onTitle}
+                  inert={onTitle}
+                  className={clsx('relative flex-1 flex flex-col min-h-0 transition-opacity duration-700', onTitle ? 'opacity-0' : 'opacity-100')}
+                >
+                  {mounted ? <GameHud onDefend={startRun} onPause={() => setPaused(true)} /> : <div style={{ height: HUD_HEIGHT }} />}
+                  <div
+                    className={clsx('relative z-panel flex-none origin-top-left transition-opacity duration-1000', isZenMode && 'opacity-0 pointer-events-none')}
+                    style={{ width: fit.width, height: fit.scale < 1 ? fit.height : `calc(100vh - ${HUD_HEIGHT}px)`, transform: fit.scale < 1 ? `scale(${fit.scale})` : undefined }}
+                  >
+                    <Desktop live={live} />
                   </div>
-                </div>
-                <Footer />
-              </div>
+                </main>
+
+                <WaveBanner />
+                {live && (
+                  <>
+                    <BossBar />
+                    <EdgeFx />
+                  </>
+                )}
+                {/* Always mounted so it hears the first wave's events; hidden outside a live run */}
+                <CoachHint visible={phase === 'playing'} />
+                {phase === 'draft' && <DraftScreen />}
+                {(phase === 'victory' || phase === 'defeat') && <EndScreen onRetry={startRun} onBrowse={browse} onZen={zen} />}
+                {paused && phase === 'playing' && activeModal === 'none' && (
+                  <PauseScreen onResume={() => setPaused(false)} onRetry={startRun} onQuit={browse} />
+                )}
+              </>
             )}
-          </main>
+          </div>
         </div>
       </GameProvider>
     </MotionConfig>

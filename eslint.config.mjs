@@ -35,7 +35,7 @@ const eslintConfig = [
   },
   {
     // Scoped to the extensions eslint-config-next registers the react-hooks plugin for
-    // (plain .cjs scripts such as scripts/gauntlet/capture.cjs are not covered by it).
+    // (plain .cjs scripts such as scripts/screens.cjs are not covered by it).
     files: ['**/*.{js,jsx,mjs,ts,tsx,mts,cts}'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'warn',

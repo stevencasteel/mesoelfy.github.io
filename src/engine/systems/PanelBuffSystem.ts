@@ -45,19 +45,19 @@ export const PANEL_BUFF_META: Record<PanelId, PanelBuffMeta> = {
   },
   [PanelId.SOCIAL]: {
     id: PanelId.SOCIAL,
-    passiveTag: 'HOMING +25%',
+    passiveTag: 'SEEKER RANGE',
     overclockLabel: 'GHOST DAEMON',
     accentColor: OVERCLOCK_COLOR,
   },
   [PanelId.FEED]: {
     id: PanelId.FEED,
-    passiveTag: 'XP +25%',
+    passiveTag: 'LONGER COMBOS',
     overclockLabel: '+20% OVERDRIVE',
     accentColor: OVERCLOCK_COLOR,
   },
   [PanelId.ART]: {
     id: PanelId.ART,
-    passiveTag: 'FIRE RATE +20%',
+    passiveTag: 'FIRE RATE',
     overclockLabel: 'PIERCING 6S',
     accentColor: OVERCLOCK_COLOR,
   },

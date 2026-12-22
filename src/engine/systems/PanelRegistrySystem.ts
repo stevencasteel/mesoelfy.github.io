@@ -10,6 +10,7 @@ import { TransformData } from '@/engine/ecs/components/TransformData';
 import { ColliderData } from '@/engine/ecs/components/ColliderData';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { GameStream, StreamKey } from '@/engine/state/GameStream';
+import { runModifiers } from '@/engine/run/runModifiers';
 
 export class PanelRegistrySystem implements IPanelSystem {
   private entityMap = new Map<string, Entity>();
@@ -176,7 +177,7 @@ export class PanelRegistrySystem implements IPanelSystem {
 
   public damagePanel(id: PanelId, amount: number, options?: DamageOptions) {
       if (this.panelGodMode) return;
-      this.events.emit(GameEvents.CMD_DAMAGE_PANEL, { id, amount, options });
+      this.events.emit(GameEvents.CMD_DAMAGE_PANEL, { id, amount: amount * runModifiers.panelDamageMult, options });
   }
 
   public healPanel(id: PanelId, amount: number, sourceX?: number) {

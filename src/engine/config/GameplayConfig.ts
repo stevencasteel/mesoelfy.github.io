@@ -2,7 +2,7 @@ export const GAMEPLAY_CONFIG = {
   INTERACTION: {
     REPAIR_RATE: 0.05,
     QUERY_RADIUS: 1.0,
-    REPAIR_HEAL_AMOUNT: 3.6, // Fast for panels
+    REPAIR_HEAL_AMOUNT: 2.0, // ~40 HP/s: a real decision while things are still alive
     SELF_HEAL_AMOUNT: 0.2,   // Slow for player (Creates tension)
     REBOOT_TICK_AMOUNT: 5.1  // Revive speed
   },

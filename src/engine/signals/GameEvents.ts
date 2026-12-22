@@ -72,7 +72,14 @@ export enum GameEvents {
   AEGIS_EMP_SHATTER = 'AEGIS_EMP_SHATTER',
   GRANT_UPGRADE_POINTS = 'GRANT_UPGRADE_POINTS',
 
-  GLOBAL_STATE_SYNC = 'GLOBAL_STATE_SYNC'
+  GLOBAL_STATE_SYNC = 'GLOBAL_STATE_SYNC',
+
+  // Run lifecycle (see engine/run/useRunStore)
+  RUN_START = 'RUN_START',
+  RUN_STOP = 'RUN_STOP',
+  RUN_NEXT_WAVE = 'RUN_NEXT_WAVE',
+  WAVE_CLEARED = 'WAVE_CLEARED',
+  RUN_WON = 'RUN_WON'
 }
 
 export type FXVariant = 
@@ -97,6 +104,11 @@ export interface GameEventPayloads {
   [GameEvents.PANEL_RESTORED]: { id: PanelId; x?: number }; 
   [GameEvents.PANEL_DESTROYED]: { id: PanelId };
   [GameEvents.GAME_START]: null;
+  [GameEvents.RUN_START]: null;
+  [GameEvents.RUN_STOP]: null;
+  [GameEvents.RUN_NEXT_WAVE]: { upgrade: string };
+  [GameEvents.WAVE_CLEARED]: { wave: number; total: number };
+  [GameEvents.RUN_WON]: null;
   [GameEvents.GAME_OVER]: { score: number };
   [GameEvents.THREAT_LEVEL_UP]: { level: number };
   [GameEvents.UPGRADE_SELECTED]: { option: string };
@@ -122,7 +134,7 @@ export interface GameEventPayloads {
   [GameEvents.CMD_SET_INTERACTION_TARGET]: { id: PanelId | null };
   [GameEvents.CMD_SET_SCORE]: { score: number };
 
-  [GameEvents.SCENARIO_CHANGED]: { id: string; index: number; label: string; modifierLabel: string; accentColor: string; sector: number };
+  [GameEvents.SCENARIO_CHANGED]: { id: string; index: number; total: number; label: string; tip: string; accentColor: string };
   [GameEvents.SECTOR_CLEARED]: { sector: number };
   /** `name` is the single canonical boss name ('OVERLORD_CORE') — UI logs should use it verbatim. */
   [GameEvents.BOSS_SPAWNED]: { id: number; maxHp: number; sector: number; name: string };
