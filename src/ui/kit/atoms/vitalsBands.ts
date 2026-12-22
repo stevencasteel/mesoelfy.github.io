@@ -1,25 +1,13 @@
-import { PALETTE } from '@/engine/config/Palette';
-
-/**
- * PLAYER_HP status bands (shared by the ring, the readout and the core crystal):
- * >= 75% STABLE (green) · 40–75% DAMAGED (light damage coral) · < 40% CRITICAL (red).
- * Round 4 colour grammar, shared with the panel tiers / status pips: damage is the red family
- * (damaged = lighter coral, critical = full red), never yellow (the mitosis enemy's body only)
- * and never pink/magenta (enemy bullets only).
- */
+/** Hull status bands, shared by the ring and the crystal inside it. Cyan because the hull is you, not the OS. */
 export const HP_STABLE_MIN = 0.75;
 export const HP_DAMAGED_MIN = 0.4;
 
 export const VITALS_COLORS = {
-  STABLE: PALETTE.GREEN.PRIMARY,
-  /** The same amber a damaged window wears. */
-  DAMAGED: '#FFB020',
-  CRITICAL: '#FF3B30',
-  /** XP ring: neutral silver so it never competes with the HP status colour. */
-  XP: '#C9D6E3',
-  XP_TEXT: '#E3ECF5',
-  /** Reboot progress while the pilot is down: the player's own repair cyan (same as the death overlay). */
-  REBOOT: '#00F0FF',
+  STABLE: '#00F0FF',
+  DAMAGED: '#EAE747',
+  CRITICAL: '#FF003C',
+  /** Reboot progress while the ship is down: purple, like every other repair. */
+  REBOOT: '#C86BFF',
 } as const;
 
 export type HpBand = 'STABLE' | 'DAMAGED' | 'CRITICAL';
@@ -32,12 +20,6 @@ export type HpBand = 'STABLE' | 'DAMAGED' | 'CRITICAL';
 export const displayHp = (hp: number): number => {
   if (!(hp > 0)) return 0;
   return Math.max(0.1, Math.floor(hp * 10 + 1e-6) / 10);
-};
-
-/** Text form of {@link displayHp}: "18.5", "20". */
-export const formatHp = (hp: number): string => {
-  const v = displayHp(hp);
-  return Number.isInteger(v) ? String(v) : v.toFixed(1);
 };
 
 /** Lit fraction of the HP ring, from the displayed value so ring and number agree. */

@@ -20,7 +20,7 @@ export class PhysicsSystem implements IPhysicsSystem {
     this.spatialGrid.clear();
   }
 
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
     this.spatialGrid.clear();
     
     // 1. INTEGRATION STEP (Standard Physics Entities Only)

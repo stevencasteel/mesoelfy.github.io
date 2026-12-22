@@ -11,7 +11,7 @@ export class OrbitalSystem implements IGameSystem {
 
   constructor(private registry: IEntityRegistry) {}
 
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
     let player = null;
     for (const p of this.registry.getByTag(Tag.PLAYER)) {
       if (!p.active) continue;

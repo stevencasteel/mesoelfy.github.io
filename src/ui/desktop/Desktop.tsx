@@ -10,10 +10,10 @@ import { LogWindow } from './LogWindow';
  * The level. Windows dock along the left, right and bottom edges and leave the middle of the screen
  * empty: that open space is the arena, so the fight never happens on top of text.
  */
-export const Desktop = ({ live }: { live: boolean }) => (
-  <div className="desk" data-live={live ? 1 : 0}>
+export const Desktop = ({ live, on }: { live: boolean; on: boolean }) => (
+  <div className="desk" data-live={live ? 1 : 0} data-on={on ? 1 : 0}>
     <div className="desk-col">
-      <Window id={PanelId.IDENTITY} title="IDENTITY_CORE" style={{ flex: '2.4 1 0' }}>
+      <Window id={PanelId.IDENTITY} title="IDENTITY_CORE" style={{ flex: '1.9 1 0' }}>
         <CoreWindow />
       </Window>
       <Window id={PanelId.SOCIAL} title="SOCIAL_UPLINK" style={{ flex: '1 1 0' }}>

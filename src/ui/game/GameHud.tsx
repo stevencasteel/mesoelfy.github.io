@@ -6,19 +6,28 @@ import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { SECTOR_SCENARIOS } from '@/engine/config/Scenarios';
 import { useStreamInt } from './useStreamInt';
 
-const Meter = ({ label, value, color, hint, width = 96 }: { label: string; value: number; color: string; hint?: string; width?: number }) => (
-  <div className="hud-stat">
+interface MeterProps {
+  label: string;
+  value: number;
+  color: string;
+  hint?: string;
+  width?: number;
+  ready?: boolean;
+}
+
+const Meter = ({ label, value, color, hint, width = 96, ready = false }: MeterProps) => (
+  <div className="hud-stat" data-ready={ready ? 1 : 0}>
     <span className="hud-label">
       {label}
       {hint && <span className="hud-key">{hint}</span>}
     </span>
     <span className="hud-bar" style={{ width }}>
-      <i style={{ width: `${value}%`, background: color }} />
+      <i style={{ transform: `scaleX(${value})`, background: color }} />
     </span>
   </div>
 );
 
-export const GameHud = ({ onDefend, onPause }: { onDefend: () => void; onPause: () => void }) => {
+export const GameHud = ({ on, onDefend, onPause }: { on: boolean; onDefend: () => void; onPause: () => void }) => {
   const phase = useRunStore((s) => s.phase);
   const wave = useRunStore((s) => s.wave);
   const isZen = useGameStore((s) => s.isZenMode);
@@ -36,14 +45,14 @@ export const GameHud = ({ onDefend, onPause }: { onDefend: () => void; onPause: 
   const combo = useStreamInt('COMBO', 1);
 
   const live = phase === 'playing' || phase === 'draft';
-  const tone = integrity > 60 ? 'var(--os)' : integrity > 30 ? 'var(--warn)' : 'var(--danger)';
+  const hull = maxHp ? hp / maxHp : 0;
+  const charged = overdrive >= 100 || overdriveLive;
 
   return (
     // Mouse clicks never leave focus on a HUD button, so SPACE stays "dash"
-    <header className="hud" onMouseDown={(e) => e.preventDefault()}>
+    <header className="hud" data-on={on ? 1 : 0} onMouseDown={(e) => e.preventDefault()}>
       <div className="hud-side">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/assets/ui/logo_combination.svg" alt="mesoelfy" className="h-7 w-auto" />
+        <span className="hud-logo" role="img" aria-label="mesoelfy" />
         {live && (
           <div className="hud-stat">
             <span className="hud-label">
@@ -63,10 +72,11 @@ export const GameHud = ({ onDefend, onPause }: { onDefend: () => void; onPause: 
         <div className="hud-stat" style={{ gap: 6 }}>
           <span className="hud-label flex justify-between">
             <span>System integrity</span>
-            <span style={{ color: tone }}>{integrity}%</span>
+            <span style={{ color: 'var(--os)' }}>{integrity}%</span>
           </span>
           <span className="hud-bar" style={{ height: 10 }} role="meter" aria-label="System integrity" aria-valuenow={integrity} aria-valuemin={0} aria-valuemax={100}>
-            <i style={{ width: `${integrity}%`, background: tone }} />
+            <s style={{ transform: `scaleX(${integrity / 100})` }} />
+            <i style={{ transform: `scaleX(${integrity / 100})` }} />
           </span>
         </div>
       ) : (
@@ -76,18 +86,20 @@ export const GameHud = ({ onDefend, onPause }: { onDefend: () => void; onPause: 
       <div className="hud-side right">
         {live && (
           <>
-            <Meter label="Hull" value={maxHp ? (hp / maxHp) * 100 : 0} color={hp / maxHp > 0.35 ? 'var(--you)' : 'var(--danger)'} width={70} />
-            <Meter label={overdriveLive ? 'Overdrive!' : 'Overdrive'} hint="Q" value={overdrive} color={overdrive >= 100 || overdriveLive ? '#fff' : 'var(--you)'} width={70} />
-            <Meter label="Dash" hint="SPACE" value={(1 - Math.min(1, dash)) * 100} color="var(--you)" width={40} />
-            <div className="hud-stat items-end min-w-[86px]">
-              <span className="hud-label">{combo > 1 ? `Combo ×${combo}` : 'Score'}</span>
+            <Meter label="Hull" value={hull} color={hull > 0.35 ? 'var(--you)' : 'var(--danger)'} width={78} />
+            <Meter label="Overdrive" hint="Q" value={overdrive / 100} color="var(--you)" width={78} ready={charged} />
+            <Meter label="Dash" hint="SPACE" value={1 - Math.min(1, dash)} color="var(--you)" width={52} />
+            <div className="hud-stat items-end min-w-[92px]">
+              <span className="hud-label">
+                {combo > 1 ? <span key={combo} className="hud-combo">Combo x{combo}</span> : 'Score'}
+              </span>
               <span className="hud-value">{score.toLocaleString('en-US')}</span>
             </div>
           </>
         )}
         {!live && (
           <button type="button" className="btn primary !min-w-0 !py-2.5 !px-5" onClick={onDefend}>
-            <Play size={13} /> Defend the system
+            <Play size={13} aria-hidden="true" /> Defend the system
           </button>
         )}
         <div className="flex items-center gap-1">

@@ -1,4 +1,3 @@
-import { PALETTE } from '../Palette';
 
 export const UI_METRICS = {
   VITALS: {
@@ -9,11 +8,4 @@ export const UI_METRICS = {
     THRESHOLD_CRITICAL: 0.3,
     THRESHOLD_WARNING: 0.6
   }
-} as const;
-
-export const UI_COLORS = {
-  HP_SAFE: PALETTE.GREEN.PRIMARY,
-  HP_WARN: PALETTE.YELLOW.ALERT,
-  HP_CRIT: PALETTE.RED.CRITICAL,
-  XP_BAR: PALETTE.PURPLE.PRIMARY
 } as const;

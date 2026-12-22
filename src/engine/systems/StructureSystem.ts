@@ -7,7 +7,7 @@ export class StructureSystem implements IGameSystem {
 
   constructor(private panelSystem: IPanelSystem) {}
 
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
     this.decayTimer += delta;
     
     if (this.decayTimer >= this.DECAY_INTERVAL) {

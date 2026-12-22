@@ -1,3 +1,4 @@
+import { PALETTE } from '@/engine/config/Palette';
 import { BTNode, NodeState } from '@/engine/ai/behavior/types';
 import { Entity } from '@/engine/ecs/Entity';
 import { AIContext } from '@/engine/handlers/ai/types';
@@ -139,7 +140,7 @@ export class AimAndFire extends BTNode {
     const TIME_GROW_START = TIME_SQUISH;
     const TIME_GROW_END = 1.0;
     const SCALE_MIN = 0.1; // Start tiny
-    const SCALE_MAX = 3.5;
+    const SCALE_MAX = 1.7; // about the size of its hitbox
 
     state.current = AI_STATE.CHARGING;
 
@@ -232,7 +233,7 @@ export class AimAndFire extends BTNode {
             const py = transform.y + Math.sin(rearAngle) * offset;
             const vx = Math.cos(angle) * speed;
             const vy = Math.sin(angle) * speed;
-            context.spawnParticle(px, py, '#F7D277', vx, vy, 0.2 + (Math.random() * 0.3), 0.8, 1);
+            context.spawnParticle(px, py, PALETTE.ORANGE.PRIMARY, vx, vy, 0.2 + (Math.random() * 0.3), 0.8, 1);
         }
     }
 

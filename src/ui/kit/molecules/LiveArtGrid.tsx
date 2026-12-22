@@ -68,19 +68,10 @@ const ArtCell = memo(({ item, isDestroyed, onClick }: { item: ArtItem | undefine
                         <img
                             src={item.thumb} alt={item.title} loading="eager" decoding="async"
                             className={clsx(
-                                "relative z-10 w-[95%] h-[95%] object-contain pointer-events-none drop-shadow-[0_0_5px_rgba(0,0,0,0.85)] scale-110 group-hover/tile:scale-100 brightness-[0.82] saturate-[0.9] contrast-[1.08] group-hover/tile:brightness-110 group-hover/tile:saturate-100 group-hover/tile:contrast-100 transition-all duration-300 ease-out",
+                                "relative z-10 w-[95%] h-[95%] object-contain pointer-events-none scale-110 group-hover/tile:scale-100 group-hover/tile:brightness-110 transition-transform duration-300 ease-out",
                                 isDestroyed ? "opacity-0" : "opacity-100"
                             )}
                         />
-                        {!isDestroyed && (
-                            /* Light cyber-glass scrim (clears on hover) */
-                            <div className="absolute inset-0 z-[15] pointer-events-none bg-gradient-to-b from-[#020A07]/20 via-transparent to-[#020A07]/30 group-hover/tile:opacity-0 transition-opacity duration-300" />
-                        )}
-                        {!isDestroyed && (
-                            /* Per-tile dark inner frame + vignette: bright portraits sit back behind the
-                               arena layer while the face/centre stays recognizable (eases off on hover). */
-                            <div aria-hidden="true" className="absolute inset-0 z-[16] pointer-events-none shadow-[inset_0_0_0_1px_rgba(0,0,0,0.9),inset_0_0_20px_6px_rgba(1,6,4,0.62)] group-hover/tile:opacity-30 transition-opacity duration-300" />
-                        )}
                         <div className={"absolute top-0 left-0 z-20 opacity-0 group-hover/tile:opacity-100 transition-opacity"}>
                             <div className={clsx("text-[11px] font-tech font-bold leading-none px-1.5 py-1 border-b border-r border-transparent transition-colors", isDestroyed ? "bg-[#FF3B30]/25 text-[#FF5A4F] animate-pulse" : "bg-black/80 text-primary-green-light group-hover/tile:text-white")}>
                                 {isDestroyed ? "ERR" : item.id}
@@ -177,11 +168,6 @@ export const LiveArtGrid = () => {
                 <ArtCell key={i} item={displayItems[i]} isDestroyed={isDestroyed} onClick={handleClick} />
             ))}
         </div>
-        {/* Subtle dark emerald CRT scanline veil over the grid */}
-        <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-2 z-30 rounded-[1px] bg-[linear-gradient(rgba(4,14,9,0)_50%,rgba(2,12,7,0.2)_50%)] bg-[length:100%_3px] shadow-[inset_0_0_18px_rgba(0,0,0,0.45)] ring-1 ring-inset ring-primary-green-dim/15"
-        />
     </div>
   );
 };

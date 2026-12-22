@@ -391,12 +391,13 @@ const ShieldShader = {
   `,
 };
 
-// Overdrive aura: pulsing radial azure bloom behind the ship (hollow under the hull)
+// Aura behind the ship (hollow under the hull): azure in overdrive, purple while repairing a window
 const AuraShader = {
   vertex: LOCAL_POS_VERT,
   fragment: /* glsl */ `
     uniform float uLevel;
     uniform float uTime;
+    uniform vec3 uColor;
     varying vec2 vPos;
     void main() {
       float r = length(vPos);
@@ -409,10 +410,8 @@ const AuraShader = {
       float rays = pow(abs(cos(ang * 5.0 + uTime * 2.5)), 18.0) * (1.0 - smoothstep(0.2, 1.0, r)) * 0.45;
       float a = clamp(bloom + ripple + rays, 0.0, 1.0) * uLevel * (1.0 - smoothstep(0.92, 1.0, r));
       if (a < 0.01) discard;
-      // Overdrive = the player's own power: electric azure -> ice cyan (never gold)
-      vec3 azure = vec3(0.0, 0.62, 1.0);
-      vec3 col = mix(azure, vec3(0.55, 0.95, 1.0), exp(-r * r * 6.0));
-      col = mix(col, vec3(0.85, 1.0, 1.0), ripple * 0.6);
+      vec3 col = mix(uColor, mix(uColor, vec3(1.0), 0.6), exp(-r * r * 6.0));
+      col = mix(col, vec3(1.0), ripple * 0.5);
       gl_FragColor = vec4(col, a);
     }
   `,
@@ -458,11 +457,14 @@ const muzzleGeo = new THREE.PlaneGeometry(1, 1);
 
 // --- ACCENT COLOURS (never applied to the hull) ---
 const COL_IDLE_RETICLE = new THREE.Color(ID_HALO);
-const COL_REPAIR_PANEL = new THREE.Color(PALETTE.GREEN.PRIMARY);
+// Repair is purple everywhere: the ship, the window under it, the light between them
+const COL_REPAIR = new THREE.Color('#D461FF');
+const COL_REPAIR_DEEP = new THREE.Color(PALETTE.PURPLE.PRIMARY);
+const COL_AURA_OVERDRIVE = new THREE.Color(0, 0.62, 1);
+const prismColor = new THREE.Color();
 // Round 4 colour grammar: beneficial = green family (no gold / amber on the ship)
 const COL_HEAL_SELF = new THREE.Color(PALETTE.OVERCLOCK.GREEN_WHITE);
 const COL_REBOOT = new THREE.Color(PALETTE.GREEN.PRIMARY);
-const COL_PANEL_REBOOT = new THREE.Color(PALETTE.GREEN.GLOW);
 const COL_DEAD = new THREE.Color(PALETTE.DAMAGE.RED);
 const COL_OVERDRIVE_CYAN = new THREE.Color(ID_HALO);
 // Overdrive = the player's own power: blazing ice white-cyan + electric azure (never gold)
@@ -518,6 +520,7 @@ export const PlayerActor = () => {
   const auraRef = useRef<THREE.Mesh>(null);
   const muzzleRef = useRef<THREE.Mesh>(null);
   const lastFireSimRef = useRef(-100);
+  const auraLevelRef = useRef(0);
 
   const overdriveGroupRef = useRef<THREE.Group>(null);
   const overdriveInnerRef = useRef<THREE.Mesh>(null);
@@ -534,7 +537,6 @@ export const PlayerActor = () => {
   const ghostWriteCursorRef = useRef(0);
   const lastGhostPosRef = useRef({ x: 0, y: 0, seeded: false });
   const odGhostTimerRef = useRef(0);
-  const odPulseTimerRef = useRef(0);
 
   const introDone = useStore((s) => s.introDone);
   const isZenMode = useGameStore((state) => state.isZenMode);
@@ -637,7 +639,7 @@ export const PlayerActor = () => {
     const aura = new THREE.ShaderMaterial({
       vertexShader: AuraShader.vertex,
       fragmentShader: AuraShader.fragment,
-      uniforms: { uLevel: { value: 0 }, uTime: { value: 0 } },
+      uniforms: { uLevel: { value: 0 }, uTime: { value: 0 }, uColor: { value: new THREE.Color(PALETTE.PURPLE.PRIMARY) } },
       transparent: true,
       depthWrite: false,
       depthTest: false,
@@ -697,36 +699,31 @@ export const PlayerActor = () => {
       }
       // Bloom + rings
       for (let i = 0; i < 4; i++) ps.spawn(x, y, '#FFFFFF', 0, 0, 0.32, 6.0, 0);
-      ps.spawnRing(x, y, '#FFFFFF', 3.2, 0.28, 0.12, RING_STYLE_FLASH);
       ps.spawnRing(x, y, ID_HALO, 9.5, 0.95, 0.07, RING_STYLE_NOVA);
-      ps.spawnRing(x, y, PALETTE.DAMAGE.RED, 6.0, 0.75, 0.09, RING_STYLE_SHOCK, 0.1);
     }
     events.emit(GameEvents.SHOCKWAVE, { x, y, radius: 18, color: ID_HALO, intensity: 1.4 });
     events.emit(GameEvents.TRAUMA_ADDED, { amount: 0.85 });
   };
 
+  /** Overdrive is the one moment every colour is allowed at once: a full colour wheel leaves the ship. */
   const triggerOverdriveNova = (x: number, y: number) => {
     const ps = getParticles();
     if (ps) {
-      ps.spawnRing(x, y, PALETTE.OVERDRIVE.CORE, 4.0, 0.35, 0.14, RING_STYLE_FLASH);
-      ps.spawnRing(x, y, PALETTE.OVERDRIVE.DEEP, 17.0, 1.6, 0.05, RING_STYLE_NOVA);
-      ps.spawnRing(x, y, ID_HALO, 12.0, 1.45, 0.06, RING_STYLE_NOVA, 0.14);
-      ps.spawnRing(x, y, '#FFFFFF', 7.5, 1.1, 0.08, RING_STYLE_SHOCK, 0.3);
-      for (let i = 0; i < 96; i++) {
-        const a = (i / 96) * Math.PI * 2 + Math.random() * 0.06;
-        const s = 18 + Math.random() * 30;
-        const c = i % 3 === 0 ? '#FFFFFF' : i % 3 === 1 ? PALETTE.OVERDRIVE.DEEP : ID_HALO;
-        ps.spawn(x, y, c, Math.cos(a) * s, Math.sin(a) * s, 0.45 + Math.random() * 0.5, 0.9 + Math.random() * 0.8, 1);
-      }
-      for (let i = 0; i < 36; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const s = 3 + Math.random() * 9;
-        ps.spawn(x, y, i % 2 ? PALETTE.OVERDRIVE.GLOW : PALETTE.OVERDRIVE.CORE, Math.cos(a) * s, Math.sin(a) * s,
-          0.9 + Math.random() * 0.9, 0.5 + Math.random() * 0.4, PARTICLE_SHAPE_EMBER);
+      ps.spawnRing(x, y, '#FFFFFF', 15.0, 0.9, 0.035, RING_STYLE_SHOCK);
+      const rays = 48;
+      for (let i = 0; i < rays; i++) {
+        const a = (i / rays) * Math.PI * 2;
+        prismColor.setHSL(i / rays, 1, 0.6);
+        for (let k = 0; k < 5; k++) {
+          const t = (k + 1) / 5;
+          const w = 0.55 * t * t;
+          ps.spawnRGB(x, y,
+            prismColor.r + (1 - prismColor.r) * w, prismColor.g + (1 - prismColor.g) * w, prismColor.b + (1 - prismColor.b) * w,
+            Math.cos(a) * 62 * t, Math.sin(a) * 62 * t, 0.5 + 0.35 * t, 1.9 - 0.6 * t, 1);
+        }
       }
     }
-    events.emit(GameEvents.SHOCKWAVE, { x, y, radius: 24, color: PALETTE.OVERDRIVE.GLOW, intensity: 1.6 });
-    events.emit(GameEvents.TRAUMA_ADDED, { amount: 0.55 });
+    events.emit(GameEvents.TRAUMA_ADDED, { amount: 0.4 });
   };
 
   const triggerHitBurst = (x: number, y: number) => {
@@ -906,8 +903,7 @@ export const PlayerActor = () => {
     const isSelfHealing = interactionCode === 1;
     const isDeadVisual = !isZenMode && isPlayerDead;
 
-    const isPanelRebooting = interactionCode === 0 && iState === 'REBOOTING';
-    const isPanelHealing = interactionCode === 0 && iState === 'HEALING';
+    const isRepairing = interactionCode === 0 && (iState === 'REBOOTING' || iState === 'HEALING');
     const isPurging = purgeState === 1;
     const isOverdrive = !isDeadVisual && (overdriveState > 0 || GameStream.get('OVERDRIVE_ACTIVE') > 0);
 
@@ -977,14 +973,8 @@ export const PlayerActor = () => {
             );
             odGhostTimerRef.current = moving ? 0.045 : 0.14;
           }
-          odPulseTimerRef.current -= dt;
-          if (odPulseTimerRef.current <= 0) {
-            odPulseTimerRef.current = 0.5;
-            getParticles()?.spawnRing(transform.x, transform.y, PALETTE.OVERDRIVE.GLOW, 3.4, 0.5, 0.08, RING_STYLE_FLASH);
-          }
         } else {
           odGhostTimerRef.current = 0;
-          odPulseTimerRef.current = 0;
         }
       } else {
         prevPosRef.current.initialized = true;
@@ -1044,6 +1034,8 @@ export const PlayerActor = () => {
       reticleRef.current.rotation.z = -time * 20.0;
     } else if (isOverdrive) {
       reticleRef.current.rotation.z = -time * 11.0;
+    } else if (isRepairing) {
+      reticleRef.current.rotation.z = -time * 5.0;
     } else if (isDeadVisual) {
       reticleRef.current.rotation.z = time * 0.35;
     } else {
@@ -1068,12 +1060,9 @@ export const PlayerActor = () => {
       } else if (isSelfHealing) {
         reticleTarget = COL_HEAL_SELF;
         reticleOpacity = 0.75;
-      } else if (isPanelRebooting) {
-        reticleTarget = COL_PANEL_REBOOT;
-        reticleOpacity = 0.75;
-      } else if (isPanelHealing) {
-        reticleTarget = COL_REPAIR_PANEL;
-        reticleOpacity = 0.75;
+      } else if (isRepairing) {
+        reticleTarget = COL_REPAIR;
+        reticleOpacity = 0.95;
       }
       reticleColor.current.lerp(reticleTarget, Math.min(1, dt * 10));
     }
@@ -1196,9 +1185,12 @@ export const PlayerActor = () => {
 
     // --- OVERDRIVE AURA + COUNTER-ROTATING CHEVRON HALO ---
     if (auraRef.current) {
-      auraRef.current.visible = isOverdrive;
-      materials.aura.uniforms.uLevel.value = isOverdrive ? 1 : 0;
+      const want = isOverdrive || (isRepairing && !isDeadVisual) ? 1 : 0;
+      auraLevelRef.current += (want - auraLevelRef.current) * Math.min(1, dt * 12);
+      auraRef.current.visible = auraLevelRef.current > 0.02;
+      materials.aura.uniforms.uLevel.value = auraLevelRef.current;
       materials.aura.uniforms.uTime.value = time;
+      if (want) (materials.aura.uniforms.uColor.value as THREE.Color).copy(isOverdrive ? COL_AURA_OVERDRIVE : COL_REPAIR_DEEP);
     }
     if (overdriveGroupRef.current) {
       overdriveGroupRef.current.visible = isOverdrive;

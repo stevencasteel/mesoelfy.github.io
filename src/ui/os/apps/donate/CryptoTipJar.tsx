@@ -1,14 +1,9 @@
-import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import { Copy, Check, ExternalLink, Hash, MousePointerClick } from 'lucide-react';
 import { useAudio } from '@/ui/hooks/useAudio';
 import { clsx } from 'clsx';
 import identity from '@/engine/config/static/identity.json';
-
-const MiniCrystalCanvas = dynamic(
-  () => import('@/ui/sim/props/MiniCrystalCanvas').then((m) => m.MiniCrystalCanvas),
-  { ssr: false }
-);
+import { MiniCrystal } from '@/ui/sim/props/MiniCrystal';
 
 export const CryptoTipJar = () => {
   const [copiedEns, setCopiedEns] = useState(false);
@@ -57,7 +52,7 @@ export const CryptoTipJar = () => {
         {/* The Crystal Icon */}
         <div className="w-24 h-24 md:w-32 md:h-32 shrink-0 border-2 border-primary-green/50 rounded-full bg-black/50 relative overflow-hidden shadow-[0_0_40px_rgba(120,246,84,0.15)] self-center">
             <div className="absolute inset-0 opacity-100">
-                <MiniCrystalCanvas />
+                <MiniCrystal />
             </div>
         </div>
 

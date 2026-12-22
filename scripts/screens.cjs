@@ -57,9 +57,10 @@ const serve = () =>
     await page.waitForTimeout(800);
     if (wave === 1) await shot('3_upgrade_draft');
     await page.keyboard.press('Digit1');
-    await page.waitForTimeout(300);
+    await page.waitForSelector('[aria-label="Choose an upgrade"]', { state: 'detached' });
   }
-  await page.waitForTimeout(9000);
+  await page.waitForSelector('.boss', { timeout: 40000 });
+  await page.waitForTimeout(2500);
   await shot('4_boss');
   await qa(() => window.__MESO_QA__.clearWave());
   await page.waitForSelector('[aria-label="Victory"]', { timeout: 60000 });

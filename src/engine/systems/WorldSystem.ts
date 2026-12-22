@@ -1,7 +1,6 @@
 import { IGameSystem, IPanelSystem, IEntityRegistry } from '@/engine/interfaces';
 import { useStore } from '@/engine/state/global/useStore'; 
 import { RenderModel } from '@/engine/ecs/components/RenderModel';
-import { RenderTransform } from '@/engine/ecs/components/RenderTransform';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 import { ComponentRegistry } from '@/engine/ecs/ComponentRegistry';
 import { Tag } from '@/engine/ecs/types';
@@ -49,7 +48,7 @@ export class WorldSystem implements IGameSystem {
       this.worldEntityId = world.id;
   }
 
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
     if (this.worldEntityId === null) return;
     
     const world = this.registry.getEntity(this.worldEntityId);

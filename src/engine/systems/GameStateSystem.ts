@@ -1,4 +1,4 @@
-import { IGameSystem, IGameStateSystem, IPanelSystem, IGameEventService, IAudioService } from '@/engine/interfaces';
+import { IGameStateSystem, IPanelSystem, IGameEventService, IAudioService } from '@/engine/interfaces';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { HealthSystem } from './HealthSystem';
 import { ProgressionSystem } from './ProgressionSystem';
@@ -23,7 +23,7 @@ export class GameStateSystem implements IGameStateSystem {
       }));
   }
 
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
       if (this.isGameOver) return;
       const integrity = this.panelSystem.systemIntegrity;
       if (integrity < 30 && integrity > 0) {

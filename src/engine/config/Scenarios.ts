@@ -1,4 +1,5 @@
 import { EnemyTypes, EnemyType } from '@/engine/config/Identifiers';
+import { ENEMIES } from '@/engine/config/defs/Enemies';
 
 /**
  * THE CAMPAIGN. One run is six waves, about four minutes. A wave ends when everything it sends has
@@ -52,6 +53,8 @@ export interface ScenarioStage {
   label: string;
   /** One plain sentence: what is new in this wave. */
   tip: string;
+  /** The enemy this wave introduces. */
+  debut: EnemyType;
   accentColor: string;
   isBossStage: boolean;
   events: readonly ScenarioSpawnEvent[];
@@ -79,16 +82,6 @@ export const DEFAULT_SCENARIO_MODIFIERS: Readonly<ScenarioModifiers> = {
   overdriveMult: 1.0,
 };
 
-/** Floor tint per wave: calm green that cools, then heats to crimson for the boss. */
-export const STAGE_ACCENTS: Readonly<Record<ScenarioId, string>> = {
-  INTRUSION: '#78F654',
-  PROBE: '#4FE0B0',
-  CROSSFIRE: '#3D8BFF',
-  HIJACK: '#5B5BFF',
-  MELTDOWN: '#C43A7A',
-  BOSS_OVERLORD: '#C8102E',
-};
-
 const { DRILLER, KAMIKAZE, HUNTER, MITOSIS, SPLICER, LEECH, BOSS_OVERLORD } = EnemyTypes;
 
 const ev = (
@@ -103,6 +96,7 @@ const wave = (
   index: number,
   id: ScenarioId,
   label: string,
+  debut: EnemyType,
   tip: string,
   events: ScenarioSpawnEvent[]
 ): ScenarioStage => ({
@@ -110,19 +104,20 @@ const wave = (
   index,
   label,
   tip,
-  accentColor: STAGE_ACCENTS[id],
+  debut,
+  accentColor: ENEMIES[debut].visual.color,
   isBossStage: id === 'BOSS_OVERLORD',
   events: events.sort((a, b) => a.at - b.at),
 });
 
 export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
-  wave(0, 'INTRUSION', 'INTRUSION', 'Drillers are after your windows. Fly close and they die.', [
+  wave(0, 'INTRUSION', 'INTRUSION', DRILLER, 'Blue drillers eat your windows. Fly close and they die.', [
     ev(0, DRILLER, 4, 'top'),
     ev(4, DRILLER, 5, 'flank'),
     ev(9, DRILLER, 6, 'rift'),
     ev(14, DRILLER, 8, 'top', 0.2),
   ]),
-  wave(1, 'PROBE', 'PROBE', 'Red kamikazes chase you. SPACE to dash through trouble.', [
+  wave(1, 'PROBE', 'PROBE', KAMIKAZE, 'Red comes for you. SPACE dashes straight through it.', [
     ev(0, KAMIKAZE, 3, 'flank'),
     ev(1, DRILLER, 6, 'top'),
     ev(7, KAMIKAZE, 4, 'rift', 0.4),
@@ -131,7 +126,7 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     ev(16, KAMIKAZE, 5, 'flank', 0.4),
     ev(20, DRILLER, 6, 'top'),
   ]),
-  wave(2, 'CROSSFIRE', 'CROSSFIRE', 'Orange hunters aim before they shoot. Move when they lock.', [
+  wave(2, 'CROSSFIRE', 'CROSSFIRE', HUNTER, 'Orange takes aim. Move when it locks.', [
     ev(0, HUNTER, 3, 'flank'),
     ev(1, DRILLER, 7, 'top'),
     ev(7, HUNTER, 2, 'rift', 0.6),
@@ -141,7 +136,7 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     ev(18, DRILLER, 8, 'top', 0.2),
     ev(22, DRILLER, 6, 'rift'),
   ]),
-  wave(3, 'HIJACK', 'HIJACK', 'Leeches lock a window. Kill the leech to take it back.', [
+  wave(3, 'HIJACK', 'HIJACK', LEECH, 'Yellow steals a window. Kill the leech to take it back.', [
     ev(0, LEECH, 2, 'rift', 0.8),
     ev(1, DRILLER, 8, 'flank'),
     ev(7, KAMIKAZE, 6, 'rift', 0.4),
@@ -152,7 +147,7 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     ev(24, KAMIKAZE, 5, 'flank', 0.3),
     ev(25, LEECH, 1, 'rift'),
   ]),
-  wave(4, 'MELTDOWN', 'MELTDOWN', 'Lasers show their line before they fire. Get off it.', [
+  wave(4, 'MELTDOWN', 'MELTDOWN', SPLICER, 'Lasers draw their line before they fire. Get off it.', [
     ev(0, SPLICER, 2, 'flank', 1.0),
     ev(1, MITOSIS, 3, 'rift', 0.6),
     ev(5, DRILLER, 9, 'top', 0.2),
@@ -165,7 +160,7 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     ev(27, DRILLER, 8, 'rift', 0.2),
     ev(28, KAMIKAZE, 5, 'flank', 0.3),
   ]),
-  wave(5, 'BOSS_OVERLORD', 'OVERLORD', 'Break its core. Your windows are restored.', [
+  wave(5, 'BOSS_OVERLORD', 'OVERLORD', BOSS_OVERLORD, 'It came through the uplink. Break its core.', [
     { at: 0, type: BOSS_OVERLORD, count: 1, interval: 0, formation: 'boss_throne', telegraphDuration: BOSS_TELEGRAPH_SECONDS, fixedPos: BOSS_SPAWN_POS },
   ]),
 ];

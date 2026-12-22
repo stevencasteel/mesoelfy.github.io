@@ -39,7 +39,7 @@ export class VisualStateSystem implements IGameSystem {
       }));
   }
 
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
     const RENDER_CFG = VISUAL_CONFIG.RENDER;
     const SPAWN_CFG = VISUAL_CONFIG.SPAWN;
 

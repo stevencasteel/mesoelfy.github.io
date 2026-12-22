@@ -5,7 +5,7 @@ import { ConfigService } from '@/engine/services/ConfigService';
 import { QueryDef, Query } from './ecs/Query';
 import { Tag, Faction, ParticleShape } from './ecs/types';
 import { GameEvents, GameEventPayloads } from '@/engine/signals/GameEvents';
-import { AudioKey, VFXKey } from '@/engine/config/AssetKeys';
+import { AudioKey } from '@/engine/config/AssetKeys';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { SoundCode, FXCode } from '@/engine/signals/FastEventBus';
 import { ArchetypeID } from '@/engine/config/Identifiers';

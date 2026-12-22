@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { clsx } from 'clsx';
+import { AlertTriangle, ChevronUp, Power } from 'lucide-react';
 import { usePanelRegistry } from '@/ui/sim/hooks/usePanelRegistry';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { useGameStream } from '@/ui/hooks/useGameStream';
@@ -8,6 +9,24 @@ import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { PANEL_BUFF_META } from '@/engine/systems/PanelBuffSystem';
+
+const HAZARD = 'SYSTEM BREACH // CRITICAL FAILURE // REBOOT REQUIRED // '.repeat(3);
+
+/** A downed window: hazard tape scrolls red until you hold the cursor on it, then runs backwards in purple. */
+const Breach = ({ percent, repairing }: { percent: number; repairing: boolean }) => (
+  <div className="breach" data-repair={repairing ? 1 : 0} role="status">
+    <div className="breach-tape" aria-hidden="true">
+      {Array.from({ length: 9 }, (_, i) => (
+        <p key={i}>{HAZARD}</p>
+      ))}
+    </div>
+    <div className="breach-call">
+      {repairing ? <ChevronUp size={46} strokeWidth={4} aria-hidden="true" /> : <AlertTriangle size={40} strokeWidth={1.8} aria-hidden="true" />}
+      <b>{repairing ? `REBOOTING ${percent}%` : 'HOLD TO REBOOT'}</b>
+      <span className="breach-bar"><i style={{ transform: `scaleX(${percent / 100})` }} /></span>
+    </div>
+  </div>
+);
 
 interface WindowProps {
   id: PanelId;
@@ -28,6 +47,7 @@ export const Window = ({ id, title, className, style, children }: WindowProps) =
   const [hijacked, setHijacked] = useState(false);
   const [boosted, setBoosted] = useState(false);
   const [hit, setHit] = useState(false);
+  const [restored, setRestored] = useState(false);
 
   const key = id.toUpperCase();
   useGameStream(`PANEL_HIJACKED_${key}` as StreamKey, (v) => setHijacked(v > 0));
@@ -49,6 +69,20 @@ export const Window = ({ id, title, className, style, children }: WindowProps) =
     };
   }, [id]);
 
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = GameEventBus.subscribe(GameEvents.PANEL_RESTORED, (p) => {
+      if (p.id !== id) return;
+      setRestored(true);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setRestored(false), 1100);
+    });
+    return () => {
+      unsub();
+      if (timer) clearTimeout(timer);
+    };
+  }, [id]);
+
   const health = Math.max(0, Math.min(100, panel?.health ?? 100));
   const offline = panel?.isDestroyed ?? false;
   const status = offline
@@ -57,13 +91,14 @@ export const Window = ({ id, title, className, style, children }: WindowProps) =
       ? 'hijacked'
       : health < 35
         ? 'critical'
-        : health < 70
+        : health < 75
           ? 'damaged'
           : boosted
             ? 'boosted'
             : 'ok';
   const meta = PANEL_BUFF_META[id];
-  const tag = {
+  const repairing = beingRepaired && health < 100;
+  const tag = repairing ? (offline ? 'REBOOTING' : 'REPAIRING') : {
     offline: 'OFFLINE',
     hijacked: 'HIJACKED',
     critical: 'CRITICAL',
@@ -73,39 +108,42 @@ export const Window = ({ id, title, className, style, children }: WindowProps) =
   }[status];
 
   return (
+    // The section is what the engine measures, so it never moves; .win-in does all the acting.
     <section
       ref={ref}
       aria-label={title}
       data-window={id}
       data-status={status}
-      data-repair={beingRepaired ? 1 : 0}
+      data-repair={repairing ? 1 : 0}
       data-hit={hit ? 1 : 0}
+      data-restored={restored ? 1 : 0}
       className={clsx('win', className)}
       style={style}
     >
-      <div className="win-bar">
-        <span className="win-title">{title}</span>
-        <span className="win-tag">{tag}</span>
-      </div>
-      <div className="win-meter">
-        <i style={{ width: `${health}%` }} />
-      </div>
-      <div className="win-body">
-        <div className="win-content">{children}</div>
-        {offline && (
-          <div className="win-notice" role="status">
-            <b style={{ color: beingRepaired ? 'var(--you)' : 'var(--danger)' }}>
-              {beingRepaired ? `RESTORING ${Math.floor(health)}%` : 'OFFLINE'}
-            </b>
-            {!beingRepaired && <span>Hold your cursor here to restore it</span>}
-          </div>
-        )}
-        {!offline && hijacked && (
-          <div className="win-notice" role="status">
-            <b style={{ color: 'var(--hijack)' }}>HIJACKED</b>
-            <span>Destroy the leech to take it back</span>
-          </div>
-        )}
+      <div className="win-in">
+        <div className="win-bar">
+          <span className="win-title">{title}</span>
+          <span className="win-tag">{tag}</span>
+        </div>
+        <div className="win-meter">
+          <i style={{ transform: `scaleX(${health / 100})` }} />
+        </div>
+        <div className="win-body">
+          <div className="win-content">{children}</div>
+          {offline && <Breach percent={Math.floor(health)} repairing={repairing} />}
+          {!offline && hijacked && (
+            <div className="win-notice hijack" role="status">
+              <b>HIJACKED</b>
+              <span>Kill the leech to take it back</span>
+            </div>
+          )}
+          {restored && (
+            <div className="win-restored" role="status">
+              <Power size={26} strokeWidth={2.5} aria-hidden="true" />
+              <span><b>SYSTEM</b><small>RESTORED</small></span>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

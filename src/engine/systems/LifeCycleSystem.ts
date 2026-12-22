@@ -25,7 +25,7 @@ export class LifeCycleSystem implements IGameSystem {
     }));
   }
 
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
     const mortals = this.registry.query(this.mortalQuery);
 
     for (const entity of mortals) {

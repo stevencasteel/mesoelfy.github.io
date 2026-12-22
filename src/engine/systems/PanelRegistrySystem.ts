@@ -67,7 +67,7 @@ export class PanelRegistrySystem implements IPanelSystem {
     }));
   }
 
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
       for (const [id, stress] of this.stressMap.entries()) {
           const el = this.elements.get(id as string);
           if (stress > 0.01) {

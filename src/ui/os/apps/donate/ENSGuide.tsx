@@ -1,4 +1,4 @@
-import { Globe, AlertTriangle, Clock, Coins, CheckCircle2, Fingerprint } from 'lucide-react';
+import { Globe, AlertTriangle, Clock, CheckCircle2, Fingerprint } from 'lucide-react';
 
 export const ENSGuide = () => {
   return (

@@ -1,5 +1,4 @@
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
-import { WorldFX } from '@/engine/graphics/WorldFX';
 import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { EnemyTypes } from '@/engine/config/Identifiers';
 
@@ -76,26 +75,6 @@ export const BOSS_SILHOUETTE_PER_SCALE = 1.87;
 export const BOSS_RIM_PER_SCALE = 1.05;
 /** Clearance kept between the Overlord's silhouette and the header band. */
 export const BOSS_HEADER_MARGIN = 0.5;
-
-/**
- * Conservative render scale of the Overlord for keep-out tests: the larger of what RenderSystem
- * published last frame (incl. hit pulses and the phase-3 swell) and the archetype scale for `phase`.
- */
-export const getBossRenderScale = (phase: number): number => {
-  const modelled = BOSS_BASE_SCALE * (phase >= 3 ? BOSS_P3_GROW : 1);
-  if (WorldFX.bossActive === 1 && WorldFX.bossRadius > modelled) return WorldFX.bossRadius;
-  return modelled;
-};
-
-/**
- * Steady render scale (without transient hit / flash pulses): the renderer's published scale divided
- * by the entity's dynamic (animation) scale, floored at the modelled scale.
- */
-export const getBossSteadyScale = (modelled: number, dynamicScale: number): number => {
-  if (WorldFX.bossActive !== 1 || WorldFX.bossRadius <= 1) return modelled;
-  const steady = WorldFX.bossRadius / Math.max(0.25, dynamicScale);
-  return steady > modelled ? steady : modelled;
-};
 
 /** Radius of the Overlord's full on-screen silhouette for a given render scale. */
 export const bossSilhouetteRadius = (renderScale: number): number => renderScale * BOSS_SILHOUETTE_PER_SCALE;

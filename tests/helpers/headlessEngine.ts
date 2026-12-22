@@ -109,7 +109,7 @@ const ensureDocumentStub = () => {
   const g = globalThis as unknown as { document?: unknown };
   if (typeof g.document !== 'undefined') return;
   const style = { setProperty: () => {}, removeProperty: () => {}, getPropertyValue: () => '' };
-  g.document = { documentElement: { style }, body: { style } };
+  g.document = { documentElement: { style }, body: { style }, getElementById: () => null };
 };
 
 export function createHeadlessEngine(): HeadlessEngine {

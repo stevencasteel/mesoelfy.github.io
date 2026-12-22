@@ -1,4 +1,3 @@
-import dynamic from 'next/dynamic';
 import { Power } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useGameStream } from '@/ui/hooks/useGameStream';
@@ -6,12 +5,7 @@ import { memo, useId, useRef, useState } from 'react';
 import { UI_METRICS } from '@/engine/config/constants/UIConstants';
 import { hpBand, litHpRatio, VITALS_COLORS } from './vitalsBands';
 import { useInteractionZone } from '@/ui/sim/hooks/useInteractionZone';
-import { motion } from 'framer-motion';
-
-const MiniCrystalCanvas = dynamic(
-  () => import('@/ui/sim/props/MiniCrystalCanvas').then((m) => m.MiniCrystalCanvas),
-  { ssr: false }
-);
+import { MiniCrystal } from '@/ui/sim/props/MiniCrystal';
 
 export interface VitalsRingProps {
   health?: number;
@@ -89,7 +83,7 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false 
     <div
       ref={rootRef}
       data-reboot-crystal=""
-      className={clsx('relative h-full max-h-40 min-h-[80px] aspect-square group', deadState && 'cursor-pointer')}
+      className={clsx('relative h-full max-h-[230px] min-h-[84px] aspect-square group', deadState && 'cursor-pointer')}
       aria-label={deadState ? 'Player signal lost: hover the core crystal to reboot' : 'Player vitals'}
       style={{
         '--hp-max': circHp,
@@ -101,15 +95,15 @@ export const VitalsRing = memo(({ health = 100, maxHealth = 100, isDead = false 
       {/* Solid dark disc behind the segmented ring so the HP arc reads over any background */}
       <div aria-hidden="true" className="absolute inset-0 rounded-full bg-[#020403]/90 shadow-[0_0_0_1px_rgba(0,0,0,0.9),0_0_14px_rgba(0,0,0,0.85)]" />
       <div className={clsx('absolute inset-[6%] rounded-full bg-black/80 overflow-hidden transition-opacity duration-500 clip-circle', deadState ? 'opacity-90' : 'opacity-100')}>
-        <MiniCrystalCanvas />
+        <MiniCrystal />
       </div>
 
       {/* Reboot read-out (always mounted so the text node can be driven by ref) */}
       <div className={clsx('absolute inset-0 flex items-center justify-center pointer-events-none z-20', deadState ? 'visible' : 'invisible')}>
         <div className="flex flex-col items-center gap-0.5 px-1.5 py-1 bg-black/45 rounded-sm">
-          <Power className="w-5 h-5 text-[#FF3B30] drop-shadow-[0_0_6px_rgba(255,59,48,0.9)]" strokeWidth={3} />
-          <span ref={rebootTextRef} className="font-header font-black text-[22px] leading-none text-[#7FF8FF] tabular-nums drop-shadow-[0_0_8px_rgba(0,240,255,0.6)]">0%</span>
-          <span className="font-tech font-bold text-[10px] tracking-[0.18em] text-[#CFFCFF] leading-none">REBOOT</span>
+          <Power className="w-5 h-5 text-[#c86bff]" strokeWidth={3} />
+          <span ref={rebootTextRef} className="font-header font-black text-[22px] leading-none text-white tabular-nums">0%</span>
+          <span className="font-tech font-bold text-[11px] tracking-[0.1em] text-[#e6c7ff] leading-none">REBOOT</span>
         </div>
       </div>
 

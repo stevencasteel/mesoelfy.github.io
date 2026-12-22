@@ -8,6 +8,8 @@ import { WorldFX, MAX_FLOOR_IMPULSES, IMPULSE_SLAM, IMPULSE_RESTORE } from '@/en
 import { TelegraphBuffer } from '@/engine/graphics/TelegraphBuffer';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 import { CAMERA_CONFIG } from '@/engine/config/CameraConfig';
+import { osMood } from '@/engine/graphics/OsMood';
+import { backdrop } from './backdrop';
 
 /**
  * LIVING FLOOR (Geometry Wars spring-grid feel, single draw call).
@@ -27,8 +29,8 @@ const FLOOR_Y = -2;
 const FLOOR_W = 112;
 const FLOOR_D = 72;
 const FLOOR_CENTER_Z = -26;
-const FLOOR_SEG_X = 168;
-const FLOOR_SEG_Z = 112;
+const FLOOR_SEG_X = 128;
+const FLOOR_SEG_Z = 84;
 const GRID_SECTION = 5;
 const NDC_Y_SOFT_MAX = 0.13; // events above this screen height compress onto the far floor
 
@@ -143,11 +145,17 @@ const FLOOR_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uBeamColor;
   uniform float uBaseDim;
   uniform float uEnergyDim;
+  uniform float uReveal;
+  uniform float uPrism;
 
   varying vec3 vWorld;
   varying float vLift;
   varying float vWell;
   varying float vTrench;
+
+  vec3 hue(float h) {
+    return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  }
 
   // Same line profile as drei's <Grid> (the established look), evaluated in bent space
   float gridLine(vec2 coord, float size, float thickness) {
@@ -188,10 +196,10 @@ const FLOOR_FRAGMENT_SHADER = /* glsl */ `
         float energy = (1.0 - prog) * (kind > 1.5 ? 0.8 : 1.0);
         float crest = exp(-(delta * delta) / (w * w * 0.6));
         float lead = exp(-(delta * delta) / (w * w * 0.08));
-        float sheet = crest * (0.18 + lines * 1.6);
-        glow += uImpColor[i] * sheet * energy * 1.6;
-        glow += vec3(1.0) * lead * lines * energy * 0.9;
-        glowA += (sheet * 0.85 + lead * lines * 0.6) * energy;
+        float sheet = crest * (0.05 + lines * 1.7);
+        // The wave wears the colour of what caused it; only the lines light up, never the gaps
+        glow += uImpColor[i] * (sheet * 1.5 + lead * lines * 1.1) * energy;
+        glowA += (sheet * 0.8 + lead * lines * 0.6) * energy;
         if (kind > 0.5 && kind < 1.5) {
           float crater = exp(-(d * d) / (w * w * 2.0)) * pow(1.0 - prog, 1.5);
           glow += uImpColor[i] * crater * (0.25 + lines * 1.4);
@@ -219,14 +227,20 @@ const FLOOR_FRAGMENT_SHADER = /* glsl */ `
       glowA += scorch * 0.9;
     }
 
-    // Overdrive: ice-cyan / azure energy rolling across the grid (the player's power, never gold)
+    // Overdrive: the player's cyan runs through the lines
     if (uOverdrive > 0.01) {
       float waveZ = sin(coord.y * 0.65 - uTime * 7.5) * 0.5 + 0.5;
-      float radial = sin(camDist * 0.85 - uTime * 9.0) * 0.5 + 0.5;
-      vec3 odCol = mix(vec3(0.0, 0.72, 1.0), vec3(0.85, 1.0, 1.0), radial * 0.55);
-      float od = uOverdrive * (0.22 + 0.5 * waveZ) * (0.1 + lines * 1.2);
-      glow += odCol * od * 1.4;
-      glowA += od * 0.8;
+      float od = uOverdrive * (0.15 + 0.55 * waveZ) * lines;
+      glow += vec3(0.0, 0.82, 1.0) * od * 1.3;
+      glowA += od * 0.75;
+    }
+
+    // ...and the instant it fires, one full spectrum sweeps out to the horizon
+    if (uPrism > 0.01) {
+      float front = (1.0 - uPrism) * 46.0;
+      float band = exp(-pow((camDist - front) / 7.0, 2.0));
+      glow += hue(fract(camDist * 0.07 - uTime * 0.35)) * band * (0.1 + lines * 2.0) * uPrism * 1.6;
+      glowA += band * (0.1 + lines) * uPrism;
     }
 
     // Crowd dimming: the energy terms fade a little less than the base grid (feedback stays readable)
@@ -237,7 +251,11 @@ const FLOOR_FRAGMENT_SHADER = /* glsl */ `
     float baseA = clamp(alpha, 0.0, 1.0) * uBaseDim;
     float outA = clamp(baseA + glowA, 0.0, 1.0);
     vec3 outCol = (col * baseA + glow) / max(outA, 1e-3);
-    outA *= fade;
+    // Booting: the floor rolls out from the viewer to the horizon
+    float edge = uReveal * 60.0;
+    float roll = 1.0 - smoothstep(edge - 5.0, edge, camDist);
+    outCol += uSectionColor * exp(-pow((camDist - edge + 3.0) / 2.0, 2.0)) * step(uReveal, 0.99) * lines;
+    outA *= fade * roll;
     if (outA < 0.004) discard;
     gl_FragColor = vec4(min(outCol, vec3(1.0)), outA);
   }
@@ -257,34 +275,31 @@ export const WireframeFloor = () => {
   const camera = useThree((s) => s.camera);
   const meshRef = useRef<THREE.Mesh>(null);
 
-  // ROUND 4 STAGE ACCENT LADDER (grid follows the stage banner): green -> cobalt -> indigo -> red ->
-  // boss crimson. Never yellow / amber / gold (yellow is the mitosis body only).
+  // The floor is the OS: it wears the system's mood (see OsMood). The Overlord paints it crimson.
   const colors = useMemo(() => ({
-    stages: [
-      { section: new THREE.Color('#00AA38'), cell: new THREE.Color('#0C6E28') }, // S1 green #78F654
-      { section: new THREE.Color('#2C6FE0'), cell: new THREE.Color('#173F8C') }, // S2 cobalt #3D8BFF
-      { section: new THREE.Color('#4A4AE6'), cell: new THREE.Color('#26268C') }, // S3 indigo #5B5BFF
-      { section: new THREE.Color('#D0261E'), cell: new THREE.Color('#7A1410') }, // S4 red #FF3B30
-    ],
+    safe: { section: new THREE.Color('#00B83C'), cell: new THREE.Color('#0E7A2C') },
+    warn: { section: new THREE.Color('#C79A00'), cell: new THREE.Color('#7A5C00') },
+    critical: { section: new THREE.Color('#E0002F'), cell: new THREE.Color('#8A001C') },
+    boss: { section: new THREE.Color('#C8102E'), cell: new THREE.Color('#7E0A1C') },
     sandbox: { section: new THREE.Color('#0066AA'), cell: new THREE.Color('#00E0FF') },
     overdriveSection: new THREE.Color('#00F0FF'),
     overdriveCell: new THREE.Color('#00B8FF'),
     meltdownSection: new THREE.Color('#FF5A00'),
     meltdownCell: new THREE.Color('#FF1744'),
-    // Boss stage (from the moment the Overlord stage begins): crimson arena #C8102E
-    bossSection: new THREE.Color('#C8102E'),
-    bossCell: new THREE.Color('#7E0A1C'),
-    grey: new THREE.Color('#3A3F44'),
   }), []);
 
-  const currentSectionColor = useRef(new THREE.Color(colors.stages[0].section));
-  const currentCellColor = useRef(new THREE.Color(colors.stages[0].cell));
+  const currentSectionColor = useRef(new THREE.Color(colors.safe.section));
+  const currentCellColor = useRef(new THREE.Color(colors.safe.cell));
   const crowdRef = useRef(0);
   const overdriveLevelRef = useRef(0);
   const meltdownLevelRef = useRef(0);
   const wellLevelRef = useRef(0);
   const pulseRef = useRef(0);
   const lastImpulseStartRef = useRef(-1);
+  const revealRef = useRef(0);
+  const scrollRef = useRef(0);
+  const prismRef = useRef(0);
+  const wasOverdriveRef = useRef(false);
 
   const { geometry, material } = useMemo(() => {
     const geo = new THREE.PlaneGeometry(FLOOR_W, FLOOR_D, FLOOR_SEG_X, FLOOR_SEG_Z);
@@ -319,6 +334,8 @@ export const WireframeFloor = () => {
         uBeamColor: { value: new THREE.Color(1.0, 0.16, 0.1) },
         uBaseDim: { value: 1 },
         uEnergyDim: { value: 1 },
+        uReveal: { value: 0 },
+        uPrism: { value: 0 },
       },
     });
     return { geometry: geo, material: mat };
@@ -379,8 +396,11 @@ export const WireframeFloor = () => {
     overdriveLevelRef.current = THREE.MathUtils.lerp(overdriveLevelRef.current, isOverdrive ? 1.0 : 0.0, Math.min(1, dt * 8.0));
     const odLevel = overdriveLevelRef.current;
 
-    const speed = isOverdrive ? 1.15 : 0.55;
-    u.uScrollZ.value = -((elapsed * speed) % GRID_SECTION);
+    // Integrated, not elapsed * speed: a change of pace must never make the grid jump
+    const wave = GameStream.get('RUN_ACTIVE') === 1 ? GameStream.get('SCENARIO_INDEX') : 0;
+    const speed = (isOverdrive ? 3.2 : 0.6 + wave * 0.22) + (backdrop.surge > 0 ? 6 : 0);
+    scrollRef.current = (scrollRef.current + dt * speed) % GRID_SECTION;
+    u.uScrollZ.value = -scrollRef.current;
     u.uTime.value = elapsed;
     u.uOverdrive.value = odLevel;
     (u.uCameraPos.value as THREE.Vector3).copy(camera.position);
@@ -393,18 +413,11 @@ export const WireframeFloor = () => {
       currentSectionColor.current.setHSL(time % 1, 0.85, 0.28);
       currentCellColor.current.setHSL((time + 0.1) % 1, 0.9, 0.5);
     } else {
-      const bossStage =
-        bootState !== 'sandbox' &&
-        (GameStream.get('BOSS_PHASE') > 0 || GameStream.get('BOSS_HP') > 0 || WorldFX.bossActive === 1);
-      if (bossStage) {
-        currentSectionColor.current.lerp(colors.bossSection, Math.min(1, dt * 4.0));
-        currentCellColor.current.lerp(colors.bossCell, Math.min(1, dt * 4.0));
-      } else {
-        const stageIdx = Math.max(0, Math.min(colors.stages.length - 1, Math.floor(GameStream.get('SCENARIO_INDEX'))));
-        const target = bootState === 'sandbox' ? colors.sandbox : colors.stages[stageIdx];
-        currentSectionColor.current.lerp(target.section, Math.min(1, dt * 3.0));
-        currentCellColor.current.lerp(target.cell, Math.min(1, dt * 3.0));
-      }
+      const bossStage = bootState !== 'sandbox' && (GameStream.get('BOSS_MAX_HP') > 0 || WorldFX.bossActive === 1);
+      const target =
+        bootState === 'sandbox' ? colors.sandbox : bossStage ? colors.boss : colors[bootState === 'active' ? osMood(systemIntegrity) : 'safe'];
+      currentSectionColor.current.lerp(target.section, Math.min(1, dt * 3.0));
+      currentCellColor.current.lerp(target.cell, Math.min(1, dt * 3.0));
     }
 
     const section = _sectionLin;
@@ -431,23 +444,27 @@ export const WireframeFloor = () => {
     }
 
     // Low SYSTEM_INTEGRITY: alarm pulse that quickens as the OS approaches failure
-    if (!isZenMode && bootState !== 'sandbox' && systemIntegrity > 0 && systemIntegrity < 45) {
+    if (!isZenMode && bootState === 'active' && systemIntegrity > 0 && systemIntegrity < 45) {
       const danger = 1 - systemIntegrity / 45;
       const alarm = 0.5 + 0.5 * Math.sin(elapsed * Math.PI * (1.6 + danger * 3.2));
       section.multiplyScalar(1 + alarm * danger * 0.9);
       cell.multiplyScalar(1 + alarm * danger * 0.6);
     }
 
-    // --- CROWD DIMMING: the grid dims + desaturates as the arena fills so entities stay on top ---
+    // --- CROWD DIMMING: the grid steps back as the arena fills so entities stay on top ---
     const crowdTarget = Math.min(1, Math.max(0, (WorldFX.hostileCount - 10) / 45));
     crowdRef.current += (crowdTarget - crowdRef.current) * Math.min(1, dt * 2.5);
     const crowd = isZenMode ? 0 : crowdRef.current;
-    if (crowd > 0.001) {
-      section.lerp(colors.grey, crowd * 0.45);
-      cell.lerp(colors.grey, crowd * 0.45);
-    }
-    u.uBaseDim.value = 0.38 - crowd * 0.18;
-    u.uEnergyDim.value = 0.55 - crowd * 0.2;
+    u.uBaseDim.value = 0.72 - crowd * 0.3;
+    u.uEnergyDim.value = 0.62 - crowd * 0.2;
+
+    revealRef.current = backdrop.cover > 0.5 ? 0 : Math.min(1, revealRef.current + dt / 1.1);
+    u.uReveal.value = revealRef.current;
+
+    if (isOverdrive && !wasOverdriveRef.current) prismRef.current = 1;
+    wasOverdriveRef.current = isOverdrive;
+    prismRef.current = Math.max(0, prismRef.current - dt / 1.3);
+    u.uPrism.value = prismRef.current;
 
     // --- IMPULSES (engine render-time ages: frozen together with the particles they accompany) ---
     const impA = u.uImpA.value as THREE.Vector4[];

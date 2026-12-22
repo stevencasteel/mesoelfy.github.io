@@ -387,7 +387,9 @@ const RING_FRAG = /* glsl */ `
       // boss double outline: a second crisp white ring outside the keyline
       float bossRing = overBoss * portal * (1.0 - smoothstep(0.02, 0.04, abs(r - 0.955)));
       float glyphA = glyph * 0.98 + pips;
-      col = vec3(1.0) * (ringWhite + glyphA + bossRing) + RED * (fillA + arcA);
+      // The marker wears the colour of what is arriving; a boss wind-up stays red
+      vec3 accent = mix(RED, vColor, portal * (1.0 - overBoss));
+      col = mix(vec3(1.0), accent, 0.55 * portal) * ringWhite + vec3(1.0) * (glyphA + bossRing) + accent * (fillA * 1.8 + arcA);
       alpha = ringWhite + fillA + arcA + glyphA + bossRing;
       float backing = (1.0 - smoothstep(R - 0.12, R - 0.06, r)) * (1.0 - glyph);
       dark = (keyline * 0.65 + backing * mix(0.25, 0.82, overBoss)) * portal + glyphEdge * 0.7

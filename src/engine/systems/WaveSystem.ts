@@ -91,7 +91,7 @@ const PLACEMENT_TRIES = 24;
 
 const INTRO_SECONDS = 2.2;
 /** Wave 1 holds the first spawn until the player has rebooted the downed window (or gives up). */
-const TUTORIAL_MAX_SECONDS = 14;
+const TUTORIAL_MAX_SECONDS = 8;
 const TUTORIAL_PANEL = PanelId.ART;
 const CLEAR_BEAT_SECONDS = 1.3;
 const VICTORY_BEAT_SECONDS = 2.6;
@@ -99,7 +99,7 @@ const VICTORY_BEAT_SECONDS = 2.6;
 const STRAGGLER_SWEEP_SECONDS = 40;
 
 const ARRIVAL_RIPPLE_RADIUS = 6.0;
-const ARRIVAL_RIPPLE_INTENSITY = 0.5;
+const ARRIVAL_RIPPLE_INTENSITY = 0.25;
 
 const BOSS_PHASE_HP_RATIO: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 0.65, 3: 0.3 };
 const DEFAULT_BOSS_BASE_HP = 360;
@@ -110,6 +110,9 @@ const VALID_ENEMY_TYPES = new Set<string>(Object.values(EnemyTypes));
 const ALL_PANEL_IDS: readonly PanelId[] = [PanelId.IDENTITY, PanelId.SOCIAL, PanelId.FEED, PanelId.ART, PanelId.VIDEO];
 const SAFE_RECT: ArenaSafeRect = { left: 0, right: 0, top: 0, bottom: 0 };
 const ARRIVAL_SHOCK = { x: 0, y: 0, radius: ARRIVAL_RIPPLE_RADIUS, color: '#FFFFFF', intensity: ARRIVAL_RIPPLE_INTENSITY };
+
+/** Arrivals are announced in the colour of what is arriving. */
+const spawnColor = (type: ArchetypeID): string => ENEMIES[type as keyof typeof ENEMIES]?.visual.color ?? SPAWN_WARNING_COLOR;
 
 export const listOfflinePanels = (): PanelId[] =>
   ALL_PANEL_IDS.filter((id) => GameStream.get(`PANEL_DEAD_${id.toUpperCase()}` as StreamKey) > 0);
@@ -452,7 +455,7 @@ export class WaveSystem implements IGameSystem {
           } else {
             this.pickPosition(item.formation);
           }
-          this.addPending(item.type, this.placed.x, this.placed.y, item.telegraphDuration, SPAWN_WARNING_COLOR);
+          this.addPending(item.type, this.placed.x, this.placed.y, item.telegraphDuration, spawnColor(item.type));
           continue;
         }
       }
@@ -596,7 +599,7 @@ export class WaveSystem implements IGameSystem {
   private emitArrivalRipple(type: ArchetypeID, x: number, y: number): void {
     ARRIVAL_SHOCK.x = x;
     ARRIVAL_SHOCK.y = y;
-    ARRIVAL_SHOCK.color = ENEMIES[type as keyof typeof ENEMIES]?.visual.color ?? '#FFFFFF';
+    ARRIVAL_SHOCK.color = spawnColor(type);
     this.events.emit(GameEvents.SHOCKWAVE, ARRIVAL_SHOCK);
   }
 

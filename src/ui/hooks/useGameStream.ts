@@ -19,14 +19,3 @@ export const useGameStream = (key: StreamKey, callback: (value: number) => void)
     });
   }, [key]);
 };
-
-/**
- * Helper: Binds text content directly
- */
-export const useStreamText = (key: StreamKey, ref: React.RefObject<HTMLElement>, format?: (v: number) => string) => {
-  useGameStream(key, (val) => {
-    if (ref.current) {
-      ref.current.innerText = format ? format(val) : Math.floor(val).toString();
-    }
-  });
-};

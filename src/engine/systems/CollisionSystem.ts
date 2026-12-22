@@ -19,7 +19,7 @@ export class CollisionSystem implements IGameSystem {
     private registry: IEntityRegistry
   ) {}
 
-  update(delta: number, time: number): void {
+  update(_delta: number, _time: number): void {
     const spatial = this.physicsSystem.spatialGrid;
     const collidables = this.registry.query(this.collisionQuery);
     

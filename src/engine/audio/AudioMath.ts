@@ -29,10 +29,6 @@ export const getAmbienceStereoGain = (val: number): number => {
   return Math.pow(val, POWER) * GAIN_FACTOR;
 };
 
-export const getAmbienceDistortion = (val: number): number => {
-  return val * AUDIO_CURVES.DISTORTION.FACTOR;
-};
-
 /**
  * Generates a synthetic impulse response for reverb.
  */

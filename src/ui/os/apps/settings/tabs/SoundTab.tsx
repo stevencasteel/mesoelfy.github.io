@@ -2,7 +2,6 @@ import { useStore } from '@/engine/state/global/useStore';
 import { RangeSlider } from '../components/RangeSlider';
 import { RotateCcw, Activity, Volume2, VolumeX, Waves, Music, Zap, ZapOff, Wind, Mic2 } from 'lucide-react';
 import { useAudio } from '@/ui/hooks/useAudio';
-import { clsx } from 'clsx';
 import { 
   getAmbienceFilterHz, 
   getAmbiencePanFreq, 

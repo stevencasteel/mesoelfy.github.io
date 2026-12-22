@@ -36,7 +36,7 @@ export class TimeSystem implements IGameSystem {
   }
 
   // Called by GameEngine only during simulation steps (Fixed Interval)
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
     // This delta is always 0.0166 (Fixed Step)
     this.elapsedTime += delta;
   }

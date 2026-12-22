@@ -1,5 +1,4 @@
 import { Tag } from '@/engine/ecs/types';
-import { ComponentType } from '@/engine/ecs/ComponentType';
 
 export interface VisualDef {
   model: 'CONE' | 'ICOSA' | 'OCTA' | 'TETRA' | 'SPHERE' | 'CAPSULE' | 'CYLINDER' | 'TORUS' | 'BOX' | 'CUSTOM_HUNTER' | 'CUSTOM_CHEVRON' | 'CRESCENT';

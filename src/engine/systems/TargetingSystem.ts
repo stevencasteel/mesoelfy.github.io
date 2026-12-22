@@ -22,7 +22,7 @@ export class TargetingSystem implements IGameSystem {
     private physics: IPhysicsSystem
   ) {}
 
-  update(delta: number, time: number): void {
+  update(_delta: number, _time: number): void {
     this.updatePlayerCache();
     const entities = this.registry.query(this.targetQuery);
     

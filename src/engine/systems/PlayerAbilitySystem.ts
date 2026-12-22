@@ -118,14 +118,6 @@ export class PlayerAbilitySystem implements IGameSystem {
         this.dashSlipstream.remaining = DASH_SLIPSTREAM_DURATION;
         this.dashSlipstream.duration = DASH_SLIPSTREAM_DURATION;
 
-        this.events.emit(GameEvents.SHOCKWAVE, {
-          x: p.toX,
-          y: p.toY,
-          radius: 14,
-          color: '#00F0FF',
-          intensity: 1.35,
-        });
-
         this.events.emit(GameEvents.SPAWN_FX, {
           type: 'DASH_STREAKS',
           x: p.fromX,
@@ -302,22 +294,10 @@ export class PlayerAbilitySystem implements IGameSystem {
     this.events.emit(GameEvents.SHOCKWAVE, {
       x: originX,
       y: originY,
-      radius: 24,
-      color: '#00F0FF',
-      intensity: 1.45,
+      radius: 30,
+      color: '#FFFFFF',
+      intensity: 1.7,
     });
-
-    if (this.fastBus) {
-      this.fastBus.spawnFX(FXCode.EMP_SHATTER, originX, originY, 0);
-      this.fastBus.spawnFX(FXCode.DASH_BURST, originX, originY, 0);
-    } else {
-      this.events.emit(GameEvents.SPAWN_FX, {
-        type: 'EMP_SHATTER',
-        x: originX,
-        y: originY,
-        angle: 0,
-      });
-    }
 
     // 3. Emit OVERDRIVE_ACTIVATED (AudioDirector plays fx_overdrive_activate)
     if (shouldEmitEvent) {

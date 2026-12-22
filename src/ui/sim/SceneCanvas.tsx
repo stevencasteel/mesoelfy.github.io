@@ -2,6 +2,7 @@
 
 import { Canvas } from '@react-three/fiber';
 import { WireframeFloor } from '@/ui/sim/vfx/WireframeFloor';
+import { MatrixRain } from '@/ui/sim/vfx/MatrixRain';
 import { Suspense, useState } from 'react';
 import { clsx } from 'clsx';
 import { useStore } from '@/engine/state/global/useStore';
@@ -39,6 +40,7 @@ export const SceneCanvas = ({ children, className }: SceneCanvasProps) => {
       >
         <color attach="background" args={['#000']} />
         <fog attach="fog" args={['#000', 2, 30]} />
+        <MatrixRain />
         <WireframeFloor />
         <ambientLight intensity={0.2} />
         <Suspense fallback={null}>

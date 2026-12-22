@@ -16,7 +16,7 @@ export const SocialRow = ({ layout = 'grid' }: SocialRowProps) => {
   const audio = useAudio();
 
   return (
-    <div className={clsx("gap-1.5 h-full content-center relative p-2 overflow-hidden", layout === 'grid' ? "grid grid-cols-3 auto-rows-fr max-h-[140px]" : "flex flex-col", isDestroyed ? "pointer-events-none" : "")}>
+    <div className={clsx("gap-1.5 h-full relative p-2 overflow-hidden", layout === 'grid' ? "grid grid-cols-3 auto-rows-fr" : "flex flex-col", isDestroyed ? "pointer-events-none" : "")}>
       {socials.map((social, idx) => {
         const Icon = isDestroyed ? AlertTriangle : (IconMap[social.icon] || Crosshair);
         const isGlitch = isDestroyed && (idx % 2 === 0);

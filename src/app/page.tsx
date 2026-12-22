@@ -20,7 +20,9 @@ import { DOM_ID } from '@/ui/config/DOMConfig';
 import { Desktop } from '@/ui/desktop/Desktop';
 import { GameHud } from '@/ui/game/GameHud';
 import { BossBar, CoachHint, EdgeFx, WaveBanner } from '@/ui/game/CombatOverlays';
-import { DraftScreen, EndScreen, PauseScreen, TitleScreen } from '@/ui/game/Screens';
+import { BOOT_EXIT_MS, BootScreen } from '@/ui/game/BootScreen';
+import { DraftScreen, EndScreen, PauseScreen } from '@/ui/game/Screens';
+import { useOsMood } from '@/ui/game/useOsMood';
 import { useRunBridge } from '@/ui/game/useRunBridge';
 import { LAYOUT_EVENT } from '@/ui/config/DOMConfig';
 
@@ -88,6 +90,7 @@ export default function Home() {
   const phase = useRunStore((s) => s.phase);
   const fit = useDeskFit();
   useRunBridge();
+  useOsMood();
 
   const isSandbox = bootState === 'sandbox';
   const onTitle = bootState === 'standby';
@@ -99,6 +102,7 @@ export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [debugAllowed, setDebugAllowed] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [bootLeaving, setBootLeaving] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -158,6 +162,8 @@ export default function Home() {
     AudioSystem.init();
     if (useStore.getState().bootState !== 'standby') return;
     AudioSystem.playSound('initialize_impact');
+    setBootLeaving(true);
+    setTimeout(() => setBootLeaving(false), BOOT_EXIT_MS);
     setBootState('active');
     setIntroDone(true);
     AudioSystem.startMusic();
@@ -211,7 +217,7 @@ export default function Home() {
             )}
 
             <WebGLErrorBoundary key={sessionId}>
-              <SceneCanvas className={clsx('transition-opacity duration-500', onTitle ? 'opacity-0' : 'opacity-100')} />
+              <SceneCanvas />
               <div className={clsx('absolute inset-0 z-game-overlay transition-opacity duration-500 pointer-events-none', onTitle ? 'opacity-0' : 'opacity-100')}>
                 <GameOverlay />
               </div>
@@ -228,20 +234,20 @@ export default function Home() {
                 {activeModal === 'settings' && <SettingsModal />}
                 {activeModal === 'donate' && <DonationModal />}
 
-                {mounted && onTitle && !showGate && <TitleScreen onStart={startRun} onBrowse={browse} />}
+                {mounted && (onTitle || bootLeaving) && !showGate && <BootScreen leaving={!onTitle} onStart={startRun} onBrowse={browse} />}
 
-                {/* The desktop stays mounted behind the title so its windows are measured and ready */}
+                {/* The desktop stays mounted behind the boot screen, so its windows are measured before they open */}
                 <main
                   aria-hidden={onTitle}
                   inert={onTitle}
-                  className={clsx('relative flex-1 flex flex-col min-h-0 transition-opacity duration-700', onTitle ? 'opacity-0' : 'opacity-100')}
+                  className="relative flex-1 flex flex-col min-h-0"
                 >
-                  {mounted ? <GameHud onDefend={startRun} onPause={() => setPaused(true)} /> : <div style={{ height: HUD_HEIGHT }} />}
+                  {mounted ? <GameHud on={!onTitle} onDefend={startRun} onPause={() => setPaused(true)} /> : <div style={{ height: HUD_HEIGHT }} />}
                   <div
                     className={clsx('relative z-panel flex-none origin-top-left transition-opacity duration-1000', isZenMode && 'opacity-0 pointer-events-none')}
                     style={{ width: fit.width, height: fit.scale < 1 ? fit.height : `calc(100vh - ${HUD_HEIGHT}px)`, transform: fit.scale < 1 ? `scale(${fit.scale})` : undefined }}
                   >
-                    <Desktop live={live} />
+                    <Desktop live={live} on={!onTitle} />
                   </div>
                 </main>
 

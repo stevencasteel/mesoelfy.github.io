@@ -14,7 +14,7 @@ export class HomingSystem implements IGameSystem {
 
   constructor(private registry: IEntityRegistry, private physics: IPhysicsSystem) {}
 
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
     const projectiles = this.registry.query(this.homingQuery);
     for (const p of projectiles) {
         if (!p.active) continue;

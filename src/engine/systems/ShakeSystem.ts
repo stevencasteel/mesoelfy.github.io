@@ -7,6 +7,7 @@ import { VISUAL_CONFIG } from '@/engine/config/VisualConfig';
 export class ShakeSystem implements IGameSystem {
   private trauma = 0;
   private time = 0;
+  private root: HTMLElement | null = null;
   public currentOffset = { x: 0, y: 0, r: 0 };
   
   private cleanupListeners: (() => void) | null = null;
@@ -29,7 +30,7 @@ export class ShakeSystem implements IGameSystem {
     };
   }
 
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
     const strength = useStore.getState().screenShakeStrength;
     const CFG = VISUAL_CONFIG.SHAKE;
     
@@ -55,10 +56,9 @@ export class ShakeSystem implements IGameSystem {
         const domX = -x * CFG.PIXELS_PER_UNIT;
         const domY = -y * CFG.PIXELS_PER_UNIT; 
         
-        const root = document.documentElement;
-        root.style.setProperty('--shake-x', `${domX.toFixed(2)}px`);
-        root.style.setProperty('--shake-y', `${-domY.toFixed(2)}px`);
-        root.style.setProperty('--shake-r', `${r.toFixed(4)}rad`);
+        // Written straight to one element: a CSS variable on the root would restyle the whole page every frame
+        const root = this.getRoot();
+        if (root) root.style.transform = `translate3d(${domX.toFixed(2)}px, ${(-domY).toFixed(2)}px, 0) rotate(${r.toFixed(4)}rad)`;
     } else {
         if (this.currentOffset.x !== 0) {
             this.resetDOM();
@@ -74,11 +74,14 @@ export class ShakeSystem implements IGameSystem {
       this.currentOffset.x = 0;
       this.currentOffset.y = 0;
       this.currentOffset.r = 0;
-      if (typeof document === 'undefined') return;
-      const root = document.documentElement;
-      root.style.setProperty('--shake-x', '0px');
-      root.style.setProperty('--shake-y', '0px');
-      root.style.setProperty('--shake-r', '0rad');
+      const root = this.getRoot();
+      if (root) root.style.transform = '';
+  }
+
+  private getRoot(): HTMLElement | null {
+      if (typeof document === 'undefined') return null;
+      if (!this.root?.isConnected) this.root = document.getElementById('global-app-root');
+      return this.root;
   }
 
   teardown(): void {

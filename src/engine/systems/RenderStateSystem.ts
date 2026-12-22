@@ -25,7 +25,7 @@ export class RenderStateSystem implements IGameSystem {
       }));
   }
 
-  update(delta: number, time: number): void {
+  update(delta: number, _time: number): void {
     const isDead = this.vitals.playerHealth <= 0;
     const interactState = this.interactionSystem.repairState;
     const entities = this.registry.query(this.renderQuery);

@@ -34,28 +34,25 @@ export interface VFXFlareSpec {
 }
 
 /**
- * Kill explosions: dense short neon sparks tinted by the dying enemy's palette (no
- * pure-white streaks, which read like player bolts), slow cooling embers, a soft
- * glow bloom and a brief flash ring in the enemy colour.
+ * Kill debris in the enemy's own colours. It sits under the kill's star (VFXSystem.starburst), so it
+ * is loose and quick: the star gives the shape, this gives the weight.
  */
 const createExplosion = (
     colors: string[],
     isDirectional: boolean,
     counts: [number, number],
-    speeds: [number, number],
-    ringRadius = 2.6
+    speeds: [number, number]
 ): VFXRecipe => {
   const base: VFXRecipe = {
     pattern: 'RADIAL',
     colors,
     count: counts,
     speed: speeds,
-    life: [0.26, 0.58],
-    size: [0.55, 1.15],
+    life: [0.24, 0.55],
+    size: [0.5, 1.05],
     shape: 1,
-    embers: [16, 24],
-    glow: 3,
-    ring: { radius: ringRadius, life: 0.34, thickness: 0.12, style: 0, color: colors[1] ?? colors[0] }
+    embers: [8, 13],
+    glow: 2,
   };
   if (isDirectional) {
     return { ...base, pattern: 'DIRECTIONAL', spread: 1.85, omniChance: 0.3 };
@@ -63,48 +60,26 @@ const createExplosion = (
   return base;
 };
 
-// (no yellow / gold band: yellow belongs to the mitosis body only)
+// The one moment every colour is allowed at once: overdrive / purge
 const PRISMATIC_COLORS = [
-    '#FF0000', '#FF4000', '#FF8000', '#FF9A33', // Red -> Orange
-    '#9DFF3D', '#80FF00', '#40FF00', '#B8FFC8', // Lime -> Green
-    '#00FF00', '#00FF40', '#00FF80', '#00FFBF', // Green -> Cyan
-    '#00FFFF', '#00BFFF', '#0080FF', '#0040FF', // Cyan -> Blue
-    '#0000FF', '#2040FF', // Blue (violet / magenta are reserved for enemy bullets)
-    '#FFFFFF', '#FFFFFF' // Sparkle
+    '#FF2020', '#FF8000', '#FFE11A', '#80FF00', '#00FF60', '#00FFD0',
+    '#00BFFF', '#2060FF', '#8040FF', '#E040FF', '#FFFFFF', '#FFFFFF'
 ];
 
 // Reserved player identity accents (white-cyan core + #00F0FF halo)
 const PLAYER_FX = ['#E8FFFF', '#00F0FF', '#7DF9FF'];
 
 export const VFX_MANIFEST: Record<string, VFXRecipe> = {
-  // Driller (electric blue-indigo; key name kept for the fast-bus FX codes)
-  'EXPLOSION_PURPLE':     createExplosion(COLOR_SETS.DRILLER, false, [44, 60], [10, 30]),
-  'EXPLOSION_PURPLE_DIR': createExplosion(COLOR_SETS.DRILLER, true,  [44, 60], [10, 30]),
-
-  // Hunter (Scorching Amber-Orange)
-  'EXPLOSION_YELLOW':     createExplosion(COLOR_SETS.ORANGE, false, [48, 64], [12, 32]),
-  'EXPLOSION_YELLOW_DIR': createExplosion(COLOR_SETS.ORANGE, true,  [48, 64], [12, 32]),
-
-  // Kamikaze / Boss (red / crimson, no pink tints)
-  'EXPLOSION_RED':        createExplosion(COLOR_SETS.KAMIKAZE, false, [52, 70], [14, 36], 3.0),
-  'EXPLOSION_RED_DIR':    createExplosion(COLOR_SETS.KAMIKAZE, true,  [52, 70], [14, 36], 3.0),
-
-  // Gauntlet Elites (Aegis is cobalt — cyan is reserved for the player)
-  'EXPLOSION_CYAN':       createExplosion(COLOR_SETS.COBALT, false, [60, 78], [13, 34], 3.6),
-  // Splicer (spring green; key name kept for the fast-bus FX codes)
-  'EXPLOSION_MAGENTA':    createExplosion(COLOR_SETS.SPLICER, false, [56, 72], [13, 34], 3.4),
-  'EXPLOSION_CHARTREUSE': createExplosion(COLOR_SETS.CHARTREUSE, false, [46, 62], [11, 30], 3.0),
-
-  // White-hot central flash paired with every kill (neutral white, no player cyan)
-  'FLASH_CORE': {
-      pattern: 'RADIAL',
-      colors: [PALETTE.MONO.WHITE, '#FFF1E6'],
-      count: [3, 5],
-      speed: [1, 4],
-      life: [0.1, 0.18],
-      size: [2.2, 3.2],
-      shape: 0
-  },
+  // Keys keep their old names: they are wired to the fast event bus codes
+  'EXPLOSION_PURPLE':     createExplosion(COLOR_SETS.DRILLER, false, [18, 26], [8, 26]),
+  'EXPLOSION_PURPLE_DIR': createExplosion(COLOR_SETS.DRILLER, true,  [18, 26], [8, 26]),
+  'EXPLOSION_YELLOW':     createExplosion(COLOR_SETS.ORANGE, false, [22, 30], [10, 28]),
+  'EXPLOSION_YELLOW_DIR': createExplosion(COLOR_SETS.ORANGE, true,  [22, 30], [10, 28]),
+  'EXPLOSION_RED':        createExplosion(COLOR_SETS.KAMIKAZE, false, [28, 38], [12, 32]),
+  'EXPLOSION_RED_DIR':    createExplosion(COLOR_SETS.KAMIKAZE, true,  [28, 38], [12, 32]),
+  'EXPLOSION_CYAN':       createExplosion(COLOR_SETS.COBALT, false, [32, 44], [12, 32]),
+  'EXPLOSION_MAGENTA':    createExplosion(COLOR_SETS.SPLICER, false, [32, 44], [12, 32]),
+  'EXPLOSION_CHARTREUSE': createExplosion(COLOR_SETS.CHARTREUSE, false, [24, 32], [10, 28]),
 
   // Muzzle flashes in the player's reserved white-cyan identity
   'MUZZLE_FLASH': {
@@ -116,8 +91,7 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
       spread: 0.9,
       size: [0.6, 1.2],
       shape: 1,
-      flare: { size: 1.35, life: 0.1, color: '#E8FFFF' },
-      ring: { radius: 0.75, life: 0.12, thickness: 0.24, style: 0, color: '#00F0FF' }
+      flare: { size: 1.35, life: 0.1, color: '#E8FFFF' }
   },
   // Overdrive = the player's own power: ice white-cyan + electric azure (never gold)
   'MUZZLE_FLASH_OVERDRIVE': {
@@ -129,8 +103,7 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
       spread: 1.05,
       size: [0.65, 1.3],
       shape: 1,
-      flare: { size: 1.3, life: 0.1, color: PALETTE.OVERDRIVE.CORE },
-      ring: { radius: 0.95, life: 0.13, thickness: 0.24, style: 0, color: PALETTE.OVERDRIVE.GLOW }
+      flare: { size: 1.3, life: 0.1, color: PALETTE.OVERDRIVE.CORE }
   },
 
   // Phase Dash directional cyan neon streak burst (player identity)
@@ -205,7 +178,7 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
     shape: 1
   },
 
-  'REBOOT_HEAL': { pattern: 'RADIAL', colors: [PALETTE.GREEN.PRIMARY, PALETTE.GREEN.GLOW, PALETTE.PICKUP.PRIMARY, PALETTE.MONO.WHITE], count: [14, 22], speed: [5, 14], life: [0.4, 0.85], size: [0.8, 1.4], shape: 1 },
+  'REBOOT_HEAL': { pattern: 'RADIAL', colors: [PALETTE.PURPLE.PRIMARY, '#D461FF', '#E0B0FF', PALETTE.MONO.WHITE], count: [40, 56], speed: [8, 30], life: [0.45, 0.95], size: [0.8, 1.4], shape: 1 },
 
   'DASH_BURST': {
       pattern: 'RADIAL',
@@ -225,8 +198,7 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
       speed: [16, 36],
       life: [0.3, 0.62],
       size: [0.95, 1.85],
-      shape: 1,
-      ring: { radius: 5.5, life: 0.5, thickness: 0.07, style: 1, color: '#B9C8FF' }
+      shape: 1
   },
 
   // PURGE BLAST: 80-110 particles, Offset 1.2 (Spitter Distance)
@@ -238,7 +210,6 @@ export const VFX_MANIFEST: Record<string, VFXRecipe> = {
       life: [0.38, 0.78],
       size: [0.9, 2.4],
       shape: 1,
-      offsetRadius: 1.2,
-      ring: { radius: 9, life: 0.6, thickness: 0.06, style: 1, color: '#FFFFFF' }
+      offsetRadius: 1.2
   }
 };

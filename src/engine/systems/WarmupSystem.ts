@@ -27,7 +27,7 @@ export class WarmupSystem implements IGameSystem {
     this.renderKeys = Array.from(keys);
   }
 
-  update(delta: number, time: number): void {
+  update(_delta: number, _time: number): void {
     const { bootState } = useStore.getState();
     
     // Only run during standby (Intro)
