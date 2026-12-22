@@ -22,11 +22,8 @@ import { ViewportHelper } from '@/engine/math/ViewportHelper';
 const spawnPhase = new SpawnPhase();
 
 /** Contract: hijack-drain tethers are NON-lethal data links, always amber. */
-/**
- * Hijack drain colour (tether + siphon ring): amber/orange #FF9F1A. Kept identical to
- * PALETTE.HIJACK.AMBER, which the telegraph renderer keys the drain-socket style on.
- */
-export const HIJACK_AMBER: string = PALETTE.HIJACK.AMBER;
+/** Hijack drain colour (tether + siphon ring). The telegraph renderer keys the drain-socket style on it. */
+export const HIJACK_COLOR: string = PALETTE.HIJACK;
 
 const hijackKey = (id: string): StreamKey =>
   `PANEL_HIJACKED_${id.toUpperCase()}` as StreamKey;
@@ -49,8 +46,8 @@ const nextLink = (time: number): number => {
     poolCursor = 0;
   }
   if (poolCursor >= tetherPool.length) {
-    tetherPool.push({ x1: 0, y1: 0, x2: 0, y2: 0, color: HIJACK_AMBER, opacity: 0 });
-    siphonPool.push({ x: 0, y: 0, radius: 1.05, progress: 0, color: HIJACK_AMBER, opacity: 0.78 });
+    tetherPool.push({ x1: 0, y1: 0, x2: 0, y2: 0, color: HIJACK_COLOR, opacity: 0 });
+    siphonPool.push({ x: 0, y: 0, radius: 1.05, progress: 0, color: HIJACK_COLOR, opacity: 0.78 });
   }
   return poolCursor++;
 };
@@ -119,7 +116,7 @@ const pushDrainLink = (
   tether.y1 = y;
   tether.x2 = edge.x;
   tether.y2 = edge.y;
-  tether.color = HIJACK_AMBER;
+  tether.color = HIJACK_COLOR;
   tether.opacity = opacity;
   TelegraphBuffer.pushTether(tether);
   if (withSiphonRing) {

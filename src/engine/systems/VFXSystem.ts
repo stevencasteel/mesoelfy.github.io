@@ -33,7 +33,7 @@ const ENEMY_FX_COLOR: Record<string, string> = (() => {
   return map;
 })();
 
-// Climax palettes (Round 4: molten = white-hot -> orange -> crimson, never gold)
+// Climax palettes (molten = white-hot -> orange -> crimson, never gold)
 const BOSS_MOLTEN = ['#FFFFFF', '#FFA36B', '#FF8A1F', '#FF5A1F', '#FF2B1F'];
 // Armour debris: desaturated ash / ember tones, rendered as short spark LINES (never solid
 // triangles that could be mistaken for hunters or bullets)
@@ -330,7 +330,7 @@ export class VFXSystem implements IGameSystem {
 
   /**
    * Kill flash: a brief bloom in the dying enemy's OWN hue (lightened), never a stack of pure-white
-   * discs (Round 4 white-out fix). Two dots: a hot small core + a wider tinted halo.
+   * discs. Two dots: a hot small core + a wider tinted halo.
    */
   private killFlash(x: number, y: number, bodyHex: string) {
       const p = hexToPacked(bodyHex);
@@ -414,7 +414,7 @@ export class VFXSystem implements IGameSystem {
 
       // HIT POP: a small hot flash dot on the struck hull plus a spray of hot spark lines that live
       // ~0.15-0.3s, so continuous fire leaves sparks visibly on the target in any still frame (the
-      // hull itself flares in its OWN hue via RenderSystem). Round 4: the dot is small and tinted -
+      // hull itself flares in its OWN hue via RenderSystem). The dot is small and tinted -
       // stacked white blooms used to white-out struck silhouettes.
       this.spawnRGB(
           x, y, 0.55 + 0.45 * r, 0.55 + 0.45 * g, 0.55 + 0.45 * b, 0, 0,

@@ -3,7 +3,7 @@ import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { EnemyTypes } from '@/engine/config/Identifiers';
 
 /**
- * ARENA SAFE AREA (Round 4).
+ * ARENA SAFE AREA.
  *
  * The OS chrome draws over the arena: a ~80px header (top bar + stage band) and a ~34px footer log.
  * Anything that must be READ in a still - spawn warning rings, the Overlord's silhouette - is kept
@@ -60,7 +60,7 @@ export const getArenaSafeRect = (inset: number, out: ArenaSafeRect): ArenaSafeRe
 /** The Overlord's 1x render scale (archetype visual scale). */
 export const BOSS_BASE_SCALE = ENEMIES[EnemyTypes.BOSS_OVERLORD]?.visual.scale[0] ?? 3.2;
 /**
- * Phase-3 swell (RenderSystem BOSS_PHASE3_SCALE, Round 4: 1.25x). The logic models it so framing is
+ * Phase-3 swell (RenderSystem BOSS_PHASE3_SCALE, 1.25x). The logic models it so framing is
  * the same with or without a renderer; a larger live scale reported by the renderer wins.
  */
 export const BOSS_P3_GROW = 1.25;

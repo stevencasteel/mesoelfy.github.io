@@ -1,3 +1,5 @@
+import { PALETTE } from '@/engine/config/Palette';
+
 /** Hull status bands, shared by the ring and the crystal inside it. Cyan because the hull is you, not the OS. */
 export const HP_STABLE_MIN = 0.75;
 export const HP_DAMAGED_MIN = 0.4;
@@ -7,7 +9,7 @@ export const VITALS_COLORS = {
   DAMAGED: '#EAE747',
   CRITICAL: '#FF003C',
   /** Reboot progress while the ship is down: purple, like every other repair. */
-  REBOOT: '#C86BFF',
+  REBOOT: PALETTE.MEND,
 } as const;
 
 export type HpBand = 'STABLE' | 'DAMAGED' | 'CRITICAL';

@@ -33,7 +33,7 @@ import * as THREE from 'three';
  * they never replace the hull hue. A dark under-glow + dark outline keep the ship legible
  * over lit panels / portrait tiles. HP is drawn as segmented pips on the halo ring.
  *
- * Round 2 visibility contract: the hull stack is OPAQUE and drawn TOP-MOST (above particles,
+ * Visibility contract: the hull stack is OPAQUE and drawn TOP-MOST (above particles,
  * bullets, beams and every glow); i-frames flicker the hull brightness 100% <-> ~40% and it is
  * never see-through or invisible. Shield / aura / overdrive halo render underneath the hull.
  */
@@ -56,7 +56,7 @@ const RO_THRUSTER = 89;
 const RO_OUTLINE = 90;
 const RO_HULL = 91;
 const RO_FORK = 96;
-// Round 4: the muzzle flash sits UNDER the hull + its dark outline, so no flare ever covers the ship
+// The muzzle flash sits UNDER the hull + its dark outline, so no flare ever covers the ship
 const RO_MUZZLE = 85;
 const MUZZLE_FLASH_SECONDS = 0.11;
 // Sustained gun-tip glow while the ship keeps firing (sim-paced, so it is visible in stills)
@@ -462,7 +462,7 @@ const COL_REPAIR = new THREE.Color('#D461FF');
 const COL_REPAIR_DEEP = new THREE.Color(PALETTE.PURPLE.PRIMARY);
 const COL_AURA_OVERDRIVE = new THREE.Color(0, 0.62, 1);
 const prismColor = new THREE.Color();
-// Round 4 colour grammar: beneficial = green family (no gold / amber on the ship)
+// Beneficial = green family
 const COL_HEAL_SELF = new THREE.Color(PALETTE.OVERCLOCK.GREEN_WHITE);
 const COL_REBOOT = new THREE.Color(PALETTE.GREEN.PRIMARY);
 const COL_DEAD = new THREE.Color(PALETTE.DAMAGE.RED);

@@ -41,7 +41,7 @@ const createOutlineMaterial = (key: string, isBoss: boolean) =>
     },
   });
 
-// NEON HALO (Round 3): soft additive glow in the archetype hue behind every enemy body
+// NEON HALO: soft additive glow in the archetype hue behind every enemy body
 const GLOW_SCALE = 3.0;
 const GLOW_STRENGTH = 0.3;
 const BOSS_GLOW_SCALE = 4.6;

@@ -32,7 +32,7 @@ export const PALETTE = {
     SHARD: '#FF8A80',
     DIM: '#7A1410'
   },
-  // Molten / ember family (boss core, slam lanes). Round 4: the hot core is white-hot orange,
+  // Molten / ember family (boss core, slam lanes). The hot core is white-hot orange,
   // never gold (yellow belongs to the mitosis body only).
   EMBER: {
     PRIMARY: '#FF2A00',
@@ -91,7 +91,7 @@ export const PALETTE = {
     AEGIS: '#3D6BFF',     // cobalt (sandbox only)
     BOSS: '#FF2B1F',      // crimson
   },
-  // ROUND 4 telegraph / warning language (enforced by the renderer, whatever colour logic passes):
+  // Telegraph / warning language (enforced by the renderer, whatever colour logic passes):
   // WHITE outlines + RED translucent fill sweep. Never yellow, never brown chevron bands.
   WARNING: {
     DASH: '#FFFFFF',      // 'locking'  thin dashed white lane edges
@@ -106,7 +106,9 @@ export const PALETTE = {
     RIM_HOT: '#FF3BD4',
   },
   // Hijack = hazard-tape yellow (leech, its tether, the stolen window)
-  HIJACK: { AMBER: '#FFE11A', LEGACY: '#FFB000' },
+  HIJACK: '#FFE11A',
+  /** Anything being repaired or rebooted (matches --mend in the stylesheet). */
+  MEND: '#C86BFF',
   // Overclock = bright green-white (replaces gold everywhere on the canvas)
   OVERCLOCK: { GREEN_WHITE: '#C8FF9E', GOLD: '#C8FF9E' },
   // Overdrive = the player's own power: ice white-cyan (never gold)
@@ -140,7 +142,7 @@ export const COLOR_SETS = {
   CYAN:   [PALETTE.CYAN.PRIMARY, PALETTE.CYAN.DIM, PALETTE.MONO.WHITE],
   COBALT: [PALETTE.COBALT.PRIMARY, PALETTE.COBALT.LIGHT, '#5C84FF', '#C9D5FF'],
   WHITE:  [PALETTE.MONO.WHITE],
-  // Round 2 archetype VFX sets (no pink / magenta / violet)
+  // Archetype VFX sets
   DRILLER: [PALETTE.ENEMY.DRILLER, '#8F85FF', '#4203D4', '#D4CCFF'],
   KAMIKAZE: [PALETTE.ENEMY.KAMIKAZE, '#FF6A3D', '#C81E12', '#FFC2A8'],
   LEECH: [PALETTE.ENEMY.LEECH, '#FFF08A', '#E0B800', '#FFFBE0'],

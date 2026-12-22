@@ -32,7 +32,7 @@ let poolTick = -1;
 let poolCursor = 0;
 
 /**
- * Readability caps (Round 2: stacked bubbles + link chains clumped into unreadable blobs):
+ * Readability caps (stacked bubbles + link chains clumped into unreadable blobs):
  * each Aegis shields at most two allies, an ally is linked to one Aegis at a time, and Aegis
  * keep their distance from one another.
  */

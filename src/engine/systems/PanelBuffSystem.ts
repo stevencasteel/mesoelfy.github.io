@@ -20,7 +20,7 @@ import { HealthSystem } from './HealthSystem';
 import { PALETTE } from '@/engine/config/Palette';
 
 /**
- * Colour grammar (Round 4): overclock = bright green-white (beneficial family), never gold.
+ * Colour grammar: overclock = bright green-white (beneficial family), never gold.
  * Used for every overclock / hijack-purge payoff this system emits.
  */
 export const OVERCLOCK_COLOR: string = PALETTE.OVERCLOCK.GREEN_WHITE;

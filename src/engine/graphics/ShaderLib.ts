@@ -66,12 +66,12 @@ export const ShaderLib = {
           float burn = smoothstep(threshold, threshold + 0.1, noise);
           float edgeIntensity = 1.0 - burn;
 
-          // Round 3 NEON VECTOR LOOK (Geometry Wars): near-black faceted fill, bright glowing
+          // NEON VECTOR LOOK (Geometry Wars): near-black faceted fill, bright glowing
           // edge tubes in the archetype hue with a white-hot centre line, hue-tinted fresnel rim.
           float intensity = max(max(vColor.r, vColor.g), vColor.b);
           // Hit flash arrives as an over-bright instance colour in the body's OWN hue (RenderSystem):
           // the facets fill with that hue and the edges go hot for ~0.2s, so a struck target reads in
-          // a still frame and still keeps its colour (Round 4: no pure-white silhouettes)
+          // a still frame and still keeps its colour (no pure-white silhouettes)
           float isFlash = smoothstep(1.05, 2.6, intensity);
           vec3 hue = clamp(vColor / max(intensity, 0.001), 0.0, 1.0);
 
@@ -212,7 +212,7 @@ export const ShaderLib = {
           float edgeIntensity = 1.0 - burn;
 
           // Hit flash arrives as an over-bright instance colour in the boss's OWN hue (RenderSystem).
-          // Round 4: under sustained fire the hull must stay obsidian + crimson neon (never a pale
+          // Under sustained fire the hull must stay obsidian + crimson neon (never a pale
           // porcelain silhouette): a hit only makes the neon edges + rim flare hotter (crimson ->
           // orange-red) and the reactor surge.
           float intensity = max(max(vColor.r, vColor.g), vColor.b);
@@ -336,7 +336,7 @@ export const ShaderLib = {
       `,
       fragment: `
         // uPlayer = (x, y, active): additive blooms / flares are capped within ~60px of the ship so
-        // no glow ever covers the player identity (Round 4)
+        // no glow ever covers the player identity
         uniform vec3 uPlayer;
         varying float vShape;
         varying float vLife;
@@ -366,7 +366,7 @@ export const ShaderLib = {
             float hotHead = smoothstep(0.6, 0.95, T) * (1.0 - smoothstep(0.0, halfWidth * 0.5, distY));
             finalColor = mix(vColor, vec3(1.0), hotHead * 0.4 * vLife);
           } else if (vShape < 2.5) {
-            // DEBRIS SPARK LINE (Round 3: debris is never a solid triangle): a thin desaturated
+            // DEBRIS SPARK LINE (debris is never a solid triangle): a thin desaturated
             // streak with a slightly hotter head, aligned with its flight (ParticleActor)
             float T = clamp(vUv.x, 0.0, 1.0);
             float ay = abs(d.y);
@@ -406,7 +406,7 @@ export const ShaderLib = {
 
     // Player-faction projectiles: billboarded quads that ignore per-shot hue and always
     // render in the reserved player identity (white-cyan core + #00F0FF glow).
-    // Round 3 "what can hurt me?": EVERY player-side shot is an elongated cyan needle aligned
+    // "What can hurt me?": EVERY player-side shot is an elongated cyan needle aligned
     // with its velocity (RenderSystem aims projectile instances along their Motion vector):
     // spitter / sniffer bolts AND the purge / nova / daemon shots that used to be round orbs.
     // Round orbs belong to hostile bullets only.
@@ -474,7 +474,7 @@ export const ShaderLib = {
 
     // Every hostile projectile (enemy + boss) shares ONE visual language regardless of
     // per-shot colour: ROUND hot white core + saturated hot-pink rim + dark outline band, and
-    // (Round 3) a short tapered tail trailing opposite its velocity so the flight direction reads
+    // A short tapered tail trailing opposite its velocity so the flight direction reads
     // in a still frame. RenderSystem aims the instance along the Motion vector (column 1) and
     // packs the speed into the instance Z scale (column 2 length; the quad is flat, so it has no
     // geometric effect). uSolid = 1 adds an armoured outer shell ring for indestructible orbs.

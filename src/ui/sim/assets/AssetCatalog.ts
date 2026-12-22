@@ -130,7 +130,7 @@ export const registerAllAssets = () => {
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_ENEMY, createHostileOrb(MATERIAL_IDS.PROJECTILE_ENEMY, HOSTILE_RED, false));
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_HUNTER, createHostileOrb(MATERIAL_IDS.PROJECTILE_HUNTER, HOSTILE_MAGENTA, false));
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_LEECH, createHostileOrb(MATERIAL_IDS.PROJECTILE_LEECH, HOSTILE_RED, false));
-  // NieR split (Round 4): BOSS_ORB_SOLID = indestructible solid magenta orb + dark rim + shell;
+  // NieR split: BOSS_ORB_SOLID = indestructible solid magenta orb + dark rim + shell;
   // BOSS_ORB = DESTRUCTIBLE hollow pink ring + white centre dot (ProjectileActor maps it here)
   AssetService.registerGenerator(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, createHostileOrb(MATERIAL_IDS.PROJECTILE_BOSS_SOLID, HOSTILE_MAGENTA, true));
   AssetService.registerGenerator(PROJECTILE_BOSS_HOLLOW, createHostileOrb(PROJECTILE_BOSS_HOLLOW, HOSTILE_RED, false, true));

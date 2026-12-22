@@ -25,12 +25,12 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
  * Phase 3 SYSTEM_MELTDOWN: the boss renders this much larger once fully transformed.
- * Round 4: capped at 1.25x so the whole fractured silhouette stays inside the arena.
+ * Capped at 1.25x so the whole fractured silhouette stays inside the arena.
  */
 const BOSS_PHASE3_SCALE = 0.25;
 
 /**
- * HIT FLASH (Round 4 colour grammar): a struck body flares over-bright in ITS OWN hue (never a
+ * HIT FLASH: a struck body flares over-bright in ITS OWN hue (never a
  * pure-white silhouette). The body shaders detect the flash from the instance colour intensity
  * (> ~1.05) and recover the hue by normalising, so the target keeps the hue + a little white.
  */

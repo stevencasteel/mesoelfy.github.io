@@ -108,7 +108,7 @@ const RING_FRAG = /* glsl */ `
       alpha = (ring + ring2 * 0.6 + lead * 0.6) * fade + flash + spokes;
       col = mix(vColor, vec3(1.0), clamp(lead * 0.8 + flash + spokes, 0.0, 1.0));
     }
-    // Bloom cap within ~60px of the ship (Round 4): rings pass around it, never over it
+    // Bloom cap within ~60px of the ship: rings pass around it, never over it
     float nearShip = uPlayer.z * (1.0 - smoothstep(0.85, 1.9, length(vWorldXY - uPlayer.xy)));
     alpha = clamp(alpha, 0.0, 1.0) * (1.0 - nearShip * 0.85);
     col = mix(col, vColor, nearShip * 0.6);

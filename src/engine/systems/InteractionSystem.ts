@@ -69,9 +69,8 @@ export class InteractionSystem implements IInteractionSystem {
                 if (time > this.lastRepairTime + GAMEPLAY_CONFIG.INTERACTION.REPAIR_RATE) {
                     this.events.emit(GameEvents.PLAYER_REBOOT_TICK, { amount: GAMEPLAY_CONFIG.INTERACTION.REBOOT_TICK_AMOUNT });
                     this.lastRepairTime = time;
-                    // FIX: Replaced 'loop_player_revive' with 'loop_heal_high' to match normal healing audio/volume
                     this.audio.playSound('loop_heal_high', pan); 
-                    this.spawnRepairParticles(cursor, PALETTE.GREEN.PRIMARY); 
+                    this.spawnRepairParticles(cursor); 
                 }
             } 
             else if (isPlayerHurt && !isPanelDead) {
@@ -83,7 +82,7 @@ export class InteractionSystem implements IInteractionSystem {
                 if (time > this.lastRepairTime + GAMEPLAY_CONFIG.INTERACTION.REPAIR_RATE) {
                     this.vitals.healPlayer(GAMEPLAY_CONFIG.INTERACTION.SELF_HEAL_AMOUNT);
                     this.lastRepairTime = time;
-                    this.spawnRepairParticles(cursor, PALETTE.PICKUP.PRIMARY);
+                    this.spawnRepairParticles(cursor);
                     this.audio.playSound('loop_heal_high', pan); 
                 }
             }
@@ -109,9 +108,7 @@ export class InteractionSystem implements IInteractionSystem {
                             this.audio.playSound('loop_reboot', pan);
                         }
                         
-                        // Repair language: green heal / white-cyan reboot (pink belongs to enemy bullets)
-                        const color = panelState.isDestroyed ? '#E8FFFF' : '#78F654';
-                        this.spawnRepairParticles(cursor, color);
+                        this.spawnRepairParticles(cursor);
                     }
                 }
             }
@@ -134,11 +131,11 @@ export class InteractionSystem implements IInteractionSystem {
       this.zones.clear();
   }
 
-  private spawnRepairParticles(cursor: {x: number, y: number}, color: string) {
+  private spawnRepairParticles(cursor: {x: number, y: number}) {
       if (Math.random() > 0.3) {
           const angle = Math.random() * Math.PI * 2;
           const speed = 2 + Math.random() * 2;
-          this.particleSystem.spawn(cursor.x, cursor.y, color, Math.cos(angle)*speed, Math.sin(angle)*speed, 0.5);
+          this.particleSystem.spawn(cursor.x, cursor.y, PALETTE.MEND, Math.cos(angle)*speed, Math.sin(angle)*speed, 0.5);
       }
   }
 }

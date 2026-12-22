@@ -65,7 +65,7 @@ const INSTANCED_VERT = /* glsl */ `
 `;
 
 /**
- * BEAM LANES (Round 4, contract 6). The renderer owns the warning language and IGNORES the colour
+ * BEAM LANES. The renderer owns the warning language and IGNORES the colour
  * the logic passes. For 'locking' / 'locked', vMeta.x is the PHASE PROGRESS (0 -> 1 = about to
  * transition / fire) and the quad starts at the emitter (x1, y1):
  *  0 'locking' -> thin DASHED WHITE outline of the lethal lane edges only (dark keyline so it reads
@@ -235,7 +235,7 @@ const EMITTER_FRAG = /* glsl */ `
  * Tethers are NON-lethal links and must never look like warnings (dashes = warnings):
  * a CONTINUOUS spine carrying a chain of diamond "data packets" with an arrowhead every third link,
  * all flowing from (x1,y1) towards (x2,y2). No glow halo, so they can never be mistaken for a beam.
- * Hijack drains (vMeta.y = 1) are an AMBER DIAMOND CHAIN (#FF9F1A) with dark-keylined beads that
+ * Hijack drains (vMeta.y = 1) are a YELLOW DIAMOND CHAIN with dark-keylined beads that
  * plug into a socket glyph at the drained panel's edge. Premultiplied "over".
  * vMeta = (opacity, style, linkLength, quadWidthWorld)
  */
@@ -260,7 +260,7 @@ const TETHER_FRAG = /* glsl */ `
     float onLink = 1.0 - step(len, along);
     float spine = (1.0 - smoothstep(mix(0.012, 0.022, hijack), mix(0.03, 0.042, hijack), ay)) * mix(0.42, 0.7, hijack) * onLink;
 
-    // hijack drains carry chunkier packets (the amber chain must read at a glance)
+    // hijack drains carry chunkier packets (the yellow chain must read at a glance)
     float sz = mix(1.0, 1.9, hijack);
     float period = mix(0.62, 0.48, hijack) * sz;
     float cellPos = (along - uTime * 3.6) / period - vSeed;
@@ -311,7 +311,7 @@ const TETHER_FRAG = /* glsl */ `
  *    show one pip per incoming arrival. A marker over the boss gets a solid dark backing disc and
  *    a double white outline so it can never read as a boss part.
  *  1 AEGIS SHIELD: thin clean cobalt bubble (clusters stay legible) with one sweeping glint
- *  2 HIJACK SIPHON: solid amber ring + inward pulses around a draining leech (no dashes)
+ *  2 HIJACK SIPHON: solid yellow ring + inward pulses around a draining leech (no dashes)
  *  3 EDGE CHEVRON: inward-pointing double chevron pinned to the screen border near a marker
  *  4 BOSS CHARGE: boss-centred attack wind-up ring (white ring + red arc, no glyph)
  *  5 PORTAL ECHO: inner concentric ring of a bigger portal (no glyph)
@@ -405,7 +405,7 @@ const RING_FRAG = /* glsl */ `
       col = mix(vColor, vec3(0.85, 0.9, 1.0), clamp(arcHi, 0.0, 1.0)) * alpha;
     } else if (style < 2.5) {
       if (r > 1.0) discard;
-      // HIJACK SIPHON (amber): solid thin ring + inward pulses
+      // HIJACK SIPHON (yellow): solid thin ring + inward pulses
       float ring = 1.0 - smoothstep(0.025, 0.05, abs(r - 0.86));
       float pulseR = 1.0 - fract(uTime * 1.6 + vSeed);
       float pulse = (1.0 - smoothstep(0.0, 0.04, abs(r - pulseR * 0.8))) * pulseR;
@@ -543,16 +543,14 @@ const RING_STYLE_ECHO = 5;
 const TETHER_STYLE_LINK = 0;
 const TETHER_STYLE_SOCKET = 1;
 const SHIELD_HEX = PALETTE.COBALT.LIGHT;
-const SIPHON_HEX = PALETTE.HIJACK.AMBER;
-const SIPHON_LEGACY_HEX = PALETTE.HIJACK.LEGACY;
+const SIPHON_HEX = PALETTE.HIJACK;
 const WHITE_HEX = PALETTE.MONO.WHITE;
 const SIPHON_PACKED = hexToPacked(SIPHON_HEX);
-const SIPHON_LEGACY_PACKED = hexToPacked(SIPHON_LEGACY_HEX);
 const SHIELD_PACKED = hexToPacked(SHIELD_HEX);
 
 const isSiphonHex = (hex: string) => {
   const p = hexToPacked(hex);
-  return p === SIPHON_PACKED || p === SIPHON_LEGACY_PACKED;
+  return p === SIPHON_PACKED;
 };
 
 /** Cyan-ish hue (player identity: the dash slipstream). */
@@ -876,7 +874,7 @@ export const TelegraphActor = () => {
 
         for (let i = 0; i < tetherCount; i++) {
           const tr = tethers[i];
-          // Hijack drains (amber) plug into a socket glyph drawn just past the panel anchor
+          // Hijack drains (yellow) plug into a socket glyph drawn just past the panel anchor
           const socket = tetherSiphonScratch[i] === 1;
           const quadW = socket ? 1.0 : 0.36;
           const dx = tr.x2 - tr.x1;
@@ -889,7 +887,7 @@ export const TelegraphActor = () => {
             ey += (dy / linkLen) * SOCKET_EXT;
           }
           writeSegmentMatrix(im, i, tr.x1, tr.y1, ex, ey, quadW, TELEGRAPH_Z + 0.02);
-          // hijack = amber #FF9F1A whatever shade the logic passes; links keep their own hue
+          // hijack = yellow whatever shade the logic passes; links keep their own hue
           writeHexRGB(socket ? SIPHON_HEX : tr.color, colors, i * 3);
 
           const m = i * 4;
@@ -938,7 +936,7 @@ export const TelegraphActor = () => {
           if (style === RING_STYLE_PORTAL) {
             const p = hexToPacked(r.color);
             if (p === SHIELD_PACKED) style = RING_STYLE_SHIELD;
-            else if (p === SIPHON_PACKED || p === SIPHON_LEGACY_PACKED) style = RING_STYLE_SIPHON;
+            else if (p === SIPHON_PACKED) style = RING_STYLE_SIPHON;
           }
           if (style === RING_STYLE_PORTAL && bossOn) {
             const bx = r.x - WorldFX.bossX;
