@@ -42,7 +42,7 @@ export interface EnemyDef {
   ai: string; 
   visual: VisualDef;
   physics: PhysicsDef;
-  params?: Record<string, any>;
+  params?: Record<string, number>;
   deathFX?: string;    // ADDED
   deathFXDir?: string; // ADDED
 }

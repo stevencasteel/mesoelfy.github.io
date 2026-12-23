@@ -3,7 +3,6 @@ import { GameEvents } from '@/engine/signals/GameEvents';
 import { PLAYER_CONFIG } from '@/engine/config/PlayerConfig';
 import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { EnemyTypes, EnemyType } from '@/engine/config/Identifiers';
-import { getActiveScenarioModifiers } from '@/engine/config/Scenarios';
 import { GameStream, StreamKey } from '@/engine/state/GameStream';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { runModifiers } from '@/engine/run/runModifiers';
@@ -73,7 +72,6 @@ export class ProgressionSystem implements IGameSystem {
 
         const feedOnline = this.isPanelOnline('FEED');
         const videoOnline = this.isPanelOnline('VIDEO');
-        const scenarioMods = getActiveScenarioModifiers();
 
         this.comboMaxDuration =
           BASE_COMBO_DURATION + (feedOnline ? FEED_COMBO_BONUS : 0);
@@ -83,19 +81,18 @@ export class ProgressionSystem implements IGameSystem {
         GameStream.set('COMBO', this.combo);
         GameStream.set('COMBO_TIMER', 1);
 
-        // Score with combo, VIDEO passive buff (+25%), and scenario score multiplier
+        // Score with combo and VIDEO passive buff (+25%)
         const videoBuffMult = videoOnline ? 1.25 : 1.0;
-        const scenarioScoreMult = scenarioMods.scoreMult;
         const gainedScore = Math.round(
-          baseScore * this.combo * videoBuffMult * scenarioScoreMult
+          baseScore * this.combo * videoBuffMult
         );
         if (gainedScore > 0) {
           this.addScore(gainedScore);
         }
 
-        // XP with FEED passive buff (+25%) and scenario XP multiplier
+        // XP with FEED passive buff (+25%)
         const feedXpMult = feedOnline ? 1.25 : 1.0;
-        const gainedXp = Math.round(baseXp * feedXpMult * scenarioMods.xpMult);
+        const gainedXp = Math.round(baseXp * feedXpMult);
         if (gainedXp > 0) {
           this.addXp(gainedXp);
         }
@@ -105,7 +102,7 @@ export class ProgressionSystem implements IGameSystem {
           const baseOd = ELITE_OR_BOSS_TYPES.has(payload.type)
             ? OVERDRIVE_ELITE_GAIN
             : OVERDRIVE_NORMAL_GAIN;
-          const odGain = Math.round(baseOd * scenarioMods.overdriveMult * runModifiers.overdriveGainMult);
+          const odGain = Math.round(baseOd * runModifiers.overdriveGainMult);
           const currentOd = GameStream.get('OVERDRIVE');
           this.overdrive = Math.min(100, currentOd + odGain);
           GameStream.set('OVERDRIVE', this.overdrive);
@@ -202,8 +199,7 @@ export class ProgressionSystem implements IGameSystem {
   }
 
   private getScoreMult(): number {
-    const videoBuffMult = this.isPanelOnline('VIDEO') ? 1.25 : 1.0;
-    return videoBuffMult * getActiveScenarioModifiers().scoreMult;
+    return this.isPanelOnline('VIDEO') ? 1.25 : 1.0;
   }
 
   private isPanelOnline(panel: 'FEED' | 'VIDEO'): boolean {

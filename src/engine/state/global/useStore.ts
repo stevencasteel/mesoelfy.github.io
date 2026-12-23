@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { changedOnlyStorage } from '@/engine/state/changedOnlyStorage';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { EnemyTypes } from '@/engine/config/Identifiers';
@@ -214,7 +215,8 @@ export const useStore = create<AppState>()(
       setSimulationPaused: (paused) => set({ isSimulationPaused: paused })
     }),
     {
-      name: STORAGE_KEYS.UI_SETTINGS, 
+      name: STORAGE_KEYS.UI_SETTINGS,
+      storage: changedOnlyStorage(),
       partialize: (state) => ({ 
           audioSettings: state.audioSettings,
           screenShakeStrength: state.screenShakeStrength,

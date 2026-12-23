@@ -9,12 +9,14 @@ import { useMetaTitle } from './hooks/useMetaTitle';
 import { useMetaTheme } from './hooks/useMetaTheme';
 import { useWindowFocus } from '@/ui/sim/hooks/useWindowFocus';
 
+let identityLogged = false;
+
 export const MetaManager = () => {
   const [bootKey, setBootKey] = useState('INIT');
   const [lastLog, setLastLog] = useState<string | null>(null);
 
   useEffect(() => {
-    if ((window as any).hasLoggedIdentity) return;
+    if (identityLogged) return;
 
     const commitHash = process.env.NEXT_PUBLIC_COMMIT_HASH || 'DEV_NODE';
 
@@ -41,7 +43,7 @@ export const MetaManager = () => {
       'color: #eae747; background: #222; padding: 2px 4px; border-radius: 2px;'
     );
 
-    (window as any).hasLoggedIdentity = true;
+    identityLogged = true;
   }, []);
 
   useEffect(() => {

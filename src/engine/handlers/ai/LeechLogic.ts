@@ -1,5 +1,7 @@
+import { PANEL_KEYS } from '@/engine/state/panelKeys';
 import { Entity } from '@/engine/ecs/Entity';
-import { EnemyLogic, AIContext, PanelRectInfo } from './types';
+import { EnemyLogic, AIContext } from './types';
+import type { PanelInfo } from '@/engine/interfaces';
 import { SpawnPhase } from '@/engine/ai/nodes/logic';
 import { NodeState } from '@/engine/ai/behavior/types';
 import { ComponentType } from '@/engine/ecs/ComponentType';
@@ -13,7 +15,7 @@ import { AITimerID } from '@/engine/ai/AITimerID';
 import { EnemyTypes, WeaponIDs } from '@/engine/config/Identifiers';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { GameEvents } from '@/engine/signals/GameEvents';
-import { GameStream, StreamKey } from '@/engine/state/GameStream';
+import { GameStream } from '@/engine/state/GameStream';
 import { PALETTE } from '@/engine/config/Palette';
 import { TelegraphBuffer, TetherTelegraph, RingTelegraph } from '@/engine/graphics/TelegraphBuffer';
 import { getNearestPointOnRect } from '@/engine/math/GeometryUtils';
@@ -25,8 +27,6 @@ const spawnPhase = new SpawnPhase();
 /** Hijack drain colour (tether + siphon ring). The telegraph renderer keys the drain-socket style on it. */
 export const HIJACK_COLOR: string = PALETTE.HIJACK;
 
-const hijackKey = (id: string): StreamKey =>
-  `PANEL_HIJACKED_${id.toUpperCase()}` as StreamKey;
 
 /**
  * A latched leech hovers this far off the panel's nearest edge, so its drain link is a visible
@@ -58,7 +58,7 @@ const EDGE_NY = [0, 0, 1, -1] as const;
 const EDGE_CORNER_INSET = 0.7;
 const hoverOut = { x: 0, y: 0 };
 
-const insideOtherPanel = (x: number, y: number, self: PanelRectInfo, panels: PanelRectInfo[]) => {
+const insideOtherPanel = (x: number, y: number, self: PanelInfo, panels: readonly PanelInfo[]) => {
   for (let i = 0; i < panels.length; i++) {
     const p = panels[i];
     if (p === self || p.id === self.id || p.isDestroyed || p.width <= 0) continue;
@@ -72,7 +72,7 @@ const insideOtherPanel = (x: number, y: number, self: PanelRectInfo, panels: Pan
  * exposed (on screen, clear of the HUD bars and not over a neighbouring panel), so the drain link
  * unambiguously runs into the panel it hijacks. Written into `hoverOut`.
  */
-const pickHoverPoint = (x: number, y: number, panel: PanelRectInfo, panels: PanelRectInfo[]) => {
+const pickHoverPoint = (x: number, y: number, panel: PanelInfo, panels: readonly PanelInfo[]) => {
   const hw = ViewportHelper.viewport.width > 2 ? ViewportHelper.viewport.width * 0.5 - 0.9 : 15;
   const hh = ViewportHelper.viewport.height > 2 ? ViewportHelper.viewport.height * 0.5 - 1.5 : 7.5;
   let best = -1;
@@ -107,7 +107,7 @@ const pickHoverPoint = (x: number, y: number, panel: PanelRectInfo, panels: Pane
 
 /** Amber drain link from the leech to the nearest point on the panel's rect edge. */
 const pushDrainLink = (
-  ctx: AIContext, x: number, y: number, panel: PanelRectInfo, opacity: number, withSiphonRing: boolean
+  ctx: AIContext, x: number, y: number, panel: PanelInfo, opacity: number, withSiphonRing: boolean
 ) => {
   const edge = getNearestPointOnRect(x, y, panel);
   const li = nextLink(ctx.time);
@@ -135,10 +135,10 @@ const PANEL_DISTANCE_WEIGHT = 1.5;
  * Healthiest un-hijacked panel, with distance as the tie-breaker (a raid that warps in beside a
  * panel latches onto THAT panel instead of crossing the arena to an equally healthy one).
  */
-export const pickLeechPanel = (panels: PanelRectInfo[], x: number, y: number): PanelRectInfo | null => {
-  let bestUnhijacked: PanelRectInfo | null = null;
+export const pickLeechPanel = (panels: readonly PanelInfo[], x: number, y: number): PanelInfo | null => {
+  let bestUnhijacked: PanelInfo | null = null;
   let bestUnhijackedScore = -Infinity;
-  let bestFallback: PanelRectInfo | null = null;
+  let bestFallback: PanelInfo | null = null;
   let bestFallbackScore = -Infinity;
 
   for (let i = 0; i < panels.length; i++) {
@@ -146,7 +146,7 @@ export const pickLeechPanel = (panels: PanelRectInfo[], x: number, y: number): P
     if (p.isDestroyed) continue;
     const edge = getNearestPointOnRect(x, y, p);
     const score = (p.health ?? 0) - Math.hypot(edge.x - x, edge.y - y) * PANEL_DISTANCE_WEIGHT;
-    const isHijacked = GameStream.get(hijackKey(p.id)) > 0;
+    const isHijacked = GameStream.get(PANEL_KEYS[p.id].hijacked) > 0;
     if (!isHijacked && score > bestUnhijackedScore) {
       bestUnhijackedScore = score;
       bestUnhijacked = p;
@@ -212,7 +212,7 @@ export const LeechLogic: EnemyLogic = {
       const panel = panels.find((p) => p.id === panelId);
 
       if (!panel || panel.isDestroyed) {
-        GameStream.set(hijackKey(panelId), 0);
+        GameStream.set(PANEL_KEYS[panelId].hijacked, 0);
         state.data.hijackedPanelId = undefined;
         state.current = AI_STATE.ACTIVE;
         if (target) {
@@ -225,7 +225,7 @@ export const LeechLogic: EnemyLogic = {
       if (visual) visual.rotation += spinSpeed * 1.9 * ctx.delta;
 
       // Ensure hijacked stream stays asserted while latched
-      GameStream.set(hijackKey(panelId), 1);
+      GameStream.set(PANEL_KEYS[panelId].hijacked, 1);
 
       // Hover a fixed standoff off an exposed edge of the panel (outward normal)
       const hover = pickHoverPoint(transform.x, transform.y, panel, panels);
@@ -260,10 +260,10 @@ export const LeechLogic: EnemyLogic = {
     state.current = AI_STATE.ACTIVE;
     if (visual) visual.rotation += spinSpeed * ctx.delta;
 
-    let chosenPanel: PanelRectInfo | null = null;
+    let chosenPanel: PanelInfo | null = null;
     if (target?.id && target.id !== 'PLAYER') {
       const existing = panels.find((p) => p.id === target.id && !p.isDestroyed);
-      if (existing && GameStream.get(hijackKey(existing.id)) === 0) {
+      if (existing && GameStream.get(PANEL_KEYS[existing.id].hijacked) === 0) {
         chosenPanel = existing;
       }
     }
@@ -310,7 +310,7 @@ export const LeechLogic: EnemyLogic = {
       state.current = AI_STATE.HIJACKING;
       state.data.hijackedPanelId = chosenPanel.id;
       state.timers[AITimerID.PULSE] = pulseInterval * 0.45;
-      GameStream.set(hijackKey(chosenPanel.id), 1);
+      GameStream.set(PANEL_KEYS[chosenPanel.id].hijacked, 1);
       pushDrainLink(ctx, transform.x, transform.y, chosenPanel, 0.96, false);
       ctx.emitEvent(GameEvents.PANEL_HIJACKED, {
         id: chosenPanel.id as PanelId,

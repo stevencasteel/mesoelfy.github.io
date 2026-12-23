@@ -20,30 +20,20 @@ export type ScenarioId =
 export type SpawnFormation =
   /** A random point in the open arena, away from the player. */
   | 'rift'
-  /** Along the top of the arena. */
+  /** A line swept across the top of the arena. */
   | 'top'
-  /** Along the arena's left / right edges, alternating. */
+  /** Pairs down the arena's left and right edges. */
   | 'flank'
   | 'boss_throne';
 
-export interface ScenarioModifiers {
-  xpMult: number;
-  repairMult: number;
-  empRadiusMult: number;
-  scoreMult: number;
-  overdriveMult: number;
-}
-
 export interface ScenarioSpawnEvent {
-  /** Seconds after the wave's intro. */
+  /** Latest arrival, in seconds after the wave's intro. Clearing the arena brings it forward. */
   at: number;
   type: EnemyType;
   count: number;
   /** Seconds between members of this group. */
   interval: number;
   formation: SpawnFormation;
-  telegraphDuration?: number;
-  fixedPos?: { readonly x: number; readonly y: number };
 }
 
 export interface ScenarioStage {
@@ -60,27 +50,14 @@ export interface ScenarioStage {
   events: readonly ScenarioSpawnEvent[];
 }
 
-export interface SectorScaling {
-  enemyHpMult: number;
-  spawnCountMult: number;
-  enemySpeedMult: number;
-}
-
-export const MAX_ACTIVE_ENEMIES = 40;
+/** The arena never holds more than this at once; later arrivals wait their turn. */
+export const MAX_ACTIVE_ENEMIES = 18;
 export const MIN_SPAWN_TELEGRAPH_SECONDS = 0.7;
 export const SPAWN_TELEGRAPH_SECONDS = 0.9;
 export const BOSS_TELEGRAPH_SECONDS = 1.6;
 export const CAP_DEFER_SECONDS = 0.5;
 export const BOSS_SPAWN_POS = { x: 0, y: 2.0 } as const;
 export const SPAWN_WARNING_COLOR = '#FF3B30';
-
-export const DEFAULT_SCENARIO_MODIFIERS: Readonly<ScenarioModifiers> = {
-  xpMult: 1.0,
-  repairMult: 1.0,
-  empRadiusMult: 1.0,
-  scoreMult: 1.0,
-  overdriveMult: 1.0,
-};
 
 const { DRILLER, KAMIKAZE, HUNTER, MITOSIS, SPLICER, LEECH, BOSS_OVERLORD } = EnemyTypes;
 
@@ -161,7 +138,7 @@ export const SECTOR_SCENARIOS: readonly ScenarioStage[] = [
     ev(28, KAMIKAZE, 5, 'flank', 0.3),
   ]),
   wave(5, 'BOSS_OVERLORD', 'OVERLORD', BOSS_OVERLORD, 'It came through the uplink. Break its core.', [
-    { at: 0, type: BOSS_OVERLORD, count: 1, interval: 0, formation: 'boss_throne', telegraphDuration: BOSS_TELEGRAPH_SECONDS, fixedPos: BOSS_SPAWN_POS },
+    { at: 0, type: BOSS_OVERLORD, count: 1, interval: 0, formation: 'boss_throne' },
   ]),
 ];
 
@@ -180,9 +157,4 @@ export function getScenarioById(id: string): ScenarioStage | undefined {
     return SECTOR_SCENARIOS[asIndex];
   }
   return undefined;
-}
-
-/** Waves carry no score/XP modifiers; kept as a seam for systems that read it. */
-export function getActiveScenarioModifiers(): ScenarioModifiers {
-  return DEFAULT_SCENARIO_MODIFIERS;
 }

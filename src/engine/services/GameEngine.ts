@@ -1,4 +1,4 @@
-import { IGameSystem, IServiceLocator, IEntityRegistry, IPanelSystem, IGameStateSystem, IFastEventService, SystemPhase } from '@/engine/interfaces';
+import { IGameSystem, IEntityRegistry, IPanelSystem, IGameStateSystem, IFastEventService, SystemPhase } from '@/engine/interfaces';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 import { WorldConfig } from '@/engine/config/WorldConfig';
 import { TimeSystem } from '@/engine/systems/TimeSystem';
@@ -38,8 +38,6 @@ export class GameEngineCore implements IGameSystem {
       this.fastEventBus = bus;
   }
 
-  setup(locator: IServiceLocator): void {}
-
   public registerSystem(system: IGameSystem, phase: SystemPhase) {
     this.systems[phase].push(system);
   }
@@ -74,7 +72,7 @@ export class GameEngineCore implements IGameSystem {
                 for (let i = 0; i < phaseSystems.length; i++) {
                     try {
                         phaseSystems[i].update(fixedStep, this.simulationTime);
-                    } catch (e: any) {
+                    } catch (e) {
                         console.error(`ERR_PHASE_${phase}:`, e);
                     }
                 }
@@ -90,7 +88,7 @@ export class GameEngineCore implements IGameSystem {
     for (let i = 0; i < renderSystems.length; i++) {
         try {
             renderSystems[i].update(renderDelta, renderTime, alpha);
-        } catch (e: any) {
+        } catch (e) {
             console.error(`ERR_PHASE_RENDER:`, e);
         }
     }

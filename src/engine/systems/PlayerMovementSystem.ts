@@ -19,7 +19,6 @@ import { GameEvents } from '@/engine/signals/GameEvents';
 import { FXCode } from '@/engine/signals/FastEventBus';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
-import { getActiveScenarioModifiers } from '@/engine/config/Scenarios';
 import { InputSystem } from './InputSystem';
 import { runModifiers } from '@/engine/run/runModifiers';
 import { Entity } from '@/engine/ecs/Entity';
@@ -226,8 +225,7 @@ export class PlayerMovementSystem implements IGameSystem {
     GameStream.set('DASH_COOLDOWN', 1);
 
     // Vaporize enemy projectiles within EMP arrival radius
-    const empRadius =
-      DASH_EMP_BASE_RADIUS * getActiveScenarioModifiers().empRadiusMult;
+    const empRadius = DASH_EMP_BASE_RADIUS;
     const empRadiusSq = empRadius * empRadius;
     const toDestroy: { entity: Entity; x: number; y: number }[] = [];
 

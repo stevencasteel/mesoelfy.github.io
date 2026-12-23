@@ -69,7 +69,6 @@ const Channel = ({ slot, on }: { slot: number; on: boolean }) => {
     >
       <Carrier slot={slot} />
       {videoId && (
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           key={videoId}
           src={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`}

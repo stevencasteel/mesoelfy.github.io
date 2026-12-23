@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { PALETTE } from '@/engine/config/Palette';
 
@@ -26,12 +25,10 @@ export const StatsRadar = ({ stats, color = PALETTE.GREEN.PRIMARY, size = 200 }:
     return { x, y };
   };
 
-  const polyPoints = useMemo(() => {
-    return keys.map((key, i) => {
+  const polyPoints = keys.map((key, i) => {
       const { x, y } = getPoint(i, stats[key]);
       return `${x},${y}`;
     }).join(' ');
-  }, [stats]);
 
   return (
     <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>

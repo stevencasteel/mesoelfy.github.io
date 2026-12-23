@@ -49,11 +49,9 @@ export const ProjectileActor = () => {
         <InstancedActor
           key={item.baseId} 
           renderKey={item.renderKey}
-          tag={Tag.PROJECTILE} 
           geometry={AssetService.get(item.geoKey)} 
           material={AssetService.get(item.matKey)} 
           maxCount={2000}
-          interactive={false}
           renderOrder={item.isHostile ? 42 : 40}
         />
       ))}

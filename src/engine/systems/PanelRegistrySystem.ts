@@ -1,4 +1,4 @@
-import { IPanelSystem, IGameEventService, IAudioService, IEntityRegistry, DamageOptions } from '@/engine/interfaces';
+import { IPanelSystem, IGameEventService, IAudioService, IEntityRegistry, DamageOptions, PanelInfo } from '@/engine/interfaces';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { WorldRect, ViewportHelper } from '@/engine/math/ViewportHelper';
 import { Entity } from '@/engine/ecs/Entity';
@@ -9,7 +9,8 @@ import { CollisionLayers } from '@/engine/config/PhysicsConfig';
 import { TransformData } from '@/engine/ecs/components/TransformData';
 import { ColliderData } from '@/engine/ecs/components/ColliderData';
 import { PanelId } from '@/engine/config/PanelConfig';
-import { GameStream, StreamKey } from '@/engine/state/GameStream';
+import { GameStream } from '@/engine/state/GameStream';
+import { PANEL_KEYS } from '@/engine/state/panelKeys';
 import { runModifiers } from '@/engine/run/runModifiers';
 
 export class PanelRegistrySystem implements IPanelSystem {
@@ -17,6 +18,7 @@ export class PanelRegistrySystem implements IPanelSystem {
   private observer: ResizeObserver | null = null;
   private elements = new Map<string, HTMLElement>();
   private rectCache = new Map<PanelId, WorldRect>();
+  private panels: PanelInfo[] = [];
   private stressMap = new Map<PanelId, number>();
   
   private unsubs: (() => void)[] = [];
@@ -63,15 +65,15 @@ export class PanelRegistrySystem implements IPanelSystem {
     }));
 
     this.unsubs.push(this.events.subscribe(GameEvents.PANEL_PURGED, (p) => {
-        GameStream.set(`PANEL_HIJACKED_${p.id.toUpperCase()}` as StreamKey, 0);
+        GameStream.set(PANEL_KEYS[p.id].hijacked, 0);
     }));
   }
 
   update(delta: number, _time: number): void {
-      for (const [id, stress] of this.stressMap.entries()) {
+      const decayFactor = Math.pow(0.9, delta * 60);
+      for (const [id, stress] of this.stressMap) {
           const el = this.elements.get(id as string);
           if (stress > 0.01) {
-              const decayFactor = Math.pow(0.9, delta * 60);
               const newStress = stress * decayFactor;
               this.stressMap.set(id, newStress);
 
@@ -96,9 +98,8 @@ export class PanelRegistrySystem implements IPanelSystem {
           if (el.style.transform !== '') el.style.transform = '';
       }
       for (const id of Object.values(PanelId)) {
-          const upper = id.toUpperCase();
-          GameStream.set(`PANEL_HIJACKED_${upper}` as StreamKey, 0);
-          GameStream.set(`PANEL_OVERCLOCK_${upper}` as StreamKey, 0);
+          GameStream.set(PANEL_KEYS[id].hijacked, 0);
+          GameStream.set(PANEL_KEYS[id].overclock, 0);
       }
   }
 
@@ -110,6 +111,7 @@ export class PanelRegistrySystem implements IPanelSystem {
       this.entityMap.clear();
       this.elements.clear();
       this.rectCache.clear();
+      this.panels = [];
       this.stressMap.clear();
   }
 
@@ -134,6 +136,7 @@ export class PanelRegistrySystem implements IPanelSystem {
       if (el) this.observer?.unobserve(el);
       this.elements.delete(id);
       this.rectCache.delete(id);
+      this.rebuildPanels();
       this.stressMap.delete(id);
       
       this.events.emit(GameEvents.CMD_UNREGISTER_PANEL, { id });
@@ -153,6 +156,7 @@ export class PanelRegistrySystem implements IPanelSystem {
       const fullRect = rect ?? el.getBoundingClientRect();
       const worldRect = ViewportHelper.domToWorld(id, fullRect);
       this.rectCache.set(id, worldRect);
+      this.rebuildPanels();
 
       if (entity) {
           const transform = entity.getComponent<TransformData>(ComponentType.Transform);
@@ -165,6 +169,10 @@ export class PanelRegistrySystem implements IPanelSystem {
               collider.height = worldRect.height;
           }
       }
+  }
+
+  private rebuildPanels() {
+      this.panels = Array.from(this.rectCache, ([id, rect]) => ({ ...rect, id, health: 0, isDestroyed: false }));
   }
 
   public refreshAll() { 
@@ -190,30 +198,31 @@ export class PanelRegistrySystem implements IPanelSystem {
 
   public destroyAll() { 
       for (const id of Object.values(PanelId)) {
-          const upper = id.toUpperCase();
-          GameStream.set(`PANEL_HIJACKED_${upper}` as StreamKey, 0);
-          GameStream.set(`PANEL_OVERCLOCK_${upper}` as StreamKey, 0);
+          GameStream.set(PANEL_KEYS[id].hijacked, 0);
+          GameStream.set(PANEL_KEYS[id].overclock, 0);
       }
       this.events.emit(GameEvents.CMD_DESTROY_ALL_PANELS, null);
   }
 
   public getPanelRect(id: PanelId): WorldRect | undefined { return this.rectCache.get(id); }
 
-  public getPanelState(id: PanelId) { 
-      const health = GameStream.get(`PANEL_HEALTH_${id.toUpperCase()}` as StreamKey);
-      const isDead = GameStream.get(`PANEL_DEAD_${id.toUpperCase()}` as StreamKey) === 1;
-      return { health, isDestroyed: isDead };
+  public getPanelState(id: PanelId) {
+      return {
+          health: GameStream.get(PANEL_KEYS[id].health),
+          isDestroyed: GameStream.get(PANEL_KEYS[id].dead) === 1
+      };
   }
-  
-  public getAllPanels() {
-      const results = [];
-      for(const [id, rect] of this.rectCache) {
-          const pid = id as PanelId;
-          const health = GameStream.get(`PANEL_HEALTH_${pid.toUpperCase()}` as StreamKey);
-          const isDead = GameStream.get(`PANEL_DEAD_${pid.toUpperCase()}` as StreamKey) === 1;
-          results.push({ ...rect, id: pid, health: health, isDestroyed: isDead });
+
+  /**
+   * Every window's rect and current health. AI and targeting ask several times per tick, so the
+   * same objects are refreshed in place: read them now, never keep them for a later frame.
+   */
+  public getAllPanels(): readonly PanelInfo[] {
+      for (const panel of this.panels) {
+          panel.health = GameStream.get(PANEL_KEYS[panel.id].health);
+          panel.isDestroyed = GameStream.get(PANEL_KEYS[panel.id].dead) === 1;
       }
-      return results;
+      return this.panels;
   }
 
   public getPanelAt(x: number, y: number): PanelId | null {

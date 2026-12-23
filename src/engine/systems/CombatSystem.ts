@@ -1,3 +1,4 @@
+import { PANEL_KEYS } from '@/engine/state/panelKeys';
 import {
   IGameSystem,
   IEntityRegistry,
@@ -28,9 +29,8 @@ import { getFXCode, getSoundCode, FXCode, SoundCode } from '@/engine/signals/Fas
 import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { PALETTE } from '@/engine/config/Palette';
-import { GameStream, StreamKey } from '@/engine/state/GameStream';
+import { GameStream } from '@/engine/state/GameStream';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
-import { getActiveScenarioModifiers } from '@/engine/config/Scenarios';
 import { HealthSystem } from './HealthSystem';
 
 const ENEMY_TYPE_SET = new Set<string>(Object.values(EnemyTypes));
@@ -350,8 +350,7 @@ export class CombatSystem implements IGameSystem {
   }
 
   private triggerAegisEmpShatter(originX: number, originY: number): void {
-    const empRadius =
-      AEGIS_EMP_BASE_RADIUS * getActiveScenarioModifiers().empRadiusMult;
+    const empRadius = AEGIS_EMP_BASE_RADIUS;
     const empRadiusSq = empRadius * empRadius;
 
     // Snapshot enemies before applying damage to avoid mutating active set mid-loop
@@ -439,7 +438,7 @@ export class CombatSystem implements IGameSystem {
     const purged = new Set<PanelId>();
 
     if (hijackedPanelId) {
-      const key = `PANEL_HIJACKED_${hijackedPanelId.toUpperCase()}` as StreamKey;
+      const key = PANEL_KEYS[hijackedPanelId].hijacked;
       GameStream.set(key, 0);
       this.events.emit(GameEvents.PANEL_PURGED, { id: hijackedPanelId });
       purged.add(hijackedPanelId);
@@ -447,7 +446,7 @@ export class CombatSystem implements IGameSystem {
 
     for (const panelId of Object.values(PanelId)) {
       if (purged.has(panelId)) continue;
-      const key = `PANEL_HIJACKED_${panelId.toUpperCase()}` as StreamKey;
+      const key = PANEL_KEYS[panelId].hijacked;
       if (GameStream.get(key) === entityId) {
         GameStream.set(key, 0);
         this.events.emit(GameEvents.PANEL_PURGED, { id: panelId });

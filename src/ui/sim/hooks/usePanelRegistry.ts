@@ -34,7 +34,7 @@ export const usePanelRegistry = (id: PanelId) => {
                 // Force a refresh immediately
                 panelSys.refreshSingle(id);
             }
-        } catch (e) {
+        } catch {
             // Engine not ready, wait for next attempt
         }
     };
@@ -51,17 +51,7 @@ export const usePanelRegistry = (id: PanelId) => {
         }
     }, 100);
 
-    // 3. Resize Observer
-    const observer = new ResizeObserver(() => {
-        try {
-            // Try getting system fresh in case of HMR/Reload
-            if (!panelSys) panelSys = ServiceLocator.getSystem<IPanelSystem>('PanelRegistrySystem');
-            if (panelSys) panelSys.refreshSingle(id);
-        } catch {}
-    });
-    observer.observe(el);
-
-    // Moving or rescaling doesn't fire ResizeObserver
+    // The engine watches size changes itself, but moving or rescaling doesn't fire ResizeObserver
     const remeasure = () => panelSys?.refreshSingle(id);
     window.addEventListener(LAYOUT_EVENT, remeasure);
     // A rebooted OS builds a new engine: register with it too
@@ -83,7 +73,6 @@ export const usePanelRegistry = (id: PanelId) => {
       window.removeEventListener(ENGINE_READY_EVENT, rebind);
       unsubRun();
       clearInterval(retryInterval);
-      observer.disconnect();
       unregisterPanel(id);
       try {
           if (panelSys) panelSys.unregister(id);

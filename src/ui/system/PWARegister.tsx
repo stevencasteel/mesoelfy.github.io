@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { assetUrl } from '@/engine/config/assetUrl';
 
 /**
  * Registers the Service Worker and handles lifecycle updates.
@@ -32,7 +33,7 @@ export const PWARegister = () => {
 
     // 1. Register
     navigator.serviceWorker
-      .register('/sw.js')
+      .register(assetUrl('/sw.js'))
       .then((reg) => {
         // 2. Force an update check immediately on load
         reg.update().catch(() => {});

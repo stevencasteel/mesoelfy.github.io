@@ -39,7 +39,7 @@ export const ContactModal = () => {
               setStatus('ERROR');
               audio.playSound('ui_error');
           }
-      } catch (err) {
+      } catch {
           setStatus('ERROR');
           audio.playSound('ui_error');
       }

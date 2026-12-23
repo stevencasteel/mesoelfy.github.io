@@ -12,7 +12,7 @@ import {
 import { ConfigService } from '@/engine/services/ConfigService';
 
 class ServiceLocatorImpl implements IServiceLocator {
-  private services = new Map<string, any>();
+  private services = new Map<string, unknown>();
 
   public register<T>(id: string, instance: T): void {
     if (this.services.has(id)) {

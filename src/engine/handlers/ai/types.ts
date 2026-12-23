@@ -1,3 +1,4 @@
+import type { PanelInfo } from '@/engine/interfaces';
 import { Entity } from '@/engine/ecs/Entity';
 import { ConfigService } from '@/engine/services/ConfigService';
 import { WorldRect } from '@/engine/math/ViewportHelper';
@@ -6,11 +7,6 @@ import { PanelId } from '@/engine/config/PanelConfig';
 import { DamageOptions } from '@/engine/interfaces';
 import { EnemyType, ArchetypeID } from '@/engine/config/Identifiers';
 import { GameEvents, GameEventPayloads } from '@/engine/signals/GameEvents';
-
-export interface PanelRectInfo extends WorldRect {
-  health?: number;
-  isDestroyed?: boolean;
-}
 
 /** Distance hostile chasers hold from the ship while the mercy window is open. */
 export const THREAT_STANDOFF_RADIUS = 4.8;
@@ -40,7 +36,7 @@ export interface AIContext {
   damagePanel: (id: PanelId, amount: number, options?: DamageOptions) => void;
   
   getPanelRect: (id: PanelId) => WorldRect | undefined;
-  getAllPanelRects: () => PanelRectInfo[];
+  getAllPanelRects: () => readonly PanelInfo[];
   getPanelStress: (id: PanelId) => number;
   getUpgradeLevel: (key: string) => number;
   getEntity: (id: number) => Entity | undefined;

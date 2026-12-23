@@ -14,7 +14,7 @@ export class GameEventService implements IGameEventService {
 
     return () => {
       if (!this.listeners[event]) return;
-      this.listeners[event] = (this.listeners[event] as Handler<T>[]).filter(h => h !== handler) as any;
+      this.listeners[event] = (this.listeners[event] as Handler<T>[]).filter(h => h !== handler) as typeof this.listeners[T];
     };
   }
 

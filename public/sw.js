@@ -1,14 +1,18 @@
-const CACHE_NAME = 'mesoelfy-os-cache-v5';
+const CACHE_PREFIX = 'mesoelfy-os-cache-';
+const CACHE_NAME = `${CACHE_PREFIX}v6`;
+
+// Where the site lives: '/' on its own domain, '/<repo>/' on a GitHub project page
+const ROOT = new URL(self.registration.scope).pathname;
 
 // Critical assets only. (Large audio files removed to prevent atomic install failures)
 const PRECACHE_URLS = [
-  '/',
-  '/favicon.ico',
-  '/manifest.json',
-  '/assets/images/social-card.jpg'
+  ROOT,
+  `${ROOT}favicon.ico`,
+  `${ROOT}manifest.json`,
+  `${ROOT}assets/images/social-card.jpg`
 ];
 
-const SKIP_CACHE_PREFIXES = ['/assets/audio/', '/assets/art/specs/'];
+const SKIP_CACHE_PREFIXES = [`${ROOT}assets/audio/`, `${ROOT}assets/art/specs/`];
 
 const shouldCacheResponse = (response) =>
   Boolean(response && response.status === 200 && response.type === 'basic');
@@ -27,7 +31,8 @@ self.addEventListener('activate', (event) => {
       caches.keys().then((cacheNames) =>
         Promise.all(
           cacheNames.map((cacheName) => {
-            if (cacheName !== CACHE_NAME) {
+            // Other projects can share this origin: only ever touch our own caches
+            if (cacheName.startsWith(CACHE_PREFIX) && cacheName !== CACHE_NAME) {
               console.log('// SW: PURGING OLD CACHE', cacheName);
               return caches.delete(cacheName);
             }
@@ -65,7 +70,7 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => {
           // FIX: explicit fallback to root if specific offline route is missed
-          return caches.match(event.request).then((res) => res || caches.match('/'));
+          return caches.match(event.request).then((res) => res || caches.match(ROOT));
         })
     );
     return;

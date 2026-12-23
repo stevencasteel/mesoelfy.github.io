@@ -1,9 +1,10 @@
+import { PANEL_KEYS } from '@/engine/state/panelKeys';
 import { IInteractionSystem, IParticleSystem, IVitalsRead, IPlayerMutator, IPanelSystem, IInputService, IGameEventService, IEntityRegistry, IPhysicsSystem, IAudioService } from '@/engine/interfaces';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { GAMEPLAY_CONFIG } from '@/engine/config/GameplayConfig';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { PALETTE } from '@/engine/config/Palette';
-import { GameStream, StreamKey } from '@/engine/state/GameStream';
+import { GameStream } from '@/engine/state/GameStream';
 import { WorldRect, ViewportHelper } from '@/engine/math/ViewportHelper';
 import { runModifiers } from '@/engine/run/runModifiers';
 
@@ -93,7 +94,7 @@ export class InteractionSystem implements IInteractionSystem {
         const panelId = this.panelSystem.getPanelAt(cursor.x, cursor.y);
         
         if (panelId) {
-            const isHijacked = GameStream.get(`PANEL_HIJACKED_${panelId.toUpperCase()}` as StreamKey) > 0;
+            const isHijacked = GameStream.get(PANEL_KEYS[panelId].hijacked) > 0;
             const panelState = this.panelSystem.getPanelState(panelId);
             if (panelState && !isHijacked) {
                 if (panelState.isDestroyed || panelState.health < 100) {

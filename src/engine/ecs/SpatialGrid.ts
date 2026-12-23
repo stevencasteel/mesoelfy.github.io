@@ -14,8 +14,8 @@ export class SpatialGrid {
   }
 
   public clear() {
+    // insert() always writes an entity's own link, so resetting the heads is enough
     this.cellHead.fill(-1);
-    this.entityNext.fill(-1); // <-- CRITICAL FIX
   }
 
   private getHash(x: number, y: number): number {

@@ -22,7 +22,7 @@ export class EntityRegistry implements IEntityRegistry {
   }
 
   public createEntity(): Entity {
-    let idNum = this.freeIds.length > 0 ? this.freeIds.pop()! : ++this.nextId;
+    const idNum = this.freeIds.length > 0 ? this.freeIds.pop()! : ++this.nextId;
     const newId = createEntityID(idNum);
     const entity = this.entityPool.acquire();
     entity.reset(newId);

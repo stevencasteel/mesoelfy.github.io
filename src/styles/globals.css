@@ -425,7 +425,7 @@ kbd { padding: 1px 6px; border: 1px solid rgba(255, 255, 255, 0.35); border-radi
 .hud[data-on='0'] { transform: translateY(-100%); }
 .hud-logo {
   display: block; width: 131px; height: 30px; background: var(--os);
-  mask: url('/assets/ui/logo_combination.svg') center / contain no-repeat;
+  mask: url('../../public/assets/ui/logo_combination.svg') center / contain no-repeat;
 }
 .hud-side { display: flex; align-items: center; gap: 18px; min-width: 0; }
 .hud > .hud-stat { width: 100%; max-width: 460px; justify-self: center; }

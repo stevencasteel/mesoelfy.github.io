@@ -7,8 +7,9 @@ import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { useGameStore } from '@/engine/state/game/useGameStore';
 import { runModifiers } from '@/engine/run/runModifiers';
 import { rollDraft, UPGRADE_IDS, UPGRADES } from '@/engine/run/upgrades';
-import { SECTOR_SCENARIOS } from '@/engine/config/Scenarios';
+import { MAX_ACTIVE_ENEMIES, SECTOR_SCENARIOS } from '@/engine/config/Scenarios';
 import { PanelId } from '@/engine/config/PanelConfig';
+import { Tag } from '@/engine/ecs/types';
 import type { PanelRegistrySystem } from '@/engine/systems/PanelRegistrySystem';
 import type { WaveSystem } from '@/engine/systems/WaveSystem';
 
@@ -179,5 +180,72 @@ describe('boss', () => {
       else warned = 0;
     }
     expect(fired).toBeGreaterThan(0);
+  });
+});
+
+describe('pacing', () => {
+  const spawnX = () => h.hostiles().map((e) => e.x).sort((a, b) => a - b);
+
+  it('brings the next group forward once the arena is empty', () => {
+    h.start();
+    restoreArt();
+    stepUntil(() => waves().getCurrentScenarioInfo().state === 'active', 20);
+    let empty = 0;
+    let longest = 0;
+    stepUntil(() => {
+      h.killAll();
+      empty = h.hostiles().length === 0 && waves().getPendingSpawnCount() === 0 ? empty + TICK : 0;
+      longest = Math.max(longest, empty);
+      return waves().getCurrentScenarioInfo().state !== 'active';
+    }, 60);
+    expect(longest).toBeLessThan(1);
+  });
+
+  it('opens with an even line across the top, not a random scatter', () => {
+    h.start();
+    restoreArt();
+    h.moveMouse(0.5, 0.95);
+    const first = SECTOR_SCENARIOS[0].events[0];
+    const xs = new Set<number>();
+    stepUntil(() => {
+      for (const ring of TelegraphBuffer.rings) xs.add(ring.x);
+      return h.hostiles().length === first.count;
+    }, 20);
+    const line = [...xs].sort((a, b) => a - b);
+    const gaps = line.slice(1).map((x, i) => x - line[i]);
+    expect(line).toHaveLength(first.count);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.01);
+    expect(spawnX()).toHaveLength(first.count);
+  });
+
+  it('never lets waves pile up past the crowd limit', () => {
+    h.start();
+    h.qa.jumpScenario('MELTDOWN', true);
+    let peak = 0;
+    for (let i = 0; i < 40 / TICK; i++) {
+      h.qa.stepSim(TICK);
+      peak = Math.max(peak, h.hostiles().filter((e) => e.variant !== 'mitosis_shard').length);
+    }
+    expect(peak).toBeGreaterThan(6);
+    expect(peak).toBeLessThanOrEqual(MAX_ACTIVE_ENEMIES);
+  });
+
+  it('keeps boss rings and the laser from landing together', () => {
+    h.start();
+    h.qa.jumpScenario('BOSS_OVERLORD', true);
+    h.qa.setBossPhase(2);
+    const orbs = () => [...h.engine.registry.getByTag(Tag.PROJECTILE)].filter((p) => p.active && p.hasTag(Tag.ENEMY)).length;
+    let rings = 0;
+    let before = orbs();
+    for (let i = 0; i < 20 / TICK; i++) {
+      h.qa.stepSim(TICK);
+      const now = orbs();
+      if (now - before >= 12) {
+        rings++;
+        expect(TelegraphBuffer.beams.some((b) => b.phase !== 'locking')).toBe(false);
+      }
+      before = now;
+    }
+    expect(rings).toBeGreaterThan(3);
   });
 });

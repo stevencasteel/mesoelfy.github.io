@@ -6,6 +6,7 @@ import { MatrixRain } from '@/ui/sim/vfx/MatrixRain';
 import { Suspense, useState } from 'react';
 import { clsx } from 'clsx';
 import { useStore } from '@/engine/state/global/useStore';
+import { useLayerDpr } from '@/ui/sim/renderScale';
 import { useDocumentHidden } from '@/ui/sim/hooks/useDocumentHidden';
 
 interface SceneCanvasProps {
@@ -16,7 +17,7 @@ interface SceneCanvasProps {
 export const SceneCanvas = ({ children, className }: SceneCanvasProps) => {
   const [ready, setReady] = useState(false);
   const isSimulationPaused = useStore((s) => s.isSimulationPaused);
-  const graphicsMode = useStore((s) => s.graphicsMode);
+  const dpr = useLayerDpr('backdrop');
   const isHidden = useDocumentHidden();
 
   return (
@@ -28,8 +29,9 @@ export const SceneCanvas = ({ children, className }: SceneCanvasProps) => {
       <Canvas 
         frameloop={isSimulationPaused || isHidden ? 'never' : 'always'}
         camera={{ position: [0, 2, 10], fov: 45 }}
-        gl={{ antialias: true, alpha: false }} 
-        dpr={graphicsMode === 'POTATO' ? 1 : [1, 1.5]}
+        // Both layers here smooth their own lines in the shader, so multisampling would buy nothing
+        gl={{ antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' }}
+        dpr={dpr}
         // Canvas Element: Force black bg, start invisible to prevent white flash
         style={{ background: '#000000', opacity: ready ? 1 : 0, transition: 'opacity 0.2s ease-in' }}
         onCreated={({ gl }) => {

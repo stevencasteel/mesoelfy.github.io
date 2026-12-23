@@ -1,11 +1,12 @@
+import type { LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useAudio } from '@/ui/hooks/useAudio';
 import { getPan } from '@/engine/audio/AudioUtils';
 
 interface ToggleButtonProps {
   label?: string;
-  icon: any;
-  iconOff?: any;
+  icon: LucideIcon;
+  iconOff?: LucideIcon;
   active: boolean;
   onClick: () => void;
   variant?: 'icon' | 'panel'; 

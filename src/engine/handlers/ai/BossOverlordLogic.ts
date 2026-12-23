@@ -73,6 +73,8 @@ const SPIRAL_SPEED = 4.6;
 const SPIRAL_TURN = 0.23;
 const ADD_INTERVAL: Record<1 | 2 | 3, number> = { 1: 7, 2: 8, 3: 9 };
 const ADD_CAP = 9;
+/** Escorts stay away this long after a phase change, so the new pattern gets a clean read. */
+const ADD_PHASE_GRACE = 4;
 
 const BEAM_POOL: BeamTelegraph[] = Array.from({ length: 2 }, () => ({
   x1: 0, y1: 0, x2: 0, y2: 0, width: 0, color: '#FFFFFF', opacity: 0, phase: 'locking' as const,
@@ -125,7 +127,7 @@ const drawBeam = (slot: number, t: TransformData, angle: number, rim: number, ph
   b.x2 = ends.x2;
   b.y2 = ends.y2;
   b.phase = phase;
-  b.width = phase === 'firing' ? BEAM_HALF_WIDTH * 2 : BEAM_HALF_WIDTH * 2;
+  b.width = BEAM_HALF_WIDTH * 2;
   b.color = phase === 'firing' ? '#FF5A1F' : '#FFFFFF';
   b.opacity = phase === 'firing' ? 1 : progress;
   TelegraphBuffer.pushBeam(b);
@@ -143,6 +145,10 @@ const hurtAlongBeam = (t: TransformData, angle: number, rim: number, ctx: AICont
     }
   }
 };
+
+/** From the moment the line freezes until it has fired, the laser has the floor to itself. */
+const laserHasFloor = (ts: Record<string, number>, phase: 1 | 2 | 3) =>
+  phase > 1 && (ts.laserT ?? 0) > LASER_INTERVAL[phase] - LOCKED_SECONDS - FIRING_SECONDS;
 
 /** Laser cycle: idle -> locking (tracks the ship) -> locked (frozen) -> firing -> idle. */
 const tickLaser = (t: TransformData, ts: Record<string, number>, phase: 1 | 2 | 3, rim: number, ctx: AIContext) => {
@@ -241,6 +247,7 @@ export const BossOverlordLogic: EnemyLogic = {
       state.timers[AITimerID.PULSE] = PHASE_BREAK_SECONDS;
       ctx.emitEvent(GameEvents.BOSS_PHASE_CHANGED, { phase, label: BOSS_PHASE_LABELS[phase], x: transform.x, y: transform.y });
       if (isBreak) {
+        state.timers[AITimerID.BOSS_ADD] = Math.max(state.timers[AITimerID.BOSS_ADD] ?? 0, ADD_PHASE_GRACE);
         health.invincibilityTime = PHASE_BREAK_SECONDS * 0.7;
         ts.invulnFloorHp = Math.max(1, Math.ceil(health.current));
         clearOrbs();
@@ -269,7 +276,9 @@ export const BossOverlordLogic: EnemyLogic = {
 
     // Rings
     const ringLeft = (state.timers[AITimerID.BOSS_ATTACK] ?? 1) - ctx.delta;
-    if (ringLeft <= 0) {
+    if (ringLeft <= 0 && laserHasFloor(ts, phase)) {
+      state.timers[AITimerID.BOSS_ATTACK] = 0; // held: goes out the moment the beam is spent
+    } else if (ringLeft <= 0) {
       ts.ringOffset = (ts.ringOffset ?? 0) + Math.PI / RING_COUNT + 0.17;
       fireRing(entity, transform, ctx, rim, ts.ringOffset, RING_SPEED[phase]);
       state.timers[AITimerID.BOSS_ATTACK] = RING_INTERVAL[phase];

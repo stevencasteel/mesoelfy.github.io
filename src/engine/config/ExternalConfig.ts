@@ -1,3 +1,4 @@
+import { assetUrl } from '@/engine/config/assetUrl';
 export const EXTERNAL_CONFIG = {
   API: {
     FORMSPREE: "https://formspree.io/f/xkgdbkpz"
@@ -5,7 +6,7 @@ export const EXTERNAL_CONFIG = {
   ASSETS: {
     // AUDIO section cleared. Music handled by MusicManifest.
     ICONS: {
-      FAVICON: '/favicon.ico'
+      FAVICON: assetUrl('/favicon.ico')
     }
   }
 } as const;

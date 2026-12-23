@@ -5,16 +5,10 @@ import { RenderBuffer } from '@/engine/graphics/RenderBuffer';
 import { RenderOffset, RENDER_STRIDE } from '@/engine/graphics/RenderSchema';
 
 interface InstancedActorProps {
-  tag: string;
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
   maxCount: number;
   renderKey?: string; 
-  interactive?: boolean; 
-  updateEntity?: any; 
-  filter?: any;
-  baseColor?: string;
-  z?: number;
   renderOrder?: number;
   /** Optional dark ground-layer outline drawn behind the bodies (shares the instance matrices). */
   outlineMaterial?: THREE.Material;

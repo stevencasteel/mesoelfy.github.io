@@ -1,3 +1,4 @@
+import { PANEL_KEYS } from '@/engine/state/panelKeys';
 import { StateCreator } from 'zustand';
 import { GameState } from '../useGameStore';
 import { UpgradeOption } from '@/engine/types/game.types';
@@ -5,7 +6,7 @@ import { GameEventBus } from '@/engine/signals/GameEventBus';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { PanelId } from '@/engine/config/PanelConfig';
 import { DamageOptions } from '@/engine/interfaces';
-import { GameStream, StreamKey } from '@/engine/state/GameStream';
+import { GameStream } from '@/engine/state/GameStream';
 
 const MAX_PANEL_HEALTH = 100;
 
@@ -37,8 +38,6 @@ export interface UISlice {
   resetUIState: () => void;
 }
 
-const getStreamKey = (id: PanelId): StreamKey => `PANEL_HEALTH_${id.toUpperCase()}` as StreamKey;
-const getDeadKey = (id: PanelId): StreamKey => `PANEL_DEAD_${id.toUpperCase()}` as StreamKey;
 
 const calculateIntegrity = (panels: Record<string, { health: number; isDestroyed: boolean }>) => {
     let current = 0;
@@ -71,8 +70,8 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
           const isDead = existing ? existing.isDestroyed : false;
           const hp = existing ? existing.health : MAX_PANEL_HEALTH;
           
-          GameStream.set(getStreamKey(id), hp);
-          GameStream.set(getDeadKey(id), isDead ? 1 : 0);
+          GameStream.set(PANEL_KEYS[id].health, hp);
+          GameStream.set(PANEL_KEYS[id].dead, isDead ? 1 : 0);
 
           const panels: Record<string, PanelStateRecord> = { 
               ...state.panels, 
@@ -102,13 +101,13 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
       let newDestroyed: boolean = panel.isDestroyed;
 
       newHealth = Math.min(MAX_PANEL_HEALTH, newHealth + amount);
-      GameStream.set(getStreamKey(id), newHealth);
+      GameStream.set(PANEL_KEYS[id].health, newHealth);
 
       if (wasDestroyed && newHealth >= MAX_PANEL_HEALTH) {
           newDestroyed = false;
           newHealth = MAX_PANEL_HEALTH * 0.3; 
-          GameStream.set(getStreamKey(id), newHealth); 
-          GameStream.set(getDeadKey(id), 0);
+          GameStream.set(PANEL_KEYS[id].health, newHealth); 
+          GameStream.set(PANEL_KEYS[id].dead, 0);
           GameEventBus.emit(GameEvents.PANEL_RESTORED, { id, x: sourceX });
           GameEventBus.emit(GameEvents.LOG_DEBUG, { msg: `SECTOR RESTORED: ${id}`, source: 'UISlice' });
       } else if (!wasDestroyed) {
@@ -136,12 +135,12 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
       let newHealth = Math.max(0, panel.health - amount);
       let newDestroyed: boolean = panel.isDestroyed;
 
-      GameStream.set(getStreamKey(id), newHealth);
+      GameStream.set(PANEL_KEYS[id].health, newHealth);
 
       if (newHealth <= 0) {
           newDestroyed = true;
           newHealth = 0;
-          GameStream.set(getDeadKey(id), 1);
+          GameStream.set(PANEL_KEYS[id].dead, 1);
           // `silent` only suppresses per-tick PANEL_DAMAGED spam (e.g. leech drains); a panel
           // going offline is always announced exactly once.
           GameEventBus.emit(GameEvents.PANEL_DESTROYED, { id });
@@ -166,7 +165,7 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
       if (!panel || !panel.isDestroyed) return;
 
       const newHealth = Math.max(0, panel.health - amount);
-      GameStream.set(getStreamKey(id), newHealth);
+      GameStream.set(PANEL_KEYS[id].health, newHealth);
 
       if (newHealth !== panel.health) {
           set(s => ({
@@ -186,13 +185,13 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
           if (p.isDestroyed) {
               const startHealth = MAX_PANEL_HEALTH * 0.3;
               nextPanels[key] = { ...p, isDestroyed: false, health: startHealth };
-              GameStream.set(getStreamKey(pid), startHealth);
-              GameStream.set(getDeadKey(pid), 0);
+              GameStream.set(PANEL_KEYS[pid].health, startHealth);
+              GameStream.set(PANEL_KEYS[pid].dead, 0);
               GameEventBus.emit(GameEvents.PANEL_RESTORED, { id: pid });
               restoredCount++;
           } else if (p.health < MAX_PANEL_HEALTH) {
               nextPanels[key] = { ...p, health: MAX_PANEL_HEALTH };
-              GameStream.set(getStreamKey(pid), MAX_PANEL_HEALTH);
+              GameStream.set(PANEL_KEYS[pid].health, MAX_PANEL_HEALTH);
           }
       }
 
@@ -208,8 +207,8 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
       for (const [key, p] of Object.entries(get().panels)) {
           const pid = key as PanelId;
           nextPanels[key] = { ...p, health: MAX_PANEL_HEALTH, isDestroyed: false };
-          GameStream.set(getStreamKey(pid), MAX_PANEL_HEALTH);
-          GameStream.set(getDeadKey(pid), 0);
+          GameStream.set(PANEL_KEYS[pid].health, MAX_PANEL_HEALTH);
+          GameStream.set(PANEL_KEYS[pid].dead, 0);
       }
       set(s => {
           updateIntegrity(s as GameState, nextPanels);
@@ -224,8 +223,8 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
           const pid = key as PanelId;
           const p = nextPanels[key];
           nextPanels[key] = { ...p, health: 0, isDestroyed: true };
-          GameStream.set(getStreamKey(pid), 0);
-          GameStream.set(getDeadKey(pid), 1);
+          GameStream.set(PANEL_KEYS[pid].health, 0);
+          GameStream.set(PANEL_KEYS[pid].dead, 1);
           GameEventBus.emit(GameEvents.PANEL_DESTROYED, { id: pid });
       }
       set(s => {
@@ -238,8 +237,8 @@ export const createUISlice: StateCreator<GameState, [], [], UISlice> = (set, get
       const { panels } = get();
       const resetPanels = Object.fromEntries(
           Object.entries(panels).map(([k, v]) => {
-              GameStream.set(getStreamKey(k as PanelId), MAX_PANEL_HEALTH);
-              GameStream.set(getDeadKey(k as PanelId), 0);
+              GameStream.set(PANEL_KEYS[k as PanelId].health, MAX_PANEL_HEALTH);
+              GameStream.set(PANEL_KEYS[k as PanelId].dead, 0);
               return [k, { ...v, health: MAX_PANEL_HEALTH, isDestroyed: false }];
           })
       );

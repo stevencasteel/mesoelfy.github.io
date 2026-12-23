@@ -3,13 +3,10 @@ import { GeometryKey, MaterialKey } from '@/engine/config/AssetKeys';
 export type AssetKey = GeometryKey | MaterialKey | string;
 
 class AssetServiceController {
-  private cache = new Map<string, any>();
-  private generators = new Map<string, () => any>();
+  private cache = new Map<string, unknown>();
+  private generators = new Map<string, () => unknown>();
 
-  // Init is now a no-op, kept for API compatibility if needed
-  public init() {}
-
-  public registerGenerator(key: AssetKey, generator: () => any) {
+  public registerGenerator(key: AssetKey, generator: () => unknown) {
     this.generators.set(key, generator);
   }
 

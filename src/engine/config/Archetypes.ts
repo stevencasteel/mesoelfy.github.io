@@ -18,13 +18,21 @@ const parseHex = (hex: string) => {
     };
 };
 
+/** Initial field values handed to a component's reset(). */
+type ComponentSeed = Record<string, unknown>;
+
+export interface ComponentBlueprint {
+  type: ComponentType;
+  data?: ComponentSeed;
+}
+
 const RenderComps = (
     geo: string,
     mat: string,
     colorHex: string,
-    effectData: any = {},
+    effectData: ComponentSeed = {},
     baseScale?: [number, number, number]
-) => [
+): ComponentBlueprint[] => [
     { type: ComponentType.RenderModel, data: { geometryId: geo, materialId: mat, ...parseHex(colorHex) } },
     {
         type: ComponentType.RenderTransform,
@@ -43,7 +51,7 @@ export interface EntityBlueprint {
   tags: Tag[];
   aiLogic?: string;
   assets?: { geometry: string; material: string; };
-  components: { type: ComponentType; data?: any }[];
+  components: ComponentBlueprint[];
 }
 
 const BLUEPRINTS: Record<string, EntityBlueprint> = {
@@ -77,7 +85,7 @@ Object.values(ENEMIES).forEach(def => {
 
     const spawnDuration = def.params?.spawnDuration ?? 1.5;
 
-    const comps: any[] = [
+    const comps: ComponentBlueprint[] = [
       { type: ComponentType.Identity, data: { variant: def.id } },
       { type: ComponentType.Transform, data: { scale: 1.0 } },
       { type: ComponentType.Health, data: { max: def.health } },
@@ -92,8 +100,8 @@ Object.values(ENEMIES).forEach(def => {
     if (def.ai === 'daemon') {
         comps.push({ type: ComponentType.Orbital, data: { radius: 4.0, speed: 1.5, angle: 0 } });
         comps.push({ type: ComponentType.Target, data: { type: 'ENEMY' } });
-        const col = comps.find((c: any) => c.type === ComponentType.Collider);
-        if (col) { col.data.layer = CollisionLayers.PLAYER; col.data.mask = PhysicsConfig.MASKS.PLAYER; }
+        const col = comps.find((c) => c.type === ComponentType.Collider);
+        if (col?.data) { col.data.layer = CollisionLayers.PLAYER; col.data.mask = PhysicsConfig.MASKS.PLAYER; }
     } else {
         const targetType = (def.ai === EnemyTypes.DRILLER || def.ai === EnemyTypes.LEECH) ? 'PANEL' : 'PLAYER';
         comps.push({ type: ComponentType.Target, data: { type: targetType } });
@@ -123,7 +131,7 @@ Object.values(WEAPONS).forEach(def => {
     const radius = def.visual.radius ?? (isEnemy ? PhysicsConfig.HITBOX.HUNTER_BULLET : PhysicsConfig.HITBOX.BULLET);
     const maxHealth = def.id === WeaponIDs.BOSS_ORB_SOLID ? 9999 : def.damage;
 
-    const comps: any[] = [
+    const comps: ComponentBlueprint[] = [
       { type: ComponentType.Transform, data: { scale: 1.0 } },
       { type: ComponentType.Motion, data: { friction: 0 } },
       { type: ComponentType.Lifetime, data: { remaining: def.life, total: def.life } },

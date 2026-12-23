@@ -1,4 +1,4 @@
-import { IGameSystem, IPanelSystem, IEntityRegistry, IPhysicsSystem } from '@/engine/interfaces';
+import { IGameSystem, IPanelSystem, IEntityRegistry, IPhysicsSystem, PanelInfo } from '@/engine/interfaces';
 import { TransformData } from '@/engine/ecs/components/TransformData';
 import { TargetData } from '@/engine/ecs/components/TargetData';
 import { IdentityData } from '@/engine/ecs/components/IdentityData';
@@ -119,7 +119,7 @@ export class TargetingSystem implements IGameSystem {
 
   private findNearestPanel(x: number, y: number) {
       const panels = this.panelSystem.getAllPanels();
-      let nearest: any = null;
+      let nearest: PanelInfo | null = null;
       let minDist = Infinity;
 
       for (const p of panels) {

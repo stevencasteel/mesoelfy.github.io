@@ -1,3 +1,4 @@
+import type { DamageOptions } from '@/engine/interfaces';
 import { PanelId } from '@/engine/config/PanelConfig';
 
 export interface RegisteredPanel {
@@ -69,7 +70,7 @@ export interface GameState {
   unregisterPanel: (id: PanelId) => void;
   setInteractionTarget: (id: PanelId | null) => void;
   healPanel: (id: PanelId, amount: number, sourceX?: number) => void;
-  damagePanel: (id: PanelId, amount: number, options?: any) => void;
+  damagePanel: (id: PanelId, amount: number, options?: DamageOptions) => void;
   decayPanel: (id: PanelId, amount: number) => void;
   restoreAllPanels: () => number;
   destroyAllPanels: () => void;

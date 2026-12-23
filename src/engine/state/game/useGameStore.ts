@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { changedOnlyStorage } from '@/engine/state/changedOnlyStorage';
 import { STORAGE_KEYS } from '@/engine/config/StorageConfig';
 
 import { createCombatSlice, CombatSlice } from './slices/createCombatSlice';
@@ -35,7 +36,8 @@ export const useGameStore = create<GameState>()(
       },
     }),
     {
-      name: STORAGE_KEYS.GAME_STATE, 
+      name: STORAGE_KEYS.GAME_STATE,
+      storage: changedOnlyStorage(),
       partialize: (state) => ({ highScore: state.highScore }), 
     }
   )

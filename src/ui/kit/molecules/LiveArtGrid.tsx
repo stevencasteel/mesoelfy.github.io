@@ -3,6 +3,7 @@ import { useStore } from '@/engine/state/global/useStore';
 import { useRunStore } from '@/engine/run/useRunStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { getPan } from '@/engine/audio/AudioUtils';
+import { assetUrl } from '@/engine/config/assetUrl';
 import galleryRaw from '@/engine/config/static/gallery.json';
 
 interface ArtItem {
@@ -31,10 +32,8 @@ const ArtCell = memo(({ item, onOpen }: { item: ArtItem; onOpen: (id: string, e:
   const [under, setUnder] = useState(item);
   return (
     <button type="button" className="art" aria-label={item.title} onClick={(e) => onOpen(item.uniqueId, e)} onMouseEnter={(e) => AudioSystem.playHover(getPan(e))}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {under !== item && <img src={under.thumb} alt="" />}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img key={item.uniqueId} className={under !== item ? 'in' : undefined} src={item.thumb} alt="" onAnimationEnd={() => setUnder(item)} />
+      {under !== item && <img src={assetUrl(under.thumb)} alt="" />}
+      <img key={item.uniqueId} className={under !== item ? 'in' : undefined} src={assetUrl(item.thumb)} alt="" onAnimationEnd={() => setUnder(item)} />
       <span>{item.id}</span>
     </button>
   );

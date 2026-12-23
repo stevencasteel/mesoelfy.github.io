@@ -11,14 +11,12 @@ class ComponentRegistryController {
     this.classes.set(type, cls);
   }
 
-  public create(type: ComponentType, data: any = {}): Component {
+  public create(type: ComponentType, data: object = {}): Component {
     const Cls = this.classes.get(type);
     if (!Cls) throw new Error(`ERR_UNKNOWN_COMP: ${type}`);
 
     const component = ComponentPoolManager.acquire(type) || new Cls();
-    if ('reset' in component && typeof (component as any).reset === 'function') {
-        (component as any).reset(data);
-    }
+    component.reset?.(data);
     return component;
   }
 }

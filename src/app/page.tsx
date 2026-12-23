@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { clsx } from 'clsx';
 import { useStore } from '@/engine/state/global/useStore';
@@ -76,6 +76,11 @@ const useDeskFit = () => {
   return fit;
 };
 
+// Browser facts that never change after load (false while prerendering)
+const subscribeNever = () => () => {};
+const readDebugAllowed = () =>
+  process.env.NODE_ENV === 'development' || new URLSearchParams(window.location.search).get('debug') === '1';
+
 export default function Home() {
   const bootState = useStore((s) => s.bootState);
   const setBootState = useStore((s) => s.setBootState);
@@ -99,15 +104,12 @@ export default function Home() {
   const [showGate, setShowGate] = useState(false);
   const [gateVariant, setGateVariant] = useState<GateVariant>('MOBILE');
   const [gateOverridden, setGateOverridden] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [debugAllowed, setDebugAllowed] = useState(false);
+  const mounted = useSyncExternalStore(subscribeNever, () => true, () => false);
+  const debugAllowed = useSyncExternalStore(subscribeNever, readDebugAllowed, () => false);
   const [paused, setPaused] = useState(false);
   const [bootLeaving, setBootLeaving] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-    const hasDebugParam = new URLSearchParams(window.location.search).get('debug') === '1';
-    setDebugAllowed(process.env.NODE_ENV === 'development' || hasDebugParam);
     AudioSystem.init();
   }, []);
 
@@ -140,10 +142,7 @@ export default function Home() {
 
   // Escape / P pauses a live run; so does switching tabs
   useEffect(() => {
-    if (phase !== 'playing') {
-      setPaused(false);
-      return;
-    }
+    if (phase !== 'playing') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || useStore.getState().activeModal !== 'none') return;
       if (e.code === 'Escape' || e.code === 'KeyP') setPaused((p) => !p);
@@ -154,6 +153,7 @@ export default function Home() {
     return () => {
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onHide);
+      setPaused(false);
     };
   }, [phase]);
 

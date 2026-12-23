@@ -9,7 +9,7 @@ import { FastEventBusImpl } from '@/engine/signals/FastEventBus';
 import { UnifiedEventService } from '@/engine/signals/UnifiedEventService';
 import { registerAllComponents } from '@/engine/ecs/ComponentCatalog';
 import { registerAllBehaviors } from '@/engine/handlers/ai/BehaviorCatalog';
-import { SystemPhase, IAudioService } from '@/engine/interfaces';
+import { IGameSystem, SystemPhase, IAudioService } from '@/engine/interfaces';
 
 // Systems
 import { TimeSystem } from '@/engine/systems/TimeSystem';
@@ -123,7 +123,7 @@ export class EngineFactory {
     engine.injectCoreSystems(panelSystem, gameStateSystem, timeSystem);
     engine.injectFastEventBus(rawFastBus); 
 
-    const register = (sys: any, phase: SystemPhase, name?: string) => {
+    const register = (sys: IGameSystem, phase: SystemPhase, name?: string) => {
         engine.registerSystem(sys, phase);
         if (name) ServiceLocator.registerSystem(name, sys);
     };
@@ -168,7 +168,6 @@ export class EngineFactory {
     register(worldSystem, SystemPhase.RENDER, 'WorldSystem');
     register(audioDirector, SystemPhase.RENDER);
 
-    engine.setup(ServiceLocator);
     spawner.spawnPlayer();
 
     return engine;

@@ -1,3 +1,4 @@
+import { PANEL_KEYS } from '@/engine/state/panelKeys';
 import { IGameSystem, IEntitySpawner, IPanelSystem, IGameEventService, IEntityRegistry } from '@/engine/interfaces';
 import { EnemyTypes, ArchetypeID } from '@/engine/config/Identifiers';
 import { ComponentType } from '@/engine/ecs/ComponentType';
@@ -5,7 +6,7 @@ import { ENEMIES } from '@/engine/config/defs/Enemies';
 import { GameEvents, GameEventPayloads } from '@/engine/signals/GameEvents';
 import { ViewportHelper } from '@/engine/math/ViewportHelper';
 import { AI_STATE } from '@/engine/ai/AIStateTypes';
-import { GameStream, StreamKey } from '@/engine/state/GameStream';
+import { GameStream } from '@/engine/state/GameStream';
 import { TelegraphBuffer, RingTelegraph } from '@/engine/graphics/TelegraphBuffer';
 import { ServiceLocator } from '@/engine/services/ServiceLocator';
 import { Tag } from '@/engine/ecs/types';
@@ -42,6 +43,11 @@ interface QueuedSpawn {
   time: number;
   formation: SpawnFormation;
   telegraphDuration: number;
+  /** Place in the group, so a formation can lay itself out. */
+  slot: number;
+  count: number;
+  /** Flanks alternate which side opens. */
+  mirrored: boolean;
 }
 
 interface PendingSpawn {
@@ -88,12 +94,16 @@ const SPAWN_RING_RADIUS = 0.85;
 /** A rift never opens closer than this to the ship. */
 const RIFT_PLAYER_CLEARANCE = 4.5;
 const PLACEMENT_TRIES = 24;
+/** Planned formation slots may sit this much closer together than free spawns. */
+const SLOT_OVERLAP = 0.8;
 
 const INTRO_SECONDS = 2.2;
 /** Wave 1 holds the first spawn until the player has rebooted the downed window (or gives up). */
 const TUTORIAL_MAX_SECONDS = 8;
 const TUTORIAL_PANEL = PanelId.ART;
 const CLEAR_BEAT_SECONDS = 1.3;
+/** An empty arena never waits longer than this for the next group's warning rings. */
+const LULL_SECONDS = 0.7;
 const VICTORY_BEAT_SECONDS = 2.6;
 /** Safety net: stragglers that never reach the player are swept away this long after the last spawn. */
 const STRAGGLER_SWEEP_SECONDS = 40;
@@ -115,7 +125,7 @@ const ARRIVAL_SHOCK = { x: 0, y: 0, radius: ARRIVAL_RIPPLE_RADIUS, color: '#FFFF
 const spawnColor = (type: ArchetypeID): string => ENEMIES[type as keyof typeof ENEMIES]?.visual.color ?? SPAWN_WARNING_COLOR;
 
 export const listOfflinePanels = (): PanelId[] =>
-  ALL_PANEL_IDS.filter((id) => GameStream.get(`PANEL_DEAD_${id.toUpperCase()}` as StreamKey) > 0);
+  ALL_PANEL_IDS.filter((id) => GameStream.get(PANEL_KEYS[id].dead) > 0);
 
 export class WaveSystem implements IGameSystem {
   private state: DirectorState = 'idle';
@@ -125,7 +135,7 @@ export class WaveSystem implements IGameSystem {
   private stageEventCursor = 0;
   private sinceLastSpawn = 0;
   private activeBossId: number | null = null;
-  private flankToggle = 0;
+  private flankMirrored = false;
   private tutorial = false;
 
   private spawnQueue: QueuedSpawn[] = [];
@@ -171,7 +181,7 @@ export class WaveSystem implements IGameSystem {
     this.stageEventCursor = 0;
     this.sinceLastSpawn = 0;
     this.activeBossId = null;
-    this.flankToggle = 0;
+    this.flankMirrored = false;
     this.tutorial = false;
     this.spawnQueue = [];
     this.pending = [];
@@ -240,7 +250,7 @@ export class WaveSystem implements IGameSystem {
         sx = BOSS_SPAWN_POS.x;
         sy = BOSS_SPAWN_POS.y;
       } else {
-        this.pickPosition('rift');
+        this.pickPosition({ formation: 'rift', slot: 0, count: 1, mirrored: false });
         sx = this.placed.x;
         sy = this.placed.y;
       }
@@ -322,6 +332,7 @@ export class WaveSystem implements IGameSystem {
       }
       case 'active': {
         this.stageTimer += delta;
+        this.skipDeadAir();
         this.queueDueEvents();
         this.processSpawnQueue();
         const stage = this.getStage();
@@ -416,6 +427,14 @@ export class WaveSystem implements IGameSystem {
     }
   }
 
+  /** Clearing a group early brings the next one forward: good play is answered, not made to wait. */
+  private skipDeadAir(): void {
+    const next = this.getStage().events[this.stageEventCursor];
+    if (!next || next.at - this.stageTimer <= LULL_SECONDS) return;
+    if (this.spawnQueue.length > 0 || this.pending.length > 0 || this.countHostiles() > 0) return;
+    this.stageTimer = next.at - LULL_SECONDS;
+  }
+
   private queueDueEvents(): void {
     const events = this.getStage().events;
     while (this.stageEventCursor < events.length && events[this.stageEventCursor].at <= this.stageTimer) {
@@ -425,16 +444,17 @@ export class WaveSystem implements IGameSystem {
   }
 
   private queueEvent(event: ScenarioSpawnEvent): void {
-    const duration = Math.max(
-      MIN_SPAWN_TELEGRAPH_SECONDS,
-      event.telegraphDuration ?? (event.type === EnemyTypes.BOSS_OVERLORD ? BOSS_TELEGRAPH_SECONDS : SPAWN_TELEGRAPH_SECONDS)
-    );
+    const telegraphDuration = event.type === EnemyTypes.BOSS_OVERLORD ? BOSS_TELEGRAPH_SECONDS : SPAWN_TELEGRAPH_SECONDS;
+    if (event.formation === 'flank') this.flankMirrored = !this.flankMirrored;
     for (let i = 0; i < event.count; i++) {
       this.spawnQueue.push({
         type: event.type,
         time: this.stageTimer + i * event.interval,
         formation: event.formation,
-        telegraphDuration: duration,
+        telegraphDuration,
+        slot: i,
+        count: event.count,
+        mirrored: this.flankMirrored,
       });
     }
   }
@@ -453,7 +473,7 @@ export class WaveSystem implements IGameSystem {
             this.placed.x = BOSS_SPAWN_POS.x;
             this.placed.y = BOSS_SPAWN_POS.y;
           } else {
-            this.pickPosition(item.formation);
+            this.pickPosition(item);
           }
           this.addPending(item.type, this.placed.x, this.placed.y, item.telegraphDuration, spawnColor(item.type));
           continue;
@@ -519,14 +539,19 @@ export class WaveSystem implements IGameSystem {
     if (SAFE_RECT.top - bottom > 2) SAFE_RECT.bottom = bottom;
   }
 
-  /** Chooses a spawn point for a formation inside the open arena. Writes this.placed. */
-  private pickPosition(formation: SpawnFormation): void {
+  /**
+   * Chooses a spawn point inside the open arena. Lines are drawn as lines: 'top' sweeps across in
+   * even steps, 'flank' climbs down both edges in pairs. A slot too close to the ship (or to another
+   * warning) falls back to a clear spot along the same edge. Writes this.placed.
+   */
+  private pickPosition({ formation, slot, count, mirrored }: Pick<QueuedSpawn, 'formation' | 'slot' | 'count' | 'mirrored'>): void {
     this.measureArena(SPAWN_RING_RADIUS * SPAWN_RING_DRAW_SCALE + SPAWN_SAFE_MARGIN);
     const { left, right, top, bottom } = SAFE_RECT;
     const w = right - left;
     const h = top - bottom;
     const player = this.findPlayerTransform();
-    const side = this.flankToggle++ % 2 === 0 ? left : right;
+    const side = (slot % 2 === 0) === mirrored ? right : left;
+    const planned = formation === 'top' || formation === 'flank';
 
     let bestX = (left + right) / 2;
     let bestY = top;
@@ -534,7 +559,14 @@ export class WaveSystem implements IGameSystem {
     for (let attempt = 0; attempt < PLACEMENT_TRIES; attempt++) {
       let x: number;
       let y: number;
-      if (formation === 'top') {
+      const onSlot = planned && attempt === 0;
+      if (onSlot && formation === 'top') {
+        x = left + (w * (slot + 0.5)) / count;
+        y = top;
+      } else if (onSlot) {
+        x = side;
+        y = top - h * (0.08 + (0.75 * (Math.floor(slot / 2) + 0.5)) / Math.ceil(count / 2));
+      } else if (formation === 'top') {
         x = left + Math.random() * w;
         y = top - Math.random() * Math.min(1.2, h * 0.15);
       } else if (formation === 'flank') {
@@ -545,7 +577,7 @@ export class WaveSystem implements IGameSystem {
         y = bottom + h * (0.15 + Math.random() * 0.8);
       }
       let clear = Infinity;
-      for (const p of this.pending) clear = Math.min(clear, Math.hypot(p.x - x, p.y - y) - SPAWN_RING_SPACING);
+      for (const p of this.pending) clear = Math.min(clear, Math.hypot(p.x - x, p.y - y) - SPAWN_RING_SPACING * (onSlot ? SLOT_OVERLAP : 1));
       if (player) clear = Math.min(clear, Math.hypot(player.x - x, player.y - y) - RIFT_PLAYER_CLEARANCE);
       if (clear > bestClear) {
         bestClear = clear;

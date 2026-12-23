@@ -1,3 +1,4 @@
+import { PANEL_KEYS } from '@/engine/state/panelKeys';
 import {
   IGameSystem,
   IGameEventService,
@@ -7,7 +8,7 @@ import {
 } from '@/engine/interfaces';
 import { GameEvents } from '@/engine/signals/GameEvents';
 import { PanelId } from '@/engine/config/PanelConfig';
-import { GameStream, StreamKey } from '@/engine/state/GameStream';
+import { GameStream } from '@/engine/state/GameStream';
 import { Tag } from '@/engine/ecs/types';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 import { TransformData } from '@/engine/ecs/components/TransformData';
@@ -85,15 +86,6 @@ const OVERCLOCK_DURATION = 6.0;
 const OVERCLOCK_COOLDOWN = 14.0;
 const FULL_HEALTH_THRESHOLD = 96.0;
 
-const healthKey = (id: PanelId): StreamKey =>
-  `PANEL_HEALTH_${id.toUpperCase()}` as StreamKey;
-const deadKey = (id: PanelId): StreamKey =>
-  `PANEL_DEAD_${id.toUpperCase()}` as StreamKey;
-const hijackKey = (id: PanelId): StreamKey =>
-  `PANEL_HIJACKED_${id.toUpperCase()}` as StreamKey;
-const overclockKey = (id: PanelId): StreamKey =>
-  `PANEL_OVERCLOCK_${id.toUpperCase()}` as StreamKey;
-
 export class PanelBuffSystem implements IGameSystem {
   private overclockTimers = new Map<PanelId, number>();
   private cooldownTimers = new Map<PanelId, number>();
@@ -133,8 +125,8 @@ export class PanelBuffSystem implements IGameSystem {
 
     this.unsubs.push(
       this.events.subscribe(GameEvents.PANEL_RESTORED, (p) => {
-        const isDead = GameStream.get(deadKey(p.id)) === 1;
-        const hp = GameStream.get(healthKey(p.id));
+        const isDead = GameStream.get(PANEL_KEYS[p.id].dead) === 1;
+        const hp = GameStream.get(PANEL_KEYS[p.id].health);
         if (!isDead && hp >= FULL_HEALTH_THRESHOLD) {
           this.tryTriggerOverclock(p.id);
         } else {
@@ -158,9 +150,9 @@ export class PanelBuffSystem implements IGameSystem {
 
   public update(delta: number, _time: number): void {
     for (const id of ALL_PANELS) {
-      const isDead = GameStream.get(deadKey(id)) === 1;
-      const isHijacked = GameStream.get(hijackKey(id)) > 0;
-      const hp = GameStream.get(healthKey(id));
+      const isDead = GameStream.get(PANEL_KEYS[id].dead) === 1;
+      const isHijacked = GameStream.get(PANEL_KEYS[id].hijacked) > 0;
+      const hp = GameStream.get(PANEL_KEYS[id].health);
 
       if (!isDead && hp < FULL_HEALTH_THRESHOLD) {
         this.damagedPanels.add(id);
@@ -195,9 +187,9 @@ export class PanelBuffSystem implements IGameSystem {
   }
 
   public isPanelOnline(id: PanelId): boolean {
-    const isDead = GameStream.get(deadKey(id)) === 1;
-    const isHijacked = GameStream.get(hijackKey(id)) > 0;
-    const hp = GameStream.get(healthKey(id));
+    const isDead = GameStream.get(PANEL_KEYS[id].dead) === 1;
+    const isHijacked = GameStream.get(PANEL_KEYS[id].hijacked) > 0;
+    const hp = GameStream.get(PANEL_KEYS[id].health);
     return !isDead && !isHijacked && hp > 0;
   }
 
@@ -242,7 +234,7 @@ export class PanelBuffSystem implements IGameSystem {
     if (!keepCooldowns) this.cooldownTimers.clear();
     this.damagedPanels.clear();
     for (const id of ALL_PANELS) {
-      GameStream.set(overclockKey(id), 0);
+      GameStream.set(PANEL_KEYS[id].overclock, 0);
     }
   }
 
@@ -262,13 +254,13 @@ export class PanelBuffSystem implements IGameSystem {
   }
 
   private handlePanelRecovery(id: PanelId): void {
-    const isDead = GameStream.get(deadKey(id)) === 1;
+    const isDead = GameStream.get(PANEL_KEYS[id].dead) === 1;
     if (isDead) {
       this.damagedPanels.add(id);
       return;
     }
 
-    const hp = GameStream.get(healthKey(id));
+    const hp = GameStream.get(PANEL_KEYS[id].health);
     if (hp < FULL_HEALTH_THRESHOLD) {
       this.damagedPanels.add(id);
       return;
@@ -280,8 +272,8 @@ export class PanelBuffSystem implements IGameSystem {
   }
 
   private tryTriggerOverclock(id: PanelId): void {
-    if (GameStream.get(hijackKey(id)) > 0) return;
-    if (GameStream.get(deadKey(id)) === 1) return;
+    if (GameStream.get(PANEL_KEYS[id].hijacked) > 0) return;
+    if (GameStream.get(PANEL_KEYS[id].dead) === 1) return;
     if ((this.cooldownTimers.get(id) ?? 0) > 0) return;
 
     this.activateOverclock(id);
@@ -295,7 +287,7 @@ export class PanelBuffSystem implements IGameSystem {
     this.damagedPanels.delete(id);
     this.overclockTimers.set(id, OVERCLOCK_DURATION);
     this.cooldownTimers.set(id, OVERCLOCK_COOLDOWN);
-    GameStream.set(overclockKey(id), 1);
+    GameStream.set(PANEL_KEYS[id].overclock, 1);
 
     const meta = PANEL_BUFF_META[id];
     const rect = this.panelSystem.getPanelRect(id);
@@ -373,7 +365,7 @@ export class PanelBuffSystem implements IGameSystem {
   }
 
   private purgeHijack(id: PanelId): void {
-    const wasHijacked = GameStream.get(hijackKey(id)) > 0;
+    const wasHijacked = GameStream.get(PANEL_KEYS[id].hijacked) > 0;
 
     for (const entity of this.registry.getByTag(Tag.ENEMY)) {
       if (!entity.active) continue;
@@ -403,14 +395,14 @@ export class PanelBuffSystem implements IGameSystem {
     }
 
     if (wasHijacked) {
-      GameStream.set(hijackKey(id), 0);
+      GameStream.set(PANEL_KEYS[id].hijacked, 0);
       this.events.emit(GameEvents.PANEL_PURGED, { id });
     }
   }
 
   private clearOverclock(id: PanelId): void {
     this.overclockTimers.delete(id);
-    GameStream.set(overclockKey(id), 0);
+    GameStream.set(PANEL_KEYS[id].overclock, 0);
   }
 
   private getPlayerPosition(): { x: number; y: number } | null {

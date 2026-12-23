@@ -1,7 +1,8 @@
 import { ModalContainer } from '@/ui/os/overlays/ModalContainer';
+import { assetUrl } from '@/engine/config/assetUrl';
 import gallery from '@/engine/config/static/gallery.json';
 import { Filter, ZoomIn } from 'lucide-react';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { useStore } from '@/engine/state/global/useStore';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { clsx } from 'clsx';
@@ -15,24 +16,8 @@ export const GalleryModal = () => {
   const items = gallery as GalleryItem[];
   
   // Initialize filter based on the selected item's primary category
-  const initialFilter = useMemo(() => {
-      if (selectedArtId) {
-          const item = items.find(i => i.uniqueId === selectedArtId);
-          return item ? item.category : 'ALL';
-      }
-      return 'ALL';
-  }, [selectedArtId, items]);
-
-  const [filter, setFilter] = useState(initialFilter);
+  const [filter, setFilter] = useState(() => items.find((i) => i.uniqueId === selectedArtId)?.category ?? 'ALL');
   
-  // Sync filter when opening specific art from dashboard
-  useEffect(() => {
-      if (selectedArtId) {
-          const item = items.find(i => i.uniqueId === selectedArtId);
-          if (item) setFilter(item.category);
-      }
-  }, [selectedArtId, items]);
-
   // Generate Unique Tags List
   const allTags = useMemo(() => {
       const tagSet = new Set<string>();
@@ -116,7 +101,7 @@ export const GalleryModal = () => {
                             onMouseEnter={() => AudioSystem.playHover()}
                         >
                             <img 
-                                src={item.src || item.thumb}
+                                src={assetUrl(item.src || item.thumb)}
                                 alt={item.title}
                                 loading="lazy"
                                 className={clsx(

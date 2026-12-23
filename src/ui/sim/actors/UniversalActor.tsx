@@ -77,8 +77,8 @@ export const UniversalActor = () => {
       if (!geometryId || !materialId) {
           const renderDef = blueprint.components.find(c => c.type === ComponentType.RenderModel);
           if (renderDef?.data) {
-              geometryId = geometryId || renderDef.data.geometryId;
-              materialId = materialId || renderDef.data.materialId;
+              geometryId = geometryId || (renderDef.data.geometryId as string);
+              materialId = materialId || (renderDef.data.materialId as string);
           }
       }
 
@@ -130,13 +130,11 @@ export const UniversalActor = () => {
         <InstancedActor
           key={group.key}
           renderKey={group.key}
-          tag={Tag.ENEMY}
           geometry={group.geometry}
           material={group.material}
           outlineMaterial={group.outline}
           glowMaterial={group.glow}
           maxCount={2000}
-          interactive={true}
         />
       ))}
     </>

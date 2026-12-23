@@ -1,10 +1,11 @@
-import { IEntitySpawner, IEntityRegistry } from '@/engine/interfaces';
+import { ComponentOverrides, IEntitySpawner, IEntityRegistry } from '@/engine/interfaces';
 import { Entity } from '@/engine/ecs/Entity';
 import { Tag, Faction } from '@/engine/ecs/types';
 import { EntityRegistry } from '@/engine/ecs/EntityRegistry';
 import { ARCHETYPES } from '@/engine/config/Archetypes';
 import { ComponentRegistry } from '@/engine/ecs/ComponentRegistry';
 import { ArchetypeIDs, ArchetypeID, WeaponIDs } from '@/engine/config/Identifiers';
+import { RenderModel } from '@/engine/ecs/components/RenderModel';
 import { ComponentType } from '@/engine/ecs/ComponentType';
 
 export class EntitySpawner implements IEntitySpawner {
@@ -13,7 +14,7 @@ export class EntitySpawner implements IEntitySpawner {
     this.registry = registry as EntityRegistry;
   }
 
-  public spawn(archetypeId: ArchetypeID, overrides: Record<string, any> = {}, extraTags: Tag[] = []): Entity {
+  public spawn(archetypeId: ArchetypeID, overrides: ComponentOverrides = {}, extraTags: Tag[] = []): Entity {
     const blueprint = ARCHETYPES[archetypeId];
     if (!blueprint) {
         console.error(`ERR_NO_ARCHETYPE: ${archetypeId}`);
@@ -29,7 +30,7 @@ export class EntitySpawner implements IEntitySpawner {
     }
 
     if (blueprint.assets) {
-        const render: any = e.getComponent(ComponentType.RenderModel);
+        const render = e.getComponent<RenderModel>(ComponentType.RenderModel);
         if (render) {
             render.geometryId = blueprint.assets.geometry;
             render.materialId = blueprint.assets.material;
@@ -54,7 +55,7 @@ export class EntitySpawner implements IEntitySpawner {
       ownerId?: number,
       visualOverrides?: { scaleX?: number, scaleY?: number, color?: string }
   ): Entity {
-    const overrides: any = {
+    const overrides: ComponentOverrides = {
         [ComponentType.Transform]: { x, y, rotation: Math.atan2(vy, vx) }, 
         [ComponentType.Motion]: { vx, vy, friction: 0 }, 
         [ComponentType.Lifetime]: { remaining: life, total: life },
@@ -64,14 +65,12 @@ export class EntitySpawner implements IEntitySpawner {
     };
 
     if (visualOverrides) {
-        const transformData: any = {};
+        const transformData: { baseScaleX?: number; baseScaleY?: number } = {};
         if (visualOverrides.scaleX) transformData.baseScaleX = visualOverrides.scaleX;
         if (visualOverrides.scaleY) transformData.baseScaleY = visualOverrides.scaleY;
         overrides[ComponentType.RenderTransform] = transformData;
     }
 
-    const entity = this.spawn(projectileId, overrides);
-    
-    return entity;
+    return this.spawn(projectileId, overrides);
   }
 }

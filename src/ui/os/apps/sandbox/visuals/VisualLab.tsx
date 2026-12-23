@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { clsx } from 'clsx';
 import { AudioSystem } from '@/engine/audio/AudioSystem';
 import { useStore, LabExperiment } from '@/engine/state/global/useStore';
-import { Atom, Zap, RefreshCcw, Droplets, Flame, Layers } from 'lucide-react';
+import { Atom, Zap, RefreshCcw, Droplets, Flame, Layers, type LucideIcon } from 'lucide-react';
 import { RangeSlider } from '@/ui/os/apps/settings/components/RangeSlider';
 import { DOM_ID } from '@/ui/config/DOMConfig';
 
-const EXPERIMENTS: { id: LabExperiment, label: string, icon: any }[] = [
+const EXPERIMENTS: { id: LabExperiment, label: string, icon: LucideIcon }[] = [
   { id: 'NONE', label: 'STANDBY', icon: Atom },
   { id: 'GLITCH', label: 'GLITCH_GHOST', icon: Zap },
   { id: 'SPITTER', label: 'SPITTER_PROTO', icon: Droplets },

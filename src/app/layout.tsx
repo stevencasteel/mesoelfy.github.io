@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Montserrat, JetBrains_Mono } from 'next/font/google';
 import '@/styles/globals.css';
+import { assetUrl } from '@/engine/config/assetUrl';
 import socials from '@/engine/config/static/socials.json';
 import identity from '@/engine/config/static/identity.json';
 
@@ -43,7 +44,8 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "Elfy", url: BASE_URL }],
   creator: "Elfy",
-  manifest: '/manifest.json', // PWA ACTIVATION
+  manifest: assetUrl('/manifest.json'), // PWA ACTIVATION
+  icons: { icon: assetUrl('/favicon.ico'), apple: assetUrl('/app-icon.png') },
   openGraph: {
     title: 'MESOELFY // DIGITAL HQ',
     description: 'Enter the void. An immersive 3D portfolio and arcade shooter built with modern web tech.',

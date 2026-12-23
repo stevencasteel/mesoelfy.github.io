@@ -3,6 +3,7 @@ import { SpatialGrid } from './ecs/SpatialGrid';
 import { WorldRect } from '@/engine/math/ViewportHelper';
 import { ConfigService } from '@/engine/services/ConfigService';
 import { QueryDef, Query } from './ecs/Query';
+import { ComponentType } from './ecs/ComponentType';
 import { Tag, Faction, ParticleShape } from './ecs/types';
 import { GameEvents, GameEventPayloads } from '@/engine/signals/GameEvents';
 import { AudioKey } from '@/engine/config/AssetKeys';
@@ -100,8 +101,11 @@ export interface IEntityRegistry {
   updateCache(entity: Entity): void; 
 }
 
+/** Initial component data, keyed by component type, layered over an archetype. */
+export type ComponentOverrides = Partial<Record<ComponentType, Record<string, unknown>>>;
+
 export interface IEntitySpawner {
-  spawn(archetypeId: ArchetypeID, overrides?: Record<string, any>, extraTags?: Tag[]): Entity;
+  spawn(archetypeId: ArchetypeID, overrides?: ComponentOverrides, extraTags?: Tag[]): Entity;
   spawnPlayer(): Entity;
   spawnEnemy(type: ArchetypeID, x: number, y: number): Entity;
   spawnProjectile(
@@ -166,6 +170,13 @@ export interface DamageOptions {
     source?: { x: number; y: number };
 }
 
+/** A window as the simulation sees it: where it is and how it is doing. */
+export interface PanelInfo extends WorldRect {
+  id: PanelId;
+  health: number;
+  isDestroyed: boolean;
+}
+
 export interface IPanelSystem extends IGameSystem {
   systemIntegrity: number;
   register(id: PanelId, element: HTMLElement): void;
@@ -178,7 +189,7 @@ export interface IPanelSystem extends IGameSystem {
   destroyAll(): void;
   getPanelRect(id: PanelId): WorldRect | undefined;
   getPanelState(id: PanelId): { health: number; isDestroyed: boolean } | undefined;
-  getAllPanels(): any[]; 
+  getAllPanels(): readonly PanelInfo[];
   getPanelAt(x: number, y: number): PanelId | null;
   getPanelStress(id: PanelId): number; 
 }

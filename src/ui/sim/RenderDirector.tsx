@@ -1,25 +1,18 @@
-import { useEffect, useState } from 'react';
-import { RenderRegistry } from '@/ui/sim/registry/RenderRegistry';
-import { registerAllRenderers } from '@/ui/sim/registry/RenderCatalog';
+import { UniversalActor } from './actors/UniversalActor';
+import { DaemonActor } from './actors/DaemonActor';
+import { TelegraphActor } from './actors/TelegraphActor';
+import { PlayerActor } from './actors/PlayerActor';
+import { ProjectileActor } from './actors/ProjectileActor';
+import { ParticleActor } from './actors/ParticleActor';
 
-let hasRegistered = false;
-
-export const RenderDirector = () => {
-  const [renderers, setRenderers] = useState<React.ComponentType[]>([]);
-
-  useEffect(() => {
-    if (!hasRegistered) {
-      registerAllRenderers();
-      hasRegistered = true;
-    }
-    setRenderers(RenderRegistry.getAll());
-  }, []);
-
-  return (
-    <>
-      {renderers.map((Component, index) => (
-        <Component key={index} />
-      ))}
-    </>
-  );
-};
+/** Everything the simulation draws, back to front: bodies first, additive layers last. */
+export const RenderDirector = () => (
+  <>
+    <UniversalActor />
+    <DaemonActor />
+    <TelegraphActor />
+    <PlayerActor />
+    <ProjectileActor />
+    <ParticleActor />
+  </>
+);

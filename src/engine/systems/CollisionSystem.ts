@@ -45,12 +45,6 @@ export class CollisionSystem implements IGameSystem {
             const otherId = this.queryBuffer[i];
             if (otherId === entity.id) continue;
 
-            const idA = entity.id as number;
-            const idB = otherId;
-            const pairKey = (Math.min(idA, idB) << 16) | Math.max(idA, idB);
-            if (this.handledPairs.has(pairKey)) continue;
-            this.handledPairs.add(pairKey);
-
             const other = this.registry.getEntity(otherId);
             if (!other || !other.active) continue;
 
@@ -60,6 +54,12 @@ export class CollisionSystem implements IGameSystem {
             const aHitsB = (collider.mask & otherCollider.layer) !== 0;
             const bHitsA = (otherCollider.mask & collider.layer) !== 0;
             if (!aHitsB && !bHitsA) continue;
+
+            // Most neighbours can't interact (bullets beside bullets), so dedupe only after the masks
+            const idA = entity.id as number;
+            const pairKey = (Math.min(idA, otherId) << 16) | Math.max(idA, otherId);
+            if (this.handledPairs.has(pairKey)) continue;
+            this.handledPairs.add(pairKey);
 
             const otherTransform = other.getComponent<TransformData>(ComponentType.Transform);
             if (!otherTransform) continue;

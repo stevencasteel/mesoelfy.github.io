@@ -14,7 +14,7 @@ import { EnemyType } from '@/engine/config/Identifiers';
 export class OrbitControl extends BTNode {
   constructor(private state: 'ACTIVE' | 'IDLE') { super(); }
 
-  tick(entity: Entity, context: AIContext): NodeState {
+  tick(entity: Entity, _context: AIContext): NodeState {
     const orbital = entity.getComponent<OrbitalData>(ComponentType.Orbital);
     if (!orbital) return NodeState.FAILURE;
     orbital.active = (this.state === 'ACTIVE');
@@ -133,7 +133,7 @@ export class DaemonAim extends BTNode {
 }
 
 export class HasTargetLock extends BTNode {
-  tick(entity: Entity, context: AIContext): NodeState {
+  tick(entity: Entity, _context: AIContext): NodeState {
     const target = entity.getComponent<TargetData>(ComponentType.Target);
     if (target && target.id) {
         return NodeState.SUCCESS;

@@ -1,3 +1,4 @@
+import type { VisualDef } from '@/engine/config/defs/types';
 import * as THREE from 'three';
 import { AssetService } from './AssetService';
 import {
@@ -164,7 +165,7 @@ export const registerAllAssets = () => {
   });
 };
 
-const createEnemyGeometry = (id: string, visual: any) => {
+const createEnemyGeometry = (id: string, visual: VisualDef) => {
     switch (id) {
         case EnemyTypes.DRILLER: {
             const height = 0.64;
@@ -190,7 +191,7 @@ const createEnemyGeometry = (id: string, visual: any) => {
     }
 };
 
-const createGeometry = (visual: any) => {
+const createGeometry = (visual: VisualDef) => {
     let geo;
     switch (visual.model) {
         case 'CONE': geo = new THREE.ConeGeometry(0.5, visual.height || 1, visual.segments || 4); break;

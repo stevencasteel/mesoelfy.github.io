@@ -24,8 +24,7 @@ export const HoloBackground = () => {
             />
         </div>
         
-        {/* Noise & Texture */}
-        <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-10 mix-blend-overlay" />
+        {/* Vignette & scanlines */}
         <div className="absolute inset-0 bg-[radial-gradient(circle,transparent_40%,#000_100%)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,240,255,0.02)_50%)] bg-[length:100%_4px]" />
     </div>
